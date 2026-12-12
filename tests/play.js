@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const { pathToFileURL } = require('url');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, 'shots/' + n + '.png') });
 (async () => {
   const b = await chromium.launch();

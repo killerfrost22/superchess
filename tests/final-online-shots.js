@@ -5,10 +5,11 @@
 'use strict';
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const { MOCK_CLAUDE } = require('./mock-claude.js');
 
-const PAGE = 'file://' + path.resolve(__dirname, '../index.html');
+const PAGE = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const OUT = path.resolve(__dirname, '../shots');
 
 async function ctxFor(browser, w, h, theme) {

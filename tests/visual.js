@@ -6,10 +6,11 @@
 'use strict';
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const E = require('../engine.js')();
 
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const SHOTS = path.resolve(__dirname, '../shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 const KEY = 'powerchess.v1';

@@ -5,11 +5,12 @@
 'use strict';
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const PowerChess = require('../engine.js');
 const E = PowerChess();
 
-const URL = 'file://' + path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html')); // PAGE=/abs/other.html to test a patched build
+const URL = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href; // PAGE=/abs/other.html to test a patched build
 const KEY = 'powerchess.v1';
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean).map(Number);
 const SHOTS = !!process.env.SHOTS;

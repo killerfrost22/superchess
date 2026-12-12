@@ -1,7 +1,8 @@
 // Throwaway: screenshot index.html at several sizes/themes and report console errors.
 const { chromium } = require('playwright');
 const path = require('path');
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const { pathToFileURL } = require('url');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const OUT = path.resolve(__dirname, 'shots');
 require('fs').mkdirSync(OUT, { recursive: true });
 

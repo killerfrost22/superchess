@@ -1,7 +1,8 @@
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 function board(rows) { // rows from rank 8 to rank 1
   let b = '';
   for (let r = 7; r >= 0; r--) b += rows[7 - r];

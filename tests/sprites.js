@@ -1,9 +1,10 @@
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1180, height: 560 }, deviceScaleFactor: 1 });
-  await p.goto('file://' + path.resolve(__dirname, '../index.html'));
+  await p.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
   await p.evaluate(() => {
     const keep = [...document.querySelectorAll('svg.sprites')];
     document.body.innerHTML = '';

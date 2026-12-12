@@ -5,8 +5,9 @@
 // Usage: node build.js && node tests/v2-verify.js
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const ROOT = path.resolve(__dirname, '..');
-const URL = 'file://' + ROOT + '/index.html';
+const URL = pathToFileURL(path.join(ROOT, 'index.html')).href;
 const SCR = path.join(__dirname, 'shots');
 require('fs').mkdirSync(SCR, { recursive: true });
 

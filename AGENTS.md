@@ -135,5 +135,3 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
   with no message saying why.
 - **Room stream**: a live room stream that fails mid-game is not reconnected. The page continues
   through saved games if it has them.
-- **Windows paths**: the browser tests build `file://` URLs from paths, which may need
-  `url.pathToFileURL` on Windows.

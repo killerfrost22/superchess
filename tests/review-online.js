@@ -13,10 +13,11 @@
 'use strict';
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
 
 const E = PowerChess();
-const PAGE = 'file://' + path.resolve(__dirname, '../index.html');
+const PAGE = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));

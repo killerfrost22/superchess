@@ -3,8 +3,9 @@
 'use strict';
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const SHOTS = path.resolve(__dirname, '../shots');
 const KEY = 'powerchess.v1';
 const sq = (n) => E.sq(n);

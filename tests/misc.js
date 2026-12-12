@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const { pathToFileURL } = require('url');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch();

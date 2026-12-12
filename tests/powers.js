@@ -1,6 +1,7 @@
 // Power flow through the real page (rules v2): Convert, Pierce, Royal swap, castling, undo.
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
 const rows = ['r..qk..r', 'pp.n.ppp', '..p.....', '...p....', '..B.N...', '.....Q..', 'PPP..PPP', 'R...K..R'];
 let b = ''; for (let r = 0; r < 8; r++) b += rows[7 - r];
@@ -11,7 +12,7 @@ const st = Object.assign(E.newGame(), { b, cs: 'KQkq', pw: { w: 9, b: 9 } });
   await ctx.addInitScript((d) => { if (!sessionStorage.getItem('s')) { localStorage.setItem('powerchess.v1', d); sessionStorage.setItem('s', '1'); } }, JSON.stringify({ v: 2, mode: 'local', settings: { flipEach: true }, history: [E.encode(st)] }));
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.goto('file://' + path.resolve(__dirname, '../index.html'));
+  await p.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
   const last = () => p.evaluate(() => { const h = JSON.parse(localStorage.getItem('powerchess.v1')).history; return JSON.parse(h[h.length - 1]); });
   const power = async (from, to, shot) => { await p.click('#sq-' + from); await p.click('#btn-use'); await p.click('#sq-' + to); if (shot) { await p.waitForTimeout(shot); await p.screenshot({ path: path.resolve(__dirname, 'shots/pw-' + from + to + '.png') }); } await p.waitForTimeout(900); };
   // White: Convert the d5 pawn with the c4 bishop

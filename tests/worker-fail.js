@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 (async () => {
   const b = await chromium.launch();
   for (const mode of ['async-error', 'throws']) {
@@ -11,7 +12,7 @@ const path = require('path');
     }, mode);
     const p = await ctx.newPage();
     const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto('file://' + path.resolve(__dirname, '../index.html'));
+    await p.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
     await p.click('#sq-e2'); await p.click('#sq-e4');
     await p.waitForFunction(() => document.getElementById('st-msg').textContent === 'Your move', null, { timeout: 8000 });
     await p.click('#sq-d2'); await p.click('#sq-d4');

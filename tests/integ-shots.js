@@ -1,8 +1,9 @@
 // Extra visual states for the integration pass (throwaway).
 const { chromium } = require('playwright');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
-const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 function rows(r) { let o = ''; for (let i = 0; i < 8; i++) o += r[7 - i]; return o; }
 const RICH = Object.assign(E.newGame(), { b: rows(['r..qk..r', 'ppp..ppp', '...n....', '........', 'n.B.....', '....P...', '.PP..PPP', 'RN.QK.NR']), cs: 'Kkq', ply: 20, pw: { w: 10, b: 10 } });
 (async () => {
