@@ -1962,7 +1962,7 @@ const D = {};
 let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [] };
 let S = [];
 let ON = freshOnline();
-const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, flipTimer: 0, lastPw: { w: -1, b: -1 } };
+const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', flipTimer: 0, lastPw: { w: -1, b: -1 } };
 const bgCells = [];
 const hitCells = [];
 const pieceEls = new Map();
@@ -2034,8 +2034,9 @@ function st() {
   }
   return stCache.val;
 }
-function setHistory(states) { S = states.slice(); G.history = S.map((s) => E.encode(s)); }
-function pushState(s) { S.push(s); G.history.push(E.encode(s)); }
+/* every change of the board ends the status note about the last one (see setNote) */
+function setHistory(states) { S = states.slice(); G.history = S.map((s) => E.encode(s)); ui.note = ''; }
+function pushState(s) { S.push(s); G.history.push(E.encode(s)); ui.note = ''; }
 function humanSide() { return G.settings.human === 'b' ? 'b' : 'w'; }
 function botSide() { return other(humanSide()); }
 const BAD_CP = [[0, 31], [127, 159], [173, 173], [1564, 1564], [6158, 6158], [8203, 8207], [8232, 8238], [8288, 8303], [65279, 65279]];
@@ -2660,6 +2661,7 @@ function statusInfo() {
       out.sub = why + ' · ' + out.sub;
     }
     if (G.mode === 'online') out.sub += ' · ' + onlineLine();
+    if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
   if (G.mode === 'bot') {
@@ -2703,6 +2705,7 @@ function statusInfo() {
       out.sub = sub;
     }
   }
+  if (ui.note) out.sub = ui.note + (out.sub ? ' · ' + out.sub : '');
   /* targeting mode: the line under the board says what to do (the card's hint can be off screen on phones) */
   if (ui.tgt && ui.sel >= 0 && POWT[ui.tgt] && canAct()) {
     const p = s.b[ui.sel];
@@ -2741,6 +2744,9 @@ function flash(msg) {
   ui.flashTimer = setTimeout(() => { ui.flash = ''; renderStatus(); }, 1700);
   renderStatus();
 }
+/* a note under the status about what just happened to the board (an action of ours that crossed the other page's); it
+   stays until the board changes */
+function setNote(msg) { ui.note = msg; renderStatus(); }
 function viewerSide() {
   if (G.mode === 'bot') return humanSide();
   if (G.mode === 'online') return ON.side || 'w';
@@ -3355,16 +3361,22 @@ function takeCandidate(c, via) {
   const sNew = safeDecode(c.st);
   if (!sNew) return false;
   // same g and s but another state: both sides acted at once (say a resign and a move crossed). Both pages settle on the
-  // same one: a finished game wins, otherwise the larger encoded state. The loser's last action is replaced by it.
+  // same one: a finished game wins, otherwise the larger encoded state. The loser's last action is replaced by it, and its
+  // status line says so.
   if (same && !tieWins(sNew)) return false;
   const rematchSeen = !seating && c.g > ON.g;
-  if (same && S.length > 1) { S.pop(); G.history.pop(); }
+  let lost = null;
+  if (same && S.length > 1) {
+    lost = { mine: cur(), txt: cur().end ? '' : moveText(S.length - 1) };
+    S.pop(); G.history.pop();
+  }
   ON.side = other(c.side); ON.g = c.g; ON.s = c.s;
   const nm = cleanName(c.name);
   if (nm) ON.oppName = nm;
   if (seating) { ON.slow = false; ON.oppSeen = true; clearTimeout(joinTimer); }
   if (via === 'doc') ON.docAt = Date.now();
   adopt(sNew, !seating && !rematchSeen);
+  if (lost) setNote(crossText(lost.mine, lost.txt, sNew));
   publish();
   if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
   else if (via === 'room') saveDoc(); // keep the saved game current even when the other page can't write it
@@ -3377,6 +3389,14 @@ function tieWins(sNew) {
   const theirEnd = !!sNew.end, myEnd = !!(cur() && cur().end);
   if (theirEnd !== myEnd) return theirEnd;
   return k > mine;
+}
+/* the status note when ours lost that tie: what became of this page's last action (mine; txt = its notation) */
+function crossText(mine, txt, sNew) {
+  const opp = oppLabel();
+  if (!sNew.end) return 'Your ' + txt + ' wasn\'t played — ' + opp + '\'s action crossed with it';
+  if (mine.end) return 'You both resigned at the same moment — ' + opp + '\'s resignation counts';
+  const by = (sNew.end.result === '1-0' ? 'b' : 'w') === ON.side ? 'your' : opp + '\'s';
+  return 'Your ' + txt + ' wasn\'t played — it crossed with ' + by + ' resignation';
 }
 function onPeers(ch) {
   let peers = ch && Array.isArray(ch.peers) ? ch.peers : null;

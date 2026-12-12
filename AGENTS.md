@@ -131,7 +131,5 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 - **SPEC.md §4** does not yet describe the saved-game doc.
 - **Rematch**: if both players press Rematch at the same moment, the race resolves as before the
   saved-game change; it is not specially handled.
-- **Crossing actions**: when a move and a resignation cross, the losing page's last action is replaced
-  with no message saying why.
 - **Room stream**: a live room stream that fails mid-game is not reconnected. The page continues
   through saved games if it has them.
