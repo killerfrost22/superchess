@@ -672,15 +672,19 @@ const notes = new Map();
 let stCache = { key: '', val: null };
 let logKey = '';
 /* online transports (SPEC §4 + ONLINE-FIX.md): the live room (presence) and the saved game doc (db). Each is asked for once
-   per page load: 'idle' -> 'connecting' -> 'ready' | 'unavailable' (claude.use resolved null, rejected or threw). */
+   per page load: 'idle' -> 'connecting' -> 'ready' | 'unavailable' (claude.use resolved null, rejected or threw). The live
+   room is asked for again when its stream fails for a passing reason (see watchPeers). */
 let room = null;
 let roomState = 'idle';
 let roomPromise = null;
 let roomSince = 0;
 let roomPeers = [];
 let roomErr = '';     // code of the last presence() rejection ('' = the last update was accepted)
-let roomStop = '';    // code if the room's onPeers stream failed
+let roomStop = '';    // code if the live room stopped for good (its stream failed with a refusal a retry won't fix)
 let roomOpenErr = ''; // code if use('room') itself failed (rejected or threw)
+let roomSub = null;   // the live room's current stream of peers; a failed or replaced stream's callbacks are ignored
+let roomDown = '';    // code of a stream failure that should pass, while the stream is being opened again ('' = it is up)
+let roomRetry = 0;
 let pubSeq = 0;
 let pubRetry = 0;
 let pcShared = false;
@@ -1945,14 +1949,55 @@ function connectRoom() {
     if (!r || typeof r.presence !== 'function' || typeof r.onPeers !== 'function') { roomOpenErr = err; roomState = 'unavailable'; transportChanged(); return; }
     room = r;
     roomState = 'ready';
-    try {
-      r.onPeers((ch) => onPeers(ch), (e) => { roomStop = errCode(e); roomState = 'unavailable'; roomLost(); transportChanged(); });
-    } catch (x) { roomStop = errCode(x); roomState = 'unavailable'; transportChanged(); return; }
     clearInterval(connTimer);
     connTimer = setInterval(watchConn, 500);
-    publish();
-    transportChanged();
+    watchPeers();
   });
+}
+/* Follow the live room's peers, then share our game there. The stream can fail for good (a refusal a retry won't fix: the
+   live room stops for this page load) or for a passing reason: then the page says "Reconnecting…", asks for the room again
+   5 s later and opens a new stream, as often as it takes. Meanwhile moves still go out (presence and the saved game), and
+   what the page knows of the other player stays as it was until the new stream says otherwise. */
+function watchPeers() {
+  const sub = { unsub: null };
+  roomSub = sub;
+  try {
+    const u = room.onPeers((ch) => { if (roomSub === sub) onPeers(ch); }, (e) => { if (roomSub === sub) roomFailed(errCode(e)); });
+    if (typeof u === 'function') sub.unsub = u;
+  } catch (x) { roomFailed(errCode(x)); return; }
+  roomDown = '';
+  reconnecting = false; // if the connection itself is still down, watchConn says so again within moments
+  publish();
+  transportChanged();
+}
+function roomFailed(code) {
+  const sub = roomSub;
+  roomSub = null;
+  if (sub && sub.unsub) { try { sub.unsub(); } catch (x) { /* ignore */ } }
+  if (permanent(code)) { stopRoom(code); return; }
+  roomDown = code;
+  reconnecting = true;
+  clearTimeout(roomRetry);
+  roomRetry = setTimeout(reopenRoom, 5000);
+  refreshAll();
+}
+function reopenRoom() {
+  useCap('room').then(({ api: r, err }) => {
+    if (r && typeof r.presence === 'function' && typeof r.onPeers === 'function') { room = r; watchPeers(); }
+    else if (err) roomFailed(err);
+    else stopRoom(roomDown); // asked again, the platform no longer gives this viewer the live room
+  });
+}
+/* the live room is gone for the rest of this page load (the explanation says what to do: reload, or ask for access) */
+function stopRoom(code) {
+  clearTimeout(roomRetry);
+  clearInterval(connTimer);
+  roomDown = '';
+  reconnecting = false;
+  roomStop = code;
+  roomState = 'unavailable';
+  roomLost();
+  transportChanged();
 }
 function connectDb() {
   if (dbState !== 'idle') return;
@@ -1988,7 +2033,7 @@ function watchConn() {
   try { c = room.connected() !== false; } catch (x) { c = true; }
   if (c) {
     discSince = 0;
-    if (reconnecting) { reconnecting = false; refreshAll(); }
+    if (reconnecting && !roomDown) { reconnecting = false; refreshAll(); }
   } else {
     if (!discSince) discSince = Date.now();
     if (!reconnecting && Date.now() - discSince > 2000) { reconnecting = true; refreshAll(); }

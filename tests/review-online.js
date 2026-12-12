@@ -44,6 +44,7 @@ function pageMock() {
   };
   let peersNow = [];
   const peerRegs = [];
+  T.liveRegs = () => peerRegs.filter((r) => r.live).length; // live room streams open in this tab
   let regN = 0;
   let conn = true;
   const connFns = [];
@@ -291,14 +292,17 @@ class Hub {
     this.broadcast(had ? { updated: [m] } : { joined: [m] });
   }
   eject(id) { const m = this.room.get(id); if (m) { this.room.delete(id); this.broadcast({ left: [m] }); } }
-  roomFail(page, code) {
-    this.cfg(page).presErr = code;
+  /* the live room's stream breaks: the page's stream errors and the server forgets the page (its presence too) until the
+     page asks for the room again; presence() answers "not in the room" meanwhile */
+  roomDrop(page, code) {
     for (const r of this.liveIds(page)) {
       const m = this.room.get(r.id);
       this.push(r, { k: 'peersErr', code });
       if (m) { this.room.delete(r.id); r.inRoom = false; this.broadcast({ left: [m] }); }
     }
   }
+  /* the same for good: this viewer's access was taken away, so presence is refused from now on */
+  roomFail(page, code) { this.cfg(page).presErr = code; this.roomDrop(page, code); }
   docFail(page, code) {
     for (const r of this.liveIds(page)) for (const [sid] of r.subs) { this.push(r, { k: 'snapErr', sid, code }); r.subs.delete(sid); }
   }
@@ -1000,6 +1004,52 @@ async function midFail(kind) {
   await closeAll();
 }
 
+/* 15b. the live room's stream breaks for a passing reason mid-game, and the server forgets the page until it asks again.
+   The page says so, keeps asking every 5 s (with the room only, the first try is refused too), rejoins on its own with one
+   stream, and no turn is lost: a move made while cut off goes out once back (room only) or through the saved game. */
+async function streamDrop(withDb) {
+  const L = 'room stream drops mid-game (' + (withDb ? 'room+db' : 'room only') + ')';
+  const errs = [];
+  const cfg = withDb ? { room: true, db: true } : { room: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  await startPair(A, B, L);
+  const soon = async (fn, ms) => { for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (fn()) return true; return !!fn(); };
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  if (!withDb) hub.cfg(A.page, { roomUseErr: 'unavailable' }); // the first try to get the room back is refused as well
+  hub.roomDrop(A.page, 'unavailable');
+  if (withDb) {
+    await openOnline(A.page);
+    check(L + ': host pane: live room "reconnecting…"', await until(A.page, () => document.getElementById('on-room').textContent === 'reconnecting…', null, 2000), await pane(A.page));
+    await closeDlg(A.page);
+    // both moves go through the saved game while the host's live room is down
+    exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+    exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
+  } else {
+    check(L + ': host status says "Reconnecting…"', await until(A.page, () => /Reconnecting…/.test(document.getElementById('st-sub').textContent), null, 2000), await statusLine(A.page));
+    exp = await mv(A.page, null, exp, 'move', 'g1', 'f3', L); // kept on the host's page until it is back
+    await wait(1500);
+    const sb = await statusLine(B.page);
+    note('guest while the host is cut off', sb);
+    check(L + ': guest is told Ada left, and has not got her move yet', /Ada left/.test(sb) && (await boardOf(B.page)) !== exp.b, sb);
+    check(L + ': host still says "Reconnecting…" after its move', /Reconnecting…/.test(await stSub(A.page)), await statusLine(A.page));
+    await wait(4500); // the try at 5 s was refused; the next one, 5 s later, is let through
+    hub.cfg(A.page, { roomUseErr: '' });
+  }
+  check(L + ': host back in the live room on its own, sharing its latest move', await soon(() => { const p = hub.presenceOf(A.page); return !!(p && p.pc && p.pc.s === exp.ply); }, 9000), hub.presenceOf(A.page));
+  check(L + ': host no longer says "Reconnecting…"', await until(A.page, () => !/Reconnecting…/.test(document.getElementById('st-msg').textContent + document.getElementById('st-sub').textContent), null, 3000), await statusLine(A.page));
+  if (!withDb) {
+    check(L + ': the move made while cut off reaches Bo', await waitBoard(B.page, exp.b, 4000), await boardOf(B.page));
+    exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L); // and the new stream brings Bo's reply
+  }
+  check(L + ': guest sees Ada back ("Playing Ada (online)")', await until(B.page, () => /Playing Ada \(online\)/.test(document.getElementById('st-sub').textContent), null, 4000), await statusLine(B.page));
+  check(L + ': host has exactly one live room stream open', (await A.page.evaluate(() => window.__T.liveRegs())) === 1, await A.page.evaluate(() => window.__T.liveRegs()));
+  exp = await mv(A.page, B.page, exp, 'move', 'f1', 'c4', L);
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
 /* 16. Leave: nothing more is written, presence is cleared, the subscription is closed */
 async function leave() {
   const L = 'leave';
@@ -1260,6 +1310,8 @@ const CASES = [
   ['fail-sub', 'subscription error mid-game', () => midFail('subscription unavailable (db only)')],
   ['fail-write', 'transient write errors mid-game', () => midFail('writes unavailable twice (db only)')],
   ['fail-conn', 'room connection drop', () => midFail('room disconnected 3 s (room only)')],
+  ['fail-stream', 'room stream drops for a passing reason (room only)', () => streamDrop(false)],
+  ['fail-stream-db', 'room stream drops for a passing reason (room+db)', () => streamDrop(true)],
   ['leave', 'leave: no writes, presence cleared, unsubscribed', leave],
   ['crossing', 'resign and move cross in flight', crossing],
   ['crossing-db', 'resign and move cross (saved games only)', crossingDb],

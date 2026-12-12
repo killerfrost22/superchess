@@ -129,5 +129,3 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
   are specified but not built, and they need online protocol `v:3`.
 - **SPEC.md §4** does not yet describe the saved-game doc.
-- **Room stream**: a live room stream that fails mid-game is not reconnected. The page continues
-  through saved games if it has them.
