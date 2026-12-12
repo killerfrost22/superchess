@@ -2077,8 +2077,12 @@ function takeCandidate(c, via) {
   if (nm) ON.oppName = nm;
   if (seating) { ON.slow = false; ON.oppSeen = true; clearTimeout(joinTimer); }
   if (via === 'doc') ON.docAt = Date.now();
+  // a new game replaces the one an open "New game?" or "Resign?" question was about: answering it now would start yet
+  // another game (swapping colours back) or resign the new one, so the question closes
+  if (rematchSeen && openDlg === D.dlgConfirm) closeDialog();
   adopt(sNew, !seating && !rematchSeen);
   if (lost) setNote(crossText(lost.mine, lost.txt, sNew));
+  else if (rematchSeen) setNote('A new game started — you play ' + CNAME[ON.side] + ' now');
   publish();
   if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
   else if (via === 'room') saveDoc(); // keep the saved game current even when the other page can't write it

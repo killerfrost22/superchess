@@ -1103,6 +1103,58 @@ async function crossingDb() {
   await closeAll();
 }
 
+/* 17c. both friends press Rematch at the same moment (the room and saved games both slow, so neither page has heard of the
+   other's new game): one fresh game, colours swapped exactly once, the same on both pages after a reload. Then a new game
+   arrives while the other friend's "New game?" or "Resign?" question is open: the question closes, so answering it can't
+   start a second new game (swapping colours back) or resign the new one */
+async function rematchRace() {
+  const L = 'rematch race';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  await mv(A.page, B.page, E.newGame(), 'move', 'e2', 'e4', L);
+  await B.page.click('#btn-resign'); await B.page.click('#dc-ok');
+  check(L + ': host sees the resignation', await until(A.page, () => document.getElementById('st-msg').textContent === 'Bo resigned — you win', null, 6000), await statusLine(A.page));
+  for (const p of [A.page, B.page]) hub.cfg(p, { roomLag: 1500, snapLag: 1500 });
+  await Promise.all([A.page.click('#btn-again'), B.page.click('#btn-again')]);
+  await wait(4000);
+  for (const p of [A.page, B.page]) hub.cfg(p, { roomLag: 0, snapLag: 0 });
+  await wait(1000);
+  const fresh = E.newGame().b;
+  const sides = async () => JSON.stringify([await bottomSide(A.page), await bottomSide(B.page)]);
+  const turns = async () => JSON.stringify([await stMsg(A.page), await stMsg(B.page)]);
+  check(L + ': one fresh game, colours swapped exactly once (Ada Black, Bo White)', (await sides()) === '["b","w"]' && (await boardOf(A.page)) === fresh && (await boardOf(B.page)) === fresh, await sides());
+  const pa = hub.presenceOf(A.page), pb = hub.presenceOf(B.page);
+  check(L + ': both pages are on game 2, move 0 (no third game)', pa.pc.g === 2 && pb.pc.g === 2 && pa.pc.s === 0 && pb.pc.s === 0, [pa.pc.g, pa.pc.s, pb.pc.g, pb.pc.s]);
+  const d = hub.peek('games/' + code);
+  check(L + ': the saved game is game 2 with the host as Black', d && d.g === 2 && d.s === 0 && d.host && d.host.side === 'b', d && { g: d.g, s: d.s, host: d.host });
+  check(L + ': Bo (White) to move, Ada waiting', (await turns()) === '["Waiting for Bo","Your move"]', await turns());
+  check(L + ': neither page says the other started the new game', !/new game started/.test((await stSub(A.page)) + (await stSub(B.page))), [await stSub(A.page), await stSub(B.page)]);
+  await A.page.reload(); await B.page.reload();
+  const agreed = await until(B.page, () => document.getElementById('st-msg').textContent === 'Your move' && document.getElementById('panel-bottom').dataset.side === 'w', null, 6000) &&
+    await until(A.page, () => document.getElementById('st-msg').textContent === 'Waiting for Bo' && document.getElementById('panel-bottom').dataset.side === 'b', null, 6000);
+  check(L + ': after both reload, still Ada Black and Bo White, Bo to move', agreed, [await statusLine(A.page), await statusLine(B.page)]);
+  await mv(B.page, A.page, E.newGame(), 'move', 'e2', 'e4', L);
+  // Ada starts a new game while Bo's "New game?" question is open
+  await B.page.click('#btn-new');
+  await A.page.click('#btn-new'); await A.page.click('#dc-ok');
+  check(L + ': Bo\'s open "New game?" closes when Ada\'s new game arrives', await until(B.page, () => document.getElementById('dlg-confirm').hidden, null, 5000));
+  check(L + ': Bo is told a new game started, and his colour', await until(B.page, () => document.getElementById('st-sub').textContent.startsWith('A new game started — you play Black now · '), null, 3000), await statusLine(B.page));
+  await wait(1000);
+  check(L + ': still one new game: game 3, Ada White, Bo Black', hub.presenceOf(A.page).pc.g === 3 && hub.presenceOf(B.page).pc.g === 3 && (await sides()) === '["w","b"]', [hub.presenceOf(A.page).pc.g, hub.presenceOf(B.page).pc.g, await sides()]);
+  // the same while Bo's "Resign?" question is open: the new game is not resigned
+  await mv(A.page, B.page, E.newGame(), 'move', 'd2', 'd4', L);
+  await B.page.click('#btn-resign');
+  await A.page.click('#btn-new'); await A.page.click('#dc-ok');
+  check(L + ': Bo\'s open "Resign?" closes when Ada\'s new game arrives', await until(B.page, () => document.getElementById('dlg-confirm').hidden, null, 5000));
+  await wait(800);
+  check(L + ': the new game goes on, unresigned (Bo White to move, Ada waiting)', (await turns()) === '["Waiting for Bo","Your move"]' && (await sides()) === '["b","w"]', [await statusLine(A.page), await statusLine(B.page)]);
+  await mv(B.page, A.page, E.newGame(), 'move', 'e2', 'e4', L);
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
 /* 6b. (added with the fixes) a second host whose saved games connect after Create, when the live room can't show the
    first game (its players use saved games only): the code can't be checked at Create, so it is checked once saved games
    answer, before anything is saved, and the second host moves to a fresh code instead of taking over the first game */
@@ -1211,6 +1263,7 @@ const CASES = [
   ['leave', 'leave: no writes, presence cleared, unsubscribed', leave],
   ['crossing', 'resign and move cross in flight', crossing],
   ['crossing-db', 'resign and move cross (saved games only)', crossingDb],
+  ['rematch-race', 'both press Rematch at once; a new game while a question is open', rematchRace],
   ['nostorage', 'host without storage reloads and rejoins', noStorage],
   ['diag', 'diagnostics', diag]
 ];

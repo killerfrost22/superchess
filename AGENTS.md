@@ -129,7 +129,5 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
   are specified but not built, and they need online protocol `v:3`.
 - **SPEC.md §4** does not yet describe the saved-game doc.
-- **Rematch**: if both players press Rematch at the same moment, the race resolves as before the
-  saved-game change; it is not specially handled.
 - **Room stream**: a live room stream that fails mid-game is not reconnected. The page continues
   through saved games if it has them.
