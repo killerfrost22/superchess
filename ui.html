@@ -1,0 +1,2856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Power Chess</title>
+<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills each turn. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+:root{
+  color-scheme:light dark;
+  --ground:light-dark(#fbf7f2,#140a0d);
+  --ground-2:light-dark(#f5ece1,#1a0d11);
+  --glow:light-dark(#f4e4d8,#2b0d15);
+  --ink:light-dark(#2a1914,#f4e9e0);
+  --ink-2:light-dark(#6c5247,#c7aea2);
+  --line:light-dark(#eadbcb,#3a2027);
+  --line-2:light-dark(#dbc6b0,#4e2b34);
+  --card:light-dark(#fffdf9,#1e1015);
+  --card-2:light-dark(#f8f0e6,#28151b);
+  --crimson:light-dark(#6e0f1f,#4a0b16);
+  --crimson-hi:light-dark(#8e1f33,#6a1526);
+  --crimson-lo:light-dark(#4b0814,#2c050c);
+  --crimson-ink:light-dark(#6e0f1f,#ebc77d);
+  --btn-pri:light-dark(#6e0f1f,#8a1a2e);
+  --btn-pri-hi:light-dark(#88192d,#a1263c);
+  --brass:#c9a24a;
+  --brass-ink:light-dark(#8a6420,#e3c37b);
+  --label:#ecd394;
+  --sq-l:light-dark(#efe2c6,#e2d0ab);
+  --sq-d:light-dark(#8a5a3c,#77492c);
+  --pw:light-dark(#14b8c8,#46e0ee);
+  --pw-hi:light-dark(#6fe0ea,#a6f3f9);
+  --pw-ink:light-dark(#08737e,#62e7f2);
+  --pw-soft:light-dark(rgb(20 184 200 / .13),rgb(70 224 238 / .13));
+  --pw-glow:light-dark(rgb(20 184 200 / .55),rgb(70 224 238 / .55));
+  --pw-on:#03272b;
+  --seg-off:light-dark(#efe5d8,#2d1a20);
+  --seg-line:light-dark(#d9c7b2,#4a2a32);
+  --focus:light-dark(#6e0f1f,#ebc77d);
+  --warn:light-dark(#9a2b1f,#ffb3a2);
+  --check-ink:light-dark(#b0152b,#ff8d99);
+  --shadow:light-dark(rgb(80 22 30 / .18),rgb(0 0 0 / .6));
+  --ebony-halo:light-dark(rgb(0 0 0 / 0),rgb(246 222 178 / .62));
+  --serif:"Cinzel",Georgia,"Times New Roman",serif;
+  --sans:"Alegreya Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --velvet:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 -.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background-color:var(--ground);background-image:radial-gradient(1200px 560px at 50% -300px,var(--glow),transparent 72%);background-repeat:no-repeat;color:var(--ink);font:400 17px/1.5 var(--sans);font-variant-numeric:lining-nums;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.sprites{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.ic{width:20px;height:20px;flex:none}
+[hidden]{display:none!important}
+
+/* ---------- header ---------- */
+claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width:100%;padding:10px clamp(12px,2.6vw,28px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.crest{width:42px;height:42px;flex:none;color:var(--pw)}
+.brand h1{font:700 clamp(32px,3.1vw,40px)/1 var(--serif);color:var(--crimson-ink);white-space:nowrap;letter-spacing:0}
+.tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:500 16px/1.1 var(--sans);font-variant-numeric:lining-nums;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,box-shadow .15s}
+.btn:hover:not(:disabled){border-color:var(--brass);background:var(--card-2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:linear-gradient(var(--btn-pri-hi),var(--btn-pri));border-color:var(--crimson-lo);color:#fdf3e6;box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),0 6px 14px -8px rgb(110 15 31 / .7)}
+.btn.primary:hover:not(:disabled){background:linear-gradient(#9b2238,var(--btn-pri-hi));border-color:var(--crimson-lo)}
+.btn.power{background:linear-gradient(var(--pw-hi),var(--pw));border-color:light-dark(#0f98a6,#33c4d1);color:var(--pw-on);font-weight:700;box-shadow:inset 0 1px 0 rgb(255 255 255 / .45),0 8px 18px -10px var(--pw-glow)}
+.btn.power:hover:not(:disabled){background:linear-gradient(#8ff0f7,var(--pw-hi));border-color:light-dark(#0f98a6,#33c4d1)}
+.btn.power:disabled{background:var(--card-2);border-color:var(--line-2);color:var(--ink-2);box-shadow:none;opacity:1}
+.btn.icon{padding:0;width:44px}
+.tb .chev{width:16px;height:16px;opacity:.7}
+#mode-label{overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- layout ---------- */
+.play{--bw:min(100%,max(300px,calc(100svh - 282px)));display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "status" "card" "log";gap:14px;padding:12px clamp(10px,2.6vw,24px) 30px;max-width:1340px;margin:0 auto}
+.board-col{grid-area:board;display:flex;flex-direction:column;gap:8px}
+.status{grid-area:status}
+.powers{grid-area:card}
+.log{grid-area:log}
+.board-col,.status,.powers,.log{width:var(--bw);justify-self:center}
+@media (min-width:960px){
+  .play{--bw:clamp(420px,min(calc(100vw - 470px),calc(100svh - 200px)),860px);grid-template-columns:var(--bw) minmax(300px,360px);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"board status" "board card" "board log";justify-content:center;column-gap:28px;align-items:start;padding-top:8px;padding-bottom:10px}
+  .board-col{gap:4px}
+  .board-col .panel{min-height:50px;padding-block:3px}
+  .status,.powers,.log{width:auto;justify-self:stretch}
+  /* contain:size keeps the move list out of the grid's height: the log fills what the board column leaves and scrolls inside */
+  .log{align-self:stretch;min-height:190px;overflow:hidden;contain:size}
+}
+/* stacked layout: while a piece's power is shown, the Powers card sits right under the board */
+@media (max-width:959px){
+  .play.pick{grid-template-areas:"board" "card" "status" "log"}
+}
+
+/* ---------- player panels ---------- */
+.panel{display:flex;align-items:center;gap:10px;min-height:58px;padding:7px 12px 7px 8px;border-radius:16px;border:1px solid transparent;transition:background-color .2s,border-color .2s}
+.panel.turn{background:var(--card);border-color:var(--line);box-shadow:0 10px 26px -22px var(--shadow)}
+.av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 38% 30%,var(--crimson-hi),var(--crimson) 60%,var(--crimson-lo));box-shadow:inset 0 0 0 2px var(--brass),0 0 0 3px transparent;transition:box-shadow .2s}
+.panel.turn .av{box-shadow:inset 0 0 0 2px var(--brass),0 0 0 2px var(--card),0 0 0 5px var(--brass-ink)}
+.av svg{width:36px;height:36px;margin-top:-2px}
+.who{position:relative;flex:1;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.nm{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.pn{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis}
+.ps{font-size:14px;color:var(--ink-2)}
+.thinking{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--ink-2)}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--brass-ink);animation:dot 1s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
+.caps{display:flex;align-items:center;height:22px;overflow:hidden;white-space:nowrap}
+.caps .grp{display:inline-flex;margin-right:8px}
+.caps svg{width:22px;height:22px;margin-right:-9px;flex:none}
+.caps .grp svg:last-child{margin-right:0}
+.caps .adv{font-size:14px;font-weight:700;color:var(--ink-2);margin-left:2px}
+.caps .none{font-size:14px;color:var(--ink-2);margin-right:8px}
+.meter{flex:none;display:flex;align-items:center;gap:6px}
+.meter .bolt,.bigmeter .bolt{width:18px;height:18px;color:var(--pw-ink)}
+.segs{display:flex;gap:3px}
+.segs i{width:8px;height:18px;border-radius:3px;background:var(--seg-off);box-shadow:inset 0 0 0 1px var(--seg-line)}
+.segs i.on{background:linear-gradient(var(--pw-hi),var(--pw));box-shadow:inset 0 0 0 1px rgb(255 255 255 / .25),0 0 7px var(--pw-glow)}
+.segs i.gain{animation:gain .7s ease-out}
+@keyframes gain{0%{transform:scaleY(.4)}60%{transform:scaleY(1.15)}100%{transform:none}}
+.pv{min-width:1.7ch;text-align:right;font:700 17px/1 var(--sans);font-variant-numeric:lining-nums tabular-nums;color:var(--pw-ink)}
+
+/* ---------- frame + board ---------- */
+.frame{--fp:clamp(20px,5%,30px);position:relative;padding:var(--fp);border-radius:20px;background:radial-gradient(110% 70% at 18% 0%,rgb(255 200 210 / .13),transparent 62%),var(--velvet),radial-gradient(150% 120% at 50% 35%,var(--crimson-hi) 0%,var(--crimson) 48%,var(--crimson-lo) 100%);box-shadow:inset 0 0 0 1px rgb(241 218 149 / .3),inset 0 2px 0 rgb(255 255 255 / .1),inset 0 -12px 26px rgb(0 0 0 / .28),0 26px 52px -26px light-dark(rgb(90 10 25 / .6),rgb(0 0 0 / .85)),0 2px 8px light-dark(rgb(90 10 25 / .22),rgb(0 0 0 / .5))}
+.frame::before{content:"";position:absolute;inset:7px;border-radius:14px;border:1px solid rgb(236 211 148 / .22);pointer-events:none}
+.bevel{position:relative;padding:3px;border-radius:5px;background:linear-gradient(135deg,#f4de9c 0%,#c9a24a 26%,#9a7226 50%,#dcbb66 74%,#9c7428 100%);box-shadow:0 0 0 1px rgb(40 4 10 / .75),0 10px 20px -8px rgb(0 0 0 / .55)}
+.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:2px;box-shadow:0 0 0 1px rgb(70 36 12 / .6);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.files,.ranks{position:absolute;display:grid;pointer-events:none;color:var(--label);font:700 13px/1 var(--sans);font-variant-numeric:lining-nums;text-shadow:0 1px 0 rgb(0 0 0 / .5);user-select:none}
+.files{left:calc(var(--fp) + 3px);right:calc(var(--fp) + 3px);bottom:0;height:var(--fp);grid-template-columns:repeat(8,1fr);place-items:center}
+.ranks{top:calc(var(--fp) + 3px);bottom:calc(var(--fp) + 3px);left:0;width:var(--fp);grid-template-rows:repeat(8,1fr);place-items:center}
+.bg,.hit{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.bg i{position:relative;background:var(--sq-l)}
+.bg i.d{background:var(--sq-d)}
+.bg i::after{content:"";position:absolute;inset:0}
+.bg i.last::after{background:rgb(222 172 50 / .42)}
+.bg i.d.last::after{background:rgb(226 176 64 / .38)}
+.bg i.sel::after{background:rgb(236 186 58 / .66);box-shadow:inset 0 0 0 3px rgb(140 92 18 / .5)}
+.bg i.psel::after{background:var(--pw-soft);box-shadow:inset 0 0 0 3px var(--pw),inset 0 0 18px var(--pw-glow)}
+/* Pierce aim: the piece the queen would jump (the screen) for the target under the pointer / focus */
+.bg i.scr{outline:3px dashed var(--pw);outline-offset:-7px}
+.bg i.scr::after,.bg i.d.scr::after{background:var(--pw-soft)}
+.bg i.chk::after{background:radial-gradient(circle at 50% 56%,rgb(255 80 80 / .95) 0,rgb(230 28 52 / .72) 34%,rgb(200 20 40 / 0) 74%)}
+.sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgb(255 248 230 / .16),transparent 45%,rgb(40 14 0 / .12))}
+.pieces{position:absolute;inset:0;z-index:2;pointer-events:none}
+.pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;transition:transform .18s cubic-bezier(.3,.7,.3,1),opacity .22s ease;will-change:transform}
+.pieces.instant .pc{transition:none}
+.pc.moving{z-index:2}
+.pc.slow{transition-duration:.28s,.22s}
+.pc.gone{opacity:0}
+.pc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pc .art{inset:3%;width:94%;height:94%}
+.hit{z-index:3}
+.sq{appearance:none;-webkit-appearance:none;position:relative;display:block;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;cursor:default;-webkit-tap-highlight-color:transparent}
+.sq.own,.sq.mv,.sq.cap,.sq.pt{cursor:pointer}
+.sq:focus{outline:none}
+.sq:focus-visible{outline:3px solid light-dark(#2a1914,#1a0d11);outline-offset:-3px;box-shadow:inset 0 0 0 6px rgb(255 255 255 / .85)}
+.sq::after{content:"";position:absolute;pointer-events:none}
+.sq.mv::after{left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:rgb(40 22 10 / .6)}
+.sq.on-d.mv::after{background:rgb(255 242 214 / .7)}
+.sq.cap::after{inset:0;background:radial-gradient(circle,transparent 0 63%,rgb(50 28 14 / .36) 64%)}
+.sq.pt::after{left:50%;top:50%;width:32%;height:32%;margin:-16% 0 0 -16%;border-radius:50%;background:var(--pw);box-shadow:0 0 0 3px rgb(255 255 255 / .6),0 0 0 5px rgb(3 39 43 / .25),0 0 14px 3px var(--pw-glow);animation:ptPulse 1.5s ease-in-out infinite}
+.sq.pt.pto::after{left:5%;top:5%;width:90%;height:90%;margin:0;background:transparent;border:3px solid var(--pw);box-shadow:0 0 0 2px rgb(3 39 43 / .35),inset 0 0 0 2px rgb(255 255 255 / .5),inset 0 0 14px var(--pw-glow),0 0 14px var(--pw-glow)}
+@keyframes ptPulse{50%{box-shadow:0 0 0 3px rgb(255 255 255 / .6),0 0 0 5px rgb(3 39 43 / .25),0 0 24px 7px var(--pw-glow)}}
+@media (hover:hover){
+  .sq.mv:hover::after{width:40%;height:40%;margin:-20% 0 0 -20%;background:rgb(40 22 10 / .72)}
+  .sq.on-d.mv:hover::after{background:rgb(255 242 214 / .85)}
+  .sq.cap:hover::after{background:radial-gradient(circle,transparent 0 58%,rgb(50 28 14 / .5) 59%)}
+  .sq.own:hover{box-shadow:inset 0 0 0 3px rgb(255 240 200 / .55)}
+}
+.board.locked .sq{cursor:default}
+.fx{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:visible}
+.fx-trail{fill:none;stroke:var(--pw);stroke-width:34;stroke-linecap:round;stroke-dasharray:46 400;stroke-dashoffset:46px;opacity:.9;animation:fxTrail .55s cubic-bezier(.3,.6,.3,1) forwards}
+.fx-trail.core{stroke:#fff;stroke-width:9}
+@keyframes fxTrail{0%{stroke-dashoffset:46px;opacity:.95}80%{opacity:.8}100%{stroke-dashoffset:-100px;opacity:0}}
+.fx-arc{fill:none;stroke:var(--pw);stroke-width:7;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100px;animation:fxDraw .8s ease-out forwards}
+.fx-arc.core{stroke:#fff;stroke-width:2.5}
+@keyframes fxDraw{0%{stroke-dashoffset:100px;opacity:1}55%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.fx-node{fill:var(--pw);stroke:#fff;stroke-width:3;opacity:0;animation:fxPop .7s .12s ease-out forwards}
+@keyframes fxPop{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.fx-beam{fill:none;stroke:var(--pw);stroke-width:26;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100px;animation:fxBeam .55s ease-out forwards}
+.fx-beam.core{stroke:#fff;stroke-width:8}
+@keyframes fxBeam{0%{stroke-dashoffset:100px;opacity:1}22%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.fx-burst{fill:rgb(255 255 255 / .5);stroke:var(--pw);stroke-width:6;stroke-linecap:round;opacity:0;animation:fxBurst .6s .12s ease-out forwards}
+@keyframes fxBurst{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.3);opacity:0}}
+.fx-ring{fill:none;stroke:var(--pw);stroke-width:6;opacity:0;animation:fxRing .55s ease-out forwards}
+@keyframes fxRing{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.2);opacity:0}}
+/* Convert: a ring pulses out of the bishop, travels to the pawn and settles on it */
+.fx-cv{fill:none;stroke:var(--pw);stroke-width:7;opacity:0;animation:fxCv .5s cubic-bezier(.35,.1,.3,1) forwards}
+.fx-cv .core{stroke:#fff;stroke-width:2.5}
+@keyframes fxCv{0%{transform:translate(0,0) scale(.6);opacity:0}18%{opacity:1}82%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1.15);opacity:0}}
+.fx-land{fill:var(--pw-soft);stroke:var(--pw);stroke-width:5;opacity:0;animation:fxRingIn .55s .36s ease-out forwards}
+@keyframes fxRingIn{0%{transform:scale(1.8);opacity:0}50%{opacity:1}100%{transform:scale(.9);opacity:0}}
+/* Pierce: a lance from the queen through the screen to the target, then the queen slides in */
+.fx-lance{fill:none;stroke:var(--pw);stroke-width:14;stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100px;animation:fxLance .85s ease-out forwards}
+.fx-lance.core{stroke:#fff;stroke-width:4}
+@keyframes fxLance{0%{stroke-dashoffset:100px;opacity:1}32%{stroke-dashoffset:0;opacity:1}70%{opacity:.9}100%{stroke-dashoffset:0;opacity:0}}
+.fx-screen{fill:none;stroke:var(--pw);stroke-width:4;stroke-dasharray:9 7;opacity:0;animation:fxPop .75s .08s ease-out forwards}
+
+/* promotion */
+.promo{position:absolute;inset:0;z-index:6;background:rgb(24 6 10 / .42);border-radius:2px}
+.promo-card{position:absolute;left:0;top:0;padding:8px 10px 10px;border-radius:16px;background:var(--card);border:2px solid var(--brass);box-shadow:0 20px 44px -12px rgb(0 0 0 / .6)}
+.promo-title{font-weight:700;font-size:14px;color:var(--ink-2);margin:0 0 6px 2px}
+.promo-row{display:flex;gap:6px}
+.promo-btn{width:58px;height:58px;padding:3px;border-radius:12px;border:1px solid var(--line-2);background:var(--sq-l);cursor:pointer}
+.promo-btn:nth-child(even){background:var(--sq-d)}
+.promo-btn:hover{box-shadow:0 0 0 3px var(--brass)}
+.promo-btn svg{width:100%;height:100%;display:block}
+
+/* ---------- status + cards ---------- */
+.status{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 12px 10px 12px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px -24px var(--shadow)}
+.st-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--card-2);box-shadow:inset 0 0 0 1px var(--line)}
+.st-ic svg{width:34px;height:34px}
+.st-text{flex:1;display:flex;flex-direction:column;line-height:1.25;gap:2px}
+.st-msg{font-weight:700;font-size:18px}
+.st-sub{font-size:15px;color:var(--ink-2)}
+.status.over{border-color:var(--brass);background:linear-gradient(180deg,light-dark(#fff6e3,#2b1b12),var(--card))}
+.status.check .st-msg{color:var(--check-ink)}
+.status .flash{color:var(--warn)}
+.code{display:inline-block;font-weight:700;color:var(--crimson-ink);background:var(--card-2);padding:0 7px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--brass)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 16px 18px;box-shadow:0 14px 34px -26px var(--shadow)}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.card-h h2{font:700 21px/1.2 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.card-meta{font-size:15px;color:var(--ink-2);text-align:right}
+.hint{color:var(--ink-2);margin-bottom:12px}
+.bigmeter{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:var(--card-2);box-shadow:inset 0 0 0 1px var(--line);margin-bottom:12px}
+.bigmeter .lbl{font-weight:500;margin-right:auto}
+.segs.lg{gap:4px}
+.segs.lg i{width:11px;height:22px}
+.plist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.plist li{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:6px;align-items:center;padding:4px 8px 4px 3px;border-radius:12px;border:1px solid var(--line);color:var(--ink-2)}
+.plist li svg{grid-row:1 / 3}
+.plist li svg{width:34px;height:34px;flex:none}
+.plist .nm{font-size:15px;font-weight:500;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .pips{gap:5px;padding:2px 3px 0}
+.plist .pips i{width:8px;height:8px}
+.plist li .pips{opacity:.35}
+.plist li.ready{color:var(--ink);border-color:light-dark(#9fdde3,#1f5f66);background:var(--pw-soft)}
+.plist li.ready .pips{opacity:1}
+.pips{display:inline-flex;gap:6px;align-items:center;padding:0 2px}
+.pips i{width:10px;height:10px;border-radius:2px;transform:rotate(45deg);background:var(--pw);box-shadow:0 0 0 2px var(--pw-soft),0 0 8px var(--pw-glow)}
+.pp-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.medal,.pp-sprite{flex:none;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 38% 30%,var(--crimson-hi),var(--crimson) 58%,var(--crimson-lo));box-shadow:inset 0 0 0 3px var(--brass),inset 0 0 0 6px rgb(0 0 0 / .2),0 12px 24px -14px rgb(80 10 20 / .8)}
+.pp-sprite{width:86px;height:86px}
+.pp-sprite svg{width:72px;height:72px;margin-top:-3px}
+.pp-kicker{font-size:15px;color:var(--ink-2)}
+.pp-name{font:700 26px/1.1 var(--serif);margin:2px 0 6px;letter-spacing:0}
+.pp-text{margin-bottom:14px}
+.pp-actions{display:flex;gap:8px}
+.pp-actions .btn{flex:1}
+.pp-why{margin-top:10px;font-size:15px;color:var(--ink-2);min-height:1.5em}
+.pp-why.no{color:var(--warn)}
+.pp-why.aim{color:var(--pw-ink);font-weight:500}
+.log{display:flex;flex-direction:column}
+.moves{list-style:none;margin:0;padding:0 2px 0 0;overflow:auto;max-height:280px;flex:1;min-height:0;scrollbar-width:thin}
+@media (min-width:960px){.moves{max-height:none}}
+.moves li{display:grid;grid-template-columns:2.4em minmax(0,1fr) minmax(0,1fr);gap:8px;padding:4px 8px;border-radius:9px;font-size:16px;align-items:baseline}
+.moves li:nth-child(odd){background:var(--card-2)}
+.moves .n{color:var(--ink-2);font:700 15px/1.5 var(--sans);font-variant-numeric:lining-nums tabular-nums}
+.moves .mv{overflow-wrap:anywhere}
+.moves .pw{color:var(--pw-ink);font-weight:700}
+.moves li.res{display:block;text-align:center;font-weight:700;color:var(--brass-ink);background:transparent}
+.empty{color:var(--ink-2)}
+
+/* ---------- guide ---------- */
+.guide{background:var(--ground-2);border-top:1px solid var(--line);margin-top:26px;padding:48px clamp(14px,3vw,32px) 60px}
+.guide-in{max-width:1240px;margin:0 auto}
+.guide-head{display:grid;gap:10px;max-width:780px;margin-bottom:28px}
+.guide-head h2{font:700 clamp(28px,3.4vw,40px)/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.guide-head p{font-size:18px;color:var(--ink-2)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.pcard{display:flex;gap:18px;align-items:flex-start;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 40px -30px var(--shadow)}
+.medal{width:116px;height:116px}
+.medal svg{width:100px;height:100px;margin-top:-5px}
+.pc-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pcard h3{font:700 24px/1.15 var(--serif);letter-spacing:0}
+.pc-kind{font-size:15px;color:var(--ink-2);margin:3px 0 8px}
+.pcard p{font-size:16.5px}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:16px}
+.ex{padding:22px}
+.ex h3{font:700 22px/1.2 var(--serif);color:var(--crimson-ink);margin-bottom:12px;letter-spacing:0}
+.ex ul{margin:12px 0 0;padding-left:1.15em;display:grid;gap:8px}
+.ex li::marker{color:var(--brass-ink)}
+.ex .bigmeter{margin:0}
+.ex-kings{display:flex;gap:6px;align-items:center}
+.ex-kings svg{width:54px;height:54px}
+/* ebony sprites on a dark card (dark theme only): a warm rim so they do not sink into the ground; static, never animated */
+.panel[data-side=w] .caps svg,.ex-kings svg:last-child{filter:drop-shadow(0 0 1px var(--ebony-halo)) drop-shadow(0 0 2.5px var(--ebony-halo))}
+.foot{padding:22px clamp(14px,3vw,32px) 30px;text-align:center;color:var(--ink-2);font-size:15px;background:var(--ground-2)}
+
+/* ---------- dialogs ---------- */
+.scrim{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgb(24 6 10 / .6);overflow:auto}
+.dialog{position:relative;width:min(620px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--card);color:var(--ink);border-radius:24px;border:1px solid var(--line);box-shadow:0 40px 90px -30px rgb(0 0 0 / .7);padding:22px}
+.dialog.small{width:min(440px,100%)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.dialog h2{font:700 24px/1.2 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.dialog .lead{color:var(--ink-2);margin:8px 0 18px}
+.modes{display:grid;gap:8px;margin-bottom:18px}
+.mode-opt{display:grid;grid-template-columns:46px 1fr;column-gap:14px;align-items:center;text-align:left;min-height:68px;padding:10px 14px 10px 10px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);cursor:pointer}
+.mode-opt:hover{border-color:var(--brass)}
+.mo-ic{grid-row:1 / 3;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:var(--card-2);color:var(--crimson-ink)}
+.mo-ic .ic{width:24px;height:24px}
+.mo-t{font-weight:700;font-size:17px;line-height:1.2}
+.mo-d{font-size:15px;color:var(--ink-2);line-height:1.3}
+.mode-opt[aria-pressed=true]{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
+.mode-opt[aria-pressed=true] .mo-ic{background:var(--btn-pri);color:#fdf3e6}
+.pane{display:grid;gap:16px;border-top:1px solid var(--line);padding-top:18px}
+fieldset.seg{border:0;padding:0;margin:0}
+fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;color:var(--ink-2)}
+.seg-row{display:flex;border:1px solid var(--line-2);border-radius:13px;padding:3px;background:var(--card-2)}
+.seg-row label{flex:1;position:relative;display:block}
+.seg-row input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg-row span{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;border-radius:10px;font-weight:500}
+.seg-row input:checked+span{background:var(--card);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0 / .15),inset 0 0 0 1.5px var(--crimson-ink)}
+.seg-row input:focus-visible+span{outline:3px solid var(--focus);outline-offset:1px}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:500}
+.check input{width:22px;height:22px;margin:0;accent-color:var(--btn-pri)}
+.field{display:grid;gap:6px}
+.field>span{font-weight:700;font-size:15px;color:var(--ink-2)}
+.field input{min-height:46px;width:100%;border-radius:12px;border:1px solid var(--line-2);background:var(--card);padding:0 14px;font-size:17px}
+.field input:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+#opt-code{text-transform:uppercase;font-weight:700;font-size:20px}
+.on-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.on-box{display:grid;gap:12px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:16px}
+.on-box h3{font:700 17px/1.2 var(--sans);font-variant-numeric:lining-nums}
+.code-big{font:700 46px/1 var(--serif);letter-spacing:0;color:var(--crimson-ink);text-align:center;padding:18px;border-radius:18px;background:var(--card-2);border:1.5px dashed var(--brass)}
+.on-msg{text-align:center;font-weight:500}
+.note{font-size:15px;color:var(--ink-2)}
+.note.warn{color:var(--warn);background:light-dark(#fdf0ec,#2a1512);padding:10px 12px;border-radius:12px}
+.err{font-size:15px;color:var(--warn)}
+.err:empty{display:none}
+.on-sub{text-align:center}
+#on-wait:empty,#on-sub:empty{display:none}
+.conn{display:grid;gap:4px}
+.conn .note b{font-weight:700;color:var(--ink)}
+.dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.dialog.small p{color:var(--ink-2);margin:8px 0 20px}
+
+/* ---------- narrow ---------- */
+@media (max-width:640px){
+  .brand{flex-basis:100%}
+  .tools{flex-basis:100%;flex-wrap:nowrap}
+  .tb .lbl{display:none}
+  .tb{padding:0;width:44px;flex:none}
+  .tb.mode{width:auto;flex:1 1 auto;padding:0 12px;justify-content:space-between}
+  .tb.mode .mode-ic{display:none}
+}
+@media (max-width:640px){
+  /* compact Powers card for a selected piece: the Use button stays on the first screen; the rule follows it */
+  .powers{padding:12px 14px 14px}
+  .powers .card-h{margin-bottom:6px}
+  #pc-piece{display:flex;flex-direction:column}
+  .pp-head{gap:12px;margin-bottom:10px}
+  .pp-sprite{width:50px;height:50px;box-shadow:inset 0 0 0 2px var(--brass),inset 0 0 0 4px rgb(0 0 0 / .2)}
+  .pp-sprite svg{width:42px;height:42px;margin-top:-2px}
+  .pp-head>div{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px}
+  .pp-kicker{flex-basis:100%;line-height:1.25}
+  .pp-name{font-size:24px;margin:0}
+  .pp-actions{order:1}
+  .pp-why{order:2;margin-top:8px}
+  .pp-text{order:3;margin:8px 0 0}
+}
+@media (max-width:440px){
+  /* the board is the picture: nearly full width, with a slimmer housing so squares stay large */
+  .play{padding-left:4px;padding-right:4px}
+  .status,.powers,.log{width:calc(var(--bw) - 12px)}
+  .frame{--fp:14px;border-radius:14px}
+  .frame::before{inset:3px;border-radius:11px}
+  .panel{gap:8px;padding:6px 8px 6px 6px}
+  .ps{display:none}
+  .panel .thinking{position:absolute;left:0;bottom:0;height:22px;padding-right:8px;background:var(--card)}
+  .segs{gap:2px}
+  .segs i{width:7px;height:16px}
+  .pn{font-size:16px}
+  .pcard{gap:14px;padding:16px}
+  .medal{width:78px;height:78px}
+  .medal svg{width:66px;height:66px;margin-top:-3px}
+  .pcard h3{font-size:21px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<!--sprites:start-->
+<svg class="sprites" aria-hidden="true" focusable="false"><defs><linearGradient id="pg-w" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="76" y2="88"><stop offset="0" stop-color="#fffef8"/><stop offset=".5" stop-color="#f5e7c9"/><stop offset="1" stop-color="#d9bd8d"/></linearGradient><linearGradient id="pg-b" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="76" y2="88"><stop offset="0" stop-color="#5a443c"/><stop offset=".45" stop-color="#2d211d"/><stop offset="1" stop-color="#130d0c"/></linearGradient><radialGradient id="pg-cast"><stop offset="0" stop-color="#000" stop-opacity=".46"/><stop offset=".55" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><path id="s-P0" d="M25 85.5C23.4 85.5 22.7 84.4 23.1 82.9L24.2 78.7C24.7 77 26 76 27.8 76H72.2C74 76 75.3 77 75.8 78.7L76.9 82.9C77.3 84.4 76.6 85.5 75 85.5Z"/><mask id="m-P0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P0" fill="#fff"/><use href="#s-P0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-P0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P0" fill="#fff"/><use href="#s-P0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-P1" d="M31 77C32.4 67.4 37.4 59.8 43.4 54.6H56.6C62.6 59.8 67.6 67.4 69 77Z"/><mask id="m-P1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P1" fill="#fff"/><use href="#s-P1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-P1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P1" fill="#fff"/><use href="#s-P1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-P2" d="M36.4 55.3C36.4 52.1 38.9 50.3 42.4 50.3H57.6C61.1 50.3 63.6 52.1 63.6 55.3S61.1 59.8 57.6 59.8H42.4C38.9 59.8 36.4 58.4 36.4 55.3Z"/><mask id="m-P2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P2" fill="#fff"/><use href="#s-P2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-P2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P2" fill="#fff"/><use href="#s-P2" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-P3" d="M36.4 37.4A13.6 13.6 0 1 1 63.6 37.4A13.6 13.6 0 1 1 36.4 37.4Z"/><mask id="m-P3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P3" fill="#fff"/><use href="#s-P3" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-P3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-P3" fill="#fff"/><use href="#s-P3" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-N0" d="M23 85.5C21.3 85.5 20.6 84.4 21 82.9L22.2 78.6C22.7 76.9 24 76 25.8 76H74.2C76 76 77.3 76.9 77.8 78.6L79 82.9C79.4 84.4 78.7 85.5 77 85.5Z"/><mask id="m-N0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N0" fill="#fff"/><use href="#s-N0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-N0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N0" fill="#fff"/><use href="#s-N0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-N1" d="M28.5 77C28.5 73.4 31.2 71 34.6 71H65.4C68.8 71 71.5 73.4 71.5 77Z"/><mask id="m-N1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N1" fill="#fff"/><use href="#s-N1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-N1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N1" fill="#fff"/><use href="#s-N1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-N2" d="M33.2 72C32.6 64.2 35.6 58.4 41.8 53.4C36.4 55.4 30.4 58.6 25.4 59.2C20.4 59.8 16.2 56.4 16.6 51.8C16.9 48.2 19.6 45.8 22.8 43.1C27.9 38.6 31.4 32.1 35.4 25.6L37 14.6L43.2 21L46.8 13.8L50.6 21.4C62.6 22.6 71.6 32.2 73.2 46.2C74.4 56.2 71.8 64.4 70.6 72Z"/><mask id="m-N2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N2" fill="#fff"/><use href="#s-N2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-N2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-N2" fill="#fff"/><use href="#s-N2" fill="#000" transform="translate(2.8 2.8)"/></mask><g id="d-N" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M29.6 34.4C31.1 32.2 34.2 31.6 36.4 32.8C34.6 34.9 31.8 35.5 29.6 34.4Z" fill="currentColor" stroke-width="1.6"/><path d="M19.4 50.6C20.4 49.5 22.2 49.6 22.8 50.9" fill="none"/><path d="M41.8 53.4C43.2 47.6 41.4 43.2 37.4 40.4" fill="none"/><path d="M50.4 22.6C61.2 25.6 67.4 34.8 67.8 46.6C68.2 55.8 66 63.8 65.2 70.6" fill="none"/><path d="M56.6 25.8L60.8 23.4M62.4 30.6L67.2 28.8M65.8 37L70.8 36M67.6 44L72.4 44M67.6 51.4L72.6 52.6M66.8 58.8L71.4 60.6" fill="none"/></g><path id="s-B0" d="M23 85.5C21.3 85.5 20.6 84.4 21 82.9L22.2 78.6C22.7 76.9 24 76 25.8 76H74.2C76 76 77.3 76.9 77.8 78.6L79 82.9C79.4 84.4 78.7 85.5 77 85.5Z"/><mask id="m-B0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B0" fill="#fff"/><use href="#s-B0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B0" fill="#fff"/><use href="#s-B0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-B1" d="M28.5 77C28.5 73.4 31.2 71 34.6 71H65.4C68.8 71 71.5 73.4 71.5 77Z"/><mask id="m-B1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B1" fill="#fff"/><use href="#s-B1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B1" fill="#fff"/><use href="#s-B1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-B2" d="M34 72.4C36.6 66 41 61 43 56.4H57C59 61 63.4 66 66 72.4Z"/><mask id="m-B2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B2" fill="#fff"/><use href="#s-B2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B2" fill="#fff"/><use href="#s-B2" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-B3" d="M50 17.6C58.6 24 66.6 33.6 66.6 42.6C66.6 50.2 59.6 54.6 50 54.6C40.4 54.6 33.4 50.2 33.4 42.6C33.4 33.6 41.4 24 50 17.6Z"/><mask id="m-B3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B3" fill="#fff"/><use href="#s-B3" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B3" fill="#fff"/><use href="#s-B3" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-B4" d="M45.2 14.4A4.8 4.8 0 1 1 54.8 14.4A4.8 4.8 0 1 1 45.2 14.4Z"/><mask id="m-B4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B4" fill="#fff"/><use href="#s-B4" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B4" fill="#fff"/><use href="#s-B4" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-B5" d="M37.4 56.6C37.4 53.6 39.7 52 43 52H57C60.3 52 62.6 53.6 62.6 56.6S60.3 61.2 57 61.2H43C39.7 61.2 37.4 59.6 37.4 56.6Z"/><mask id="m-B5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B5" fill="#fff"/><use href="#s-B5" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-B5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-B5" fill="#fff"/><use href="#s-B5" fill="#000" transform="translate(2.8 2.8)"/></mask><g id="d-B" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M57.8 27.2L48.6 41" fill="none" stroke-width="3.4"/></g><path id="s-R0" d="M23 85.5C21.3 85.5 20.6 84.4 21 82.9L22.2 78.6C22.7 76.9 24 76 25.8 76H74.2C76 76 77.3 76.9 77.8 78.6L79 82.9C79.4 84.4 78.7 85.5 77 85.5Z"/><mask id="m-R0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R0" fill="#fff"/><use href="#s-R0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-R0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R0" fill="#fff"/><use href="#s-R0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-R1" d="M28.5 77C28.5 73.4 31.2 71 34.6 71H65.4C68.8 71 71.5 73.4 71.5 77Z"/><mask id="m-R1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R1" fill="#fff"/><use href="#s-R1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-R1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R1" fill="#fff"/><use href="#s-R1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-R2" d="M33.6 72L36.2 41.5H63.8L66.4 72Z"/><mask id="m-R2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R2" fill="#fff"/><use href="#s-R2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-R2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R2" fill="#fff"/><use href="#s-R2" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-R3" d="M30.8 43.6C30.8 41 32.6 39.4 35.2 39.4H64.8C67.4 39.4 69.2 41 69.2 43.6Z"/><mask id="m-R3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R3" fill="#fff"/><use href="#s-R3" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-R3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R3" fill="#fff"/><use href="#s-R3" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-R4" d="M28.4 40.4V21.4C28.4 20.3 29.3 19.4 30.4 19.4H37C38.1 19.4 39 20.3 39 21.4V26.2H44.7V21.4C44.7 20.3 45.6 19.4 46.7 19.4H53.3C54.4 19.4 55.3 20.3 55.3 21.4V26.2H61V21.4C61 20.3 61.9 19.4 63 19.4H69.6C70.7 19.4 71.6 20.3 71.6 21.4V40.4Z"/><mask id="m-R4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R4" fill="#fff"/><use href="#s-R4" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-R4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-R4" fill="#fff"/><use href="#s-R4" fill="#000" transform="translate(2.8 2.8)"/></mask><g id="d-R" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M35.6 53.4H64.4M34.8 63.2H65.2M50 43.8V53.4M42.6 53.4V63.2M57.4 53.4V63.2M50 63.2V71" fill="none" stroke-width="1.8"/><path d="M28.6 32.6H71.4" fill="none" stroke-width="1.8"/></g><path id="s-Q0" d="M23 85.5C21.3 85.5 20.6 84.4 21 82.9L22.2 78.6C22.7 76.9 24 76 25.8 76H74.2C76 76 77.3 76.9 77.8 78.6L79 82.9C79.4 84.4 78.7 85.5 77 85.5Z"/><mask id="m-Q0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q0" fill="#fff"/><use href="#s-Q0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q0" fill="#fff"/><use href="#s-Q0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-Q1" d="M28.5 77C28.5 73.4 31.2 71 34.6 71H65.4C68.8 71 71.5 73.4 71.5 77Z"/><mask id="m-Q1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q1" fill="#fff"/><use href="#s-Q1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q1" fill="#fff"/><use href="#s-Q1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-Q2" d="M33 72C35.6 64.2 40 58 41.4 52H58.6C60 58 64.4 64.2 67 72Z"/><mask id="m-Q2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q2" fill="#fff"/><use href="#s-Q2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q2" fill="#fff"/><use href="#s-Q2" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-Q3" d="M35 52.4L23.6 24.6L36.4 37.6L37.8 18.6L45.4 34.6L50 14.6L54.6 34.6L62.2 18.6L63.6 37.6L76.4 24.6L65 52.4Z"/><mask id="m-Q3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q3" fill="#fff"/><use href="#s-Q3" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q3" fill="#fff"/><use href="#s-Q3" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-Q4" d="M19.900000000000002 24.6A3.7 3.7 0 1 1 27.3 24.6A3.7 3.7 0 1 1 19.900000000000002 24.6ZM34.099999999999994 18.6A3.7 3.7 0 1 1 41.5 18.6A3.7 3.7 0 1 1 34.099999999999994 18.6ZM46.1 14.6A3.9 3.9 0 1 1 53.9 14.6A3.9 3.9 0 1 1 46.1 14.6ZM58.5 18.6A3.7 3.7 0 1 1 65.9 18.6A3.7 3.7 0 1 1 58.5 18.6ZM72.7 24.6A3.7 3.7 0 1 1 80.10000000000001 24.6A3.7 3.7 0 1 1 72.7 24.6Z"/><mask id="m-Q4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q4" fill="#fff"/><use href="#s-Q4" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q4" fill="#fff"/><use href="#s-Q4" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-Q5" d="M36.2 52.6C36.2 49.6 38.5 47.9 41.8 47.9H58.2C61.5 47.9 63.8 49.6 63.8 52.6S61.5 57.2 58.2 57.2H41.8C38.5 57.2 36.2 55.6 36.2 52.6Z"/><mask id="m-Q5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q5" fill="#fff"/><use href="#s-Q5" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-Q5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-Q5" fill="#fff"/><use href="#s-Q5" fill="#000" transform="translate(2.8 2.8)"/></mask><g id="d-Q" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M34 45.6C44.4 43 55.6 43 66 45.6" fill="none" stroke-width="2"/></g><path id="s-K0" d="M23 85.5C21.3 85.5 20.6 84.4 21 82.9L22.2 78.6C22.7 76.9 24 76 25.8 76H74.2C76 76 77.3 76.9 77.8 78.6L79 82.9C79.4 84.4 78.7 85.5 77 85.5Z"/><mask id="m-K0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K0" fill="#fff"/><use href="#s-K0" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K0" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K0" fill="#fff"/><use href="#s-K0" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-K1" d="M28.5 77C28.5 73.4 31.2 71 34.6 71H65.4C68.8 71 71.5 73.4 71.5 77Z"/><mask id="m-K1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K1" fill="#fff"/><use href="#s-K1" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K1" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K1" fill="#fff"/><use href="#s-K1" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-K2" d="M33 72C35.6 64.2 40 58 41.4 52H58.6C60 58 64.4 64.2 67 72Z"/><mask id="m-K2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K2" fill="#fff"/><use href="#s-K2" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K2" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K2" fill="#fff"/><use href="#s-K2" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-K3" d="M47.2 36V21H42V15.4H47.2V9.2H52.8V15.4H58V21H52.8V36Z"/><mask id="m-K3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K3" fill="#fff"/><use href="#s-K3" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K3" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K3" fill="#fff"/><use href="#s-K3" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-K4" d="M34.6 52.4C30.4 45 29.4 36.4 34.4 31.8C38.8 27.8 45.4 29.2 50 34.8C54.6 29.2 61.2 27.8 65.6 31.8C70.6 36.4 69.6 45 65.4 52.4Z"/><mask id="m-K4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K4" fill="#fff"/><use href="#s-K4" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K4" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K4" fill="#fff"/><use href="#s-K4" fill="#000" transform="translate(2.8 2.8)"/></mask><path id="s-K5" d="M36.2 52.6C36.2 49.6 38.5 47.9 41.8 47.9H58.2C61.5 47.9 63.8 49.6 63.8 52.6S61.5 57.2 58.2 57.2H41.8C38.5 57.2 36.2 55.6 36.2 52.6Z"/><mask id="m-K5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K5" fill="#fff"/><use href="#s-K5" fill="#000" transform="translate(-5.5 -5)"/></mask><mask id="h-K5" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><use href="#s-K5" fill="#fff"/><use href="#s-K5" fill="#000" transform="translate(2.8 2.8)"/></mask><g id="d-K" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M34 45.6C44.4 43 55.6 43 66 45.6M50 35.4V44" fill="none" stroke-width="2"/></g></defs><symbol id="p-wP" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-P0" fill="url(#pg-w)"/><use href="#s-P0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-P0)"/><use href="#s-P0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-P0)"/><use href="#s-P0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P1" fill="url(#pg-w)"/><use href="#s-P1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-P1)"/><use href="#s-P1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-P1)"/><use href="#s-P1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P2" fill="url(#pg-w)"/><use href="#s-P2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-P2)"/><use href="#s-P2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-P2)"/><use href="#s-P2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P3" fill="url(#pg-w)"/><use href="#s-P3" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-P3)"/><use href="#s-P3" fill="#ffffff" fill-opacity="0.95" mask="url(#h-P3)"/><use href="#s-P3" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/></symbol><symbol id="p-wN" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-N0" fill="url(#pg-w)"/><use href="#s-N0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-N0)"/><use href="#s-N0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-N0)"/><use href="#s-N0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-N1" fill="url(#pg-w)"/><use href="#s-N1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-N1)"/><use href="#s-N1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-N1)"/><use href="#s-N1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-N2" fill="url(#pg-w)"/><use href="#s-N2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-N2)"/><use href="#s-N2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-N2)"/><use href="#s-N2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-N" stroke="#3b2416" color="#3b2416"/></symbol><symbol id="p-wB" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-B0" fill="url(#pg-w)"/><use href="#s-B0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B0)"/><use href="#s-B0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B0)"/><use href="#s-B0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B1" fill="url(#pg-w)"/><use href="#s-B1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B1)"/><use href="#s-B1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B1)"/><use href="#s-B1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B2" fill="url(#pg-w)"/><use href="#s-B2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B2)"/><use href="#s-B2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B2)"/><use href="#s-B2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B3" fill="url(#pg-w)"/><use href="#s-B3" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B3)"/><use href="#s-B3" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B3)"/><use href="#s-B3" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B4" fill="url(#pg-w)"/><use href="#s-B4" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B4)"/><use href="#s-B4" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B4)"/><use href="#s-B4" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B5" fill="url(#pg-w)"/><use href="#s-B5" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-B5)"/><use href="#s-B5" fill="#ffffff" fill-opacity="0.95" mask="url(#h-B5)"/><use href="#s-B5" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-B" stroke="#3b2416" color="#3b2416"/></symbol><symbol id="p-wR" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-R0" fill="url(#pg-w)"/><use href="#s-R0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-R0)"/><use href="#s-R0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-R0)"/><use href="#s-R0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R1" fill="url(#pg-w)"/><use href="#s-R1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-R1)"/><use href="#s-R1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-R1)"/><use href="#s-R1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R2" fill="url(#pg-w)"/><use href="#s-R2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-R2)"/><use href="#s-R2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-R2)"/><use href="#s-R2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R3" fill="url(#pg-w)"/><use href="#s-R3" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-R3)"/><use href="#s-R3" fill="#ffffff" fill-opacity="0.95" mask="url(#h-R3)"/><use href="#s-R3" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R4" fill="url(#pg-w)"/><use href="#s-R4" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-R4)"/><use href="#s-R4" fill="#ffffff" fill-opacity="0.95" mask="url(#h-R4)"/><use href="#s-R4" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-R" stroke="#3b2416" color="#3b2416"/></symbol><symbol id="p-wQ" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-Q0" fill="url(#pg-w)"/><use href="#s-Q0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q0)"/><use href="#s-Q0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q0)"/><use href="#s-Q0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q1" fill="url(#pg-w)"/><use href="#s-Q1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q1)"/><use href="#s-Q1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q1)"/><use href="#s-Q1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q2" fill="url(#pg-w)"/><use href="#s-Q2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q2)"/><use href="#s-Q2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q2)"/><use href="#s-Q2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q3" fill="url(#pg-w)"/><use href="#s-Q3" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q3)"/><use href="#s-Q3" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q3)"/><use href="#s-Q3" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q4" fill="url(#pg-w)"/><use href="#s-Q4" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q4)"/><use href="#s-Q4" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q4)"/><use href="#s-Q4" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q5" fill="url(#pg-w)"/><use href="#s-Q5" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-Q5)"/><use href="#s-Q5" fill="#ffffff" fill-opacity="0.95" mask="url(#h-Q5)"/><use href="#s-Q5" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-Q" stroke="#3b2416" color="#3b2416"/></symbol><symbol id="p-wK" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-K0" fill="url(#pg-w)"/><use href="#s-K0" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K0)"/><use href="#s-K0" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K0)"/><use href="#s-K0" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K1" fill="url(#pg-w)"/><use href="#s-K1" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K1)"/><use href="#s-K1" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K1)"/><use href="#s-K1" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K2" fill="url(#pg-w)"/><use href="#s-K2" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K2)"/><use href="#s-K2" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K2)"/><use href="#s-K2" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K3" fill="url(#pg-w)"/><use href="#s-K3" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K3)"/><use href="#s-K3" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K3)"/><use href="#s-K3" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K4" fill="url(#pg-w)"/><use href="#s-K4" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K4)"/><use href="#s-K4" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K4)"/><use href="#s-K4" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K5" fill="url(#pg-w)"/><use href="#s-K5" fill="#7d5c33" fill-opacity="0.36" mask="url(#m-K5)"/><use href="#s-K5" fill="#ffffff" fill-opacity="0.95" mask="url(#h-K5)"/><use href="#s-K5" fill="none" stroke="#3b2416" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-K" stroke="#3b2416" color="#3b2416"/></symbol><symbol id="p-bP" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-P0" fill="url(#pg-b)"/><use href="#s-P0" fill="#000000" fill-opacity="0.5" mask="url(#m-P0)"/><use href="#s-P0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-P0)"/><use href="#s-P0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P1" fill="url(#pg-b)"/><use href="#s-P1" fill="#000000" fill-opacity="0.5" mask="url(#m-P1)"/><use href="#s-P1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-P1)"/><use href="#s-P1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P2" fill="url(#pg-b)"/><use href="#s-P2" fill="#000000" fill-opacity="0.5" mask="url(#m-P2)"/><use href="#s-P2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-P2)"/><use href="#s-P2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-P3" fill="url(#pg-b)"/><use href="#s-P3" fill="#000000" fill-opacity="0.5" mask="url(#m-P3)"/><use href="#s-P3" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-P3)"/><use href="#s-P3" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/></symbol><symbol id="p-bN" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-N0" fill="url(#pg-b)"/><use href="#s-N0" fill="#000000" fill-opacity="0.5" mask="url(#m-N0)"/><use href="#s-N0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-N0)"/><use href="#s-N0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-N1" fill="url(#pg-b)"/><use href="#s-N1" fill="#000000" fill-opacity="0.5" mask="url(#m-N1)"/><use href="#s-N1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-N1)"/><use href="#s-N1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-N2" fill="url(#pg-b)"/><use href="#s-N2" fill="#000000" fill-opacity="0.5" mask="url(#m-N2)"/><use href="#s-N2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-N2)"/><use href="#s-N2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-N" stroke="#d29a64" color="#d29a64"/></symbol><symbol id="p-bB" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-B0" fill="url(#pg-b)"/><use href="#s-B0" fill="#000000" fill-opacity="0.5" mask="url(#m-B0)"/><use href="#s-B0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B0)"/><use href="#s-B0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B1" fill="url(#pg-b)"/><use href="#s-B1" fill="#000000" fill-opacity="0.5" mask="url(#m-B1)"/><use href="#s-B1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B1)"/><use href="#s-B1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B2" fill="url(#pg-b)"/><use href="#s-B2" fill="#000000" fill-opacity="0.5" mask="url(#m-B2)"/><use href="#s-B2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B2)"/><use href="#s-B2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B3" fill="url(#pg-b)"/><use href="#s-B3" fill="#000000" fill-opacity="0.5" mask="url(#m-B3)"/><use href="#s-B3" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B3)"/><use href="#s-B3" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B4" fill="url(#pg-b)"/><use href="#s-B4" fill="#000000" fill-opacity="0.5" mask="url(#m-B4)"/><use href="#s-B4" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B4)"/><use href="#s-B4" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-B5" fill="url(#pg-b)"/><use href="#s-B5" fill="#000000" fill-opacity="0.5" mask="url(#m-B5)"/><use href="#s-B5" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-B5)"/><use href="#s-B5" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-B" stroke="#d29a64" color="#d29a64"/></symbol><symbol id="p-bR" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-R0" fill="url(#pg-b)"/><use href="#s-R0" fill="#000000" fill-opacity="0.5" mask="url(#m-R0)"/><use href="#s-R0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-R0)"/><use href="#s-R0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R1" fill="url(#pg-b)"/><use href="#s-R1" fill="#000000" fill-opacity="0.5" mask="url(#m-R1)"/><use href="#s-R1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-R1)"/><use href="#s-R1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R2" fill="url(#pg-b)"/><use href="#s-R2" fill="#000000" fill-opacity="0.5" mask="url(#m-R2)"/><use href="#s-R2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-R2)"/><use href="#s-R2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R3" fill="url(#pg-b)"/><use href="#s-R3" fill="#000000" fill-opacity="0.5" mask="url(#m-R3)"/><use href="#s-R3" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-R3)"/><use href="#s-R3" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-R4" fill="url(#pg-b)"/><use href="#s-R4" fill="#000000" fill-opacity="0.5" mask="url(#m-R4)"/><use href="#s-R4" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-R4)"/><use href="#s-R4" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-R" stroke="#d29a64" color="#d29a64"/></symbol><symbol id="p-bQ" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-Q0" fill="url(#pg-b)"/><use href="#s-Q0" fill="#000000" fill-opacity="0.5" mask="url(#m-Q0)"/><use href="#s-Q0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q0)"/><use href="#s-Q0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q1" fill="url(#pg-b)"/><use href="#s-Q1" fill="#000000" fill-opacity="0.5" mask="url(#m-Q1)"/><use href="#s-Q1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q1)"/><use href="#s-Q1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q2" fill="url(#pg-b)"/><use href="#s-Q2" fill="#000000" fill-opacity="0.5" mask="url(#m-Q2)"/><use href="#s-Q2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q2)"/><use href="#s-Q2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q3" fill="url(#pg-b)"/><use href="#s-Q3" fill="#000000" fill-opacity="0.5" mask="url(#m-Q3)"/><use href="#s-Q3" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q3)"/><use href="#s-Q3" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q4" fill="url(#pg-b)"/><use href="#s-Q4" fill="#000000" fill-opacity="0.5" mask="url(#m-Q4)"/><use href="#s-Q4" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q4)"/><use href="#s-Q4" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-Q5" fill="url(#pg-b)"/><use href="#s-Q5" fill="#000000" fill-opacity="0.5" mask="url(#m-Q5)"/><use href="#s-Q5" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-Q5)"/><use href="#s-Q5" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-Q" stroke="#d29a64" color="#d29a64"/></symbol><symbol id="p-bK" viewBox="0 0 100 100"><ellipse cx="53" cy="86.6" rx="32" ry="5.8" fill="url(#pg-cast)"/><use href="#s-K0" fill="url(#pg-b)"/><use href="#s-K0" fill="#000000" fill-opacity="0.5" mask="url(#m-K0)"/><use href="#s-K0" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K0)"/><use href="#s-K0" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K1" fill="url(#pg-b)"/><use href="#s-K1" fill="#000000" fill-opacity="0.5" mask="url(#m-K1)"/><use href="#s-K1" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K1)"/><use href="#s-K1" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K2" fill="url(#pg-b)"/><use href="#s-K2" fill="#000000" fill-opacity="0.5" mask="url(#m-K2)"/><use href="#s-K2" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K2)"/><use href="#s-K2" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K3" fill="url(#pg-b)"/><use href="#s-K3" fill="#000000" fill-opacity="0.5" mask="url(#m-K3)"/><use href="#s-K3" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K3)"/><use href="#s-K3" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K4" fill="url(#pg-b)"/><use href="#s-K4" fill="#000000" fill-opacity="0.5" mask="url(#m-K4)"/><use href="#s-K4" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K4)"/><use href="#s-K4" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#s-K5" fill="url(#pg-b)"/><use href="#s-K5" fill="#000000" fill-opacity="0.5" mask="url(#m-K5)"/><use href="#s-K5" fill="#f1b27a" fill-opacity="0.9" mask="url(#h-K5)"/><use href="#s-K5" fill="none" stroke="#0b0706" stroke-width="2.6" stroke-linejoin="round"/><use href="#d-K" stroke="#d29a64" color="#d29a64"/></symbol></svg>
+<!--sprites:end-->
+<svg class="sprites" aria-hidden="true" focusable="false">
+  <symbol id="i-crest" viewBox="0 0 48 48">
+    <defs>
+      <radialGradient id="cr-v" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#a1283d"/><stop offset=".6" stop-color="#6e0f1f"/><stop offset="1" stop-color="#4b0814"/></radialGradient>
+      <linearGradient id="cr-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4de9c"/><stop offset=".5" stop-color="#b48b2e"/><stop offset="1" stop-color="#e3c374"/></linearGradient>
+    </defs>
+    <path d="M24 2.5 42.6 13.25v21.5L24 45.5 5.4 34.75v-21.5z" fill="url(#cr-v)" stroke="url(#cr-b)" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M24 7.6 38.2 15.8v16.4L24 40.4 9.8 32.2V15.8z" fill="none" stroke="#ecd394" stroke-opacity=".4" stroke-width="1"/>
+    <path d="M26.8 9.2 15.4 26.4h7.4L20.4 38.8l12.4-18.1h-7.6z" fill="currentColor" stroke="#04262a" stroke-width="1.2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.8 1.8 4.6 13.7h6.3L9.4 22.2l10-12.6h-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5V9h-5.5"/></g></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4M4 7.5 7.5 4 11 7.5"/><path d="M16.5 4v16M13 16.5l3.5 3.5 3.5-3.5"/></g></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V3.5"/><path d="M5.5 4.5h12l-2.6 4.3 2.6 4.3h-12"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 2v3M14.5 2v3M9.5 19v3M14.5 19v3M2 9.5h3M2 14.5h3M19 9.5h3M19 14.5h3"/><path d="M12.8 8.4 9.8 12.6h3l-1.6 3"/></g></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.6 20c.7-3.7 3.2-5.6 6.4-5.6s5.7 1.9 6.4 5.6"/><circle cx="17.2" cy="9" r="2.6"/><path d="M16.8 14.4c2.5.2 4.1 2 4.7 4.8"/></g></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></g></symbol>
+</svg>
+
+<claude-header>
+  <div class="brand">
+    <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
+    <h1>Power Chess</h1>
+  </div>
+  <div class="tools" role="group" aria-label="Game controls">
+    <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
+    <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span id="mode-label">Medium bot</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="btn tb" id="btn-flip" type="button" title="Flip board" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg><span class="lbl">Flip</span></button>
+    <button class="btn tb" id="btn-undo" type="button" title="Undo" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg><span class="lbl">Undo</span></button>
+    <button class="btn tb" id="btn-resign" type="button" title="Resign" aria-label="Resign"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flag"/></svg><span class="lbl">Resign</span></button>
+  </div>
+</claude-header>
+
+<main>
+  <section class="play" id="play" aria-label="Game">
+    <div class="board-col">
+      <div class="panel" id="panel-top">
+        <div class="av" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-bK"/></svg></div>
+        <div class="who">
+          <div class="nm"><span class="pn">Medium bot</span><span class="ps">Black</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
+          <div class="caps"></div>
+        </div>
+        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Black power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
+      </div>
+      <div class="frame" id="frame">
+        <div class="ranks" id="ranks" aria-hidden="true"></div>
+        <div class="files" id="files" aria-hidden="true"></div>
+        <div class="bevel">
+          <div class="board" id="board" role="group" aria-label="Chess board. Arrow keys move between squares, Enter selects.">
+            <div class="bg" id="bg" aria-hidden="true"></div>
+            <div class="sheen" aria-hidden="true"></div>
+            <div class="pieces" id="pieces" aria-hidden="true"></div>
+            <div class="hit" id="hit"></div>
+            <svg class="fx" id="fx" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="promo" id="promo" hidden>
+              <div class="promo-card" id="promo-card" role="dialog" aria-modal="true" aria-label="Choose a promotion piece">
+                <div class="promo-title">Promote to</div>
+                <div class="promo-row" id="promo-row"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="panel-bottom">
+        <div class="av" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-wK"/></svg></div>
+        <div class="who">
+          <div class="nm"><span class="pn">You</span><span class="ps">White</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
+          <div class="caps"></div>
+        </div>
+        <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="White power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
+      </div>
+    </div>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+      <span class="st-ic" aria-hidden="true"><svg viewBox="0 0 100 100"><use id="st-use" href="#p-wK"/></svg></span>
+      <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
+      <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
+    </div>
+
+    <section class="card powers" id="powers" aria-labelledby="powers-h">
+      <div class="card-h"><h2 id="powers-h">Powers</h2><span class="card-meta" id="powers-meta"></span></div>
+      <div id="pc-idle">
+        <p class="hint" id="pc-hint">Select one of your pieces to see its power.</p>
+        <div class="bigmeter"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lbl" id="pc-lbl">Your power</span><span class="segs lg" id="pc-segs"></span><b class="pv" id="pc-pv">0</b></div>
+        <ul class="plist" id="pc-list" aria-label="Powers and their costs"></ul>
+      </div>
+      <div id="pc-piece" hidden>
+        <div class="pp-head">
+          <div class="pp-sprite" aria-hidden="true"><svg viewBox="0 0 100 100"><use id="pp-use" href="#p-wP"/></svg></div>
+          <div>
+            <div class="pp-kicker" id="pp-kicker">White pawn</div>
+            <h3 class="pp-name" id="pp-name">Charge</h3>
+            <span class="pips" id="pp-pips"></span>
+          </div>
+        </div>
+        <p class="pp-text" id="pp-text"></p>
+        <div class="pp-actions">
+          <button class="btn power" id="btn-use" type="button" aria-describedby="pp-why"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span id="btn-use-lbl">Use power</span></button>
+          <button class="btn" id="btn-cancel" type="button" hidden>Cancel</button>
+        </div>
+        <p class="pp-why" id="pp-why"></p>
+      </div>
+    </section>
+
+    <section class="card log" aria-labelledby="log-h">
+      <div class="card-h"><h2 id="log-h">Moves</h2><span class="card-meta" id="log-meta"></span></div>
+      <p class="empty" id="log-empty">No moves yet. White starts.</p>
+      <ol class="moves" id="moves" aria-label="Move list"></ol>
+    </section>
+  </section>
+
+  <section class="guide" id="guide" aria-labelledby="guide-h">
+    <div class="guide-in">
+      <div class="guide-head">
+        <h2 id="guide-h">How the powers work</h2>
+        <p>It is normal chess with one twist: every piece type has a power. On your turn you take exactly one action, either a normal move or one power your meter can pay for.</p>
+      </div>
+      <div class="pgrid" id="pgrid"></div>
+      <div class="explain">
+        <article class="card ex">
+          <h3>Power meter</h3>
+          <div class="bigmeter"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lbl">Example</span><span class="segs lg" id="ex-segs"></span><b class="pv">4</b></div>
+          <ul>
+            <li>You gain 1 power at the start of each of your turns. White begins with 1 and Black with none.</li>
+            <li id="ex-capture">Capturing an enemy piece by any means (a move, en passant, Leap, Cannon or Pierce) gives 1 more. Convert takes no piece, so it gives none.</li>
+            <li>The meter holds 10. Using a power spends its cost, and you can only use a power you can afford.</li>
+          </ul>
+        </article>
+        <article class="card ex">
+          <h3>Winning</h3>
+          <div class="ex-kings" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-wK"/></svg><svg viewBox="0 0 100 100"><use href="#p-bK"/></svg></div>
+          <ul>
+            <li>Checkmate wins. Check comes only from normal attacks: powers never capture or target a king, and no action may leave your own king in check.</li>
+            <li>Leaving your opponent with no legal action, powers included, also wins: stalemate is a win for the side that delivers it.</li>
+            <li>The only draws are 50 moves each without a capture, pawn move or Convert, and bare kings (or a lone bishop or knight).</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+  <footer class="foot">Power Chess is an original chess variant. Play the bot, pass and play on one device, or invite a friend online.</footer>
+</main>
+
+<div class="scrim" id="dlg-mode" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dm-title">
+    <div class="dlg-head"><h2 id="dm-title">How do you want to play?</h2><button class="btn icon" id="dm-close" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modes">
+      <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
+      <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
+      <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d">Share a 4-letter code, or join with one.</span></button>
+    </div>
+    <div class="pane" id="pane-bot">
+      <fieldset class="seg"><legend>Difficulty</legend><div class="seg-row">
+        <label><input type="radio" name="diff" value="easy"><span>Easy</span></label>
+        <label><input type="radio" name="diff" value="medium" checked><span>Medium</span></label>
+        <label><input type="radio" name="diff" value="hard"><span>Hard</span></label>
+      </div></fieldset>
+      <fieldset class="seg"><legend>Play as</legend><div class="seg-row">
+        <label><input type="radio" name="side" value="w" checked><span>White</span></label>
+        <label><input type="radio" name="side" value="b"><span>Black</span></label>
+        <label><input type="radio" name="side" value="r"><span>Random</span></label>
+      </div></fieldset>
+      <div class="dlg-actions"><button class="btn primary" id="start-bot" type="button">Start game</button></div>
+    </div>
+    <div class="pane" id="pane-local" hidden>
+      <label class="check"><input type="checkbox" id="opt-flip"><span>Flip board each turn</span></label>
+      <p class="note">Hand the device over after each turn. Undo takes back one action.</p>
+      <div class="dlg-actions"><button class="btn primary" id="start-local" type="button">Start game</button></div>
+    </div>
+    <div class="pane" id="pane-online" hidden>
+      <p class="note warn" id="on-unavail" hidden>Online play works on the published page.</p>
+      <div id="on-form" class="pane" style="border:0;padding:0">
+        <label class="field"><span>Your name</span><input id="opt-name" type="text" maxlength="24" autocomplete="nickname" placeholder="For example, Ada"></label>
+        <div class="on-grid">
+          <div class="on-box">
+            <h3>Create a game</h3>
+            <fieldset class="seg"><legend>Play as</legend><div class="seg-row">
+              <label><input type="radio" name="hostside" value="w" checked><span>White</span></label>
+              <label><input type="radio" name="hostside" value="b"><span>Black</span></label>
+            </div></fieldset>
+            <button class="btn primary" id="on-create" type="button">Create game</button>
+          </div>
+          <div class="on-box">
+            <h3>Join a game</h3>
+            <label class="field"><span>Code from your friend</span><input id="opt-code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-describedby="on-err"></label>
+            <button class="btn" id="on-join" type="button">Join</button>
+          </div>
+        </div>
+        <p class="note" id="on-wait" role="status"></p>
+        <p class="err" id="on-err" role="alert"></p>
+      </div>
+      <div id="on-live" class="pane" style="border:0;padding:0" hidden>
+        <div class="code-big" id="on-code" aria-label="Game code">KXQM</div>
+        <p class="on-msg" id="on-msg">Share code KXQM — waiting for your friend</p>
+        <p class="note on-sub" id="on-sub"></p>
+        <div class="dlg-actions"><button class="btn" id="on-leave" type="button">Leave online game</button><button class="btn primary" id="on-done" type="button">Back to the board</button></div>
+      </div>
+      <div class="conn" id="on-conn" hidden>
+        <p class="note"><b>Live room:</b> <span id="on-room">connecting…</span></p>
+        <p class="err" id="on-room-err"></p>
+        <p class="note"><b>Saved games:</b> <span id="on-db">connecting…</span></p>
+        <p class="err" id="on-db-err"></p>
+      </div>
+      <p class="note">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="dlg-confirm" hidden>
+  <div class="dialog small" role="alertdialog" aria-modal="true" aria-labelledby="dc-title" aria-describedby="dc-text">
+    <h2 id="dc-title">Resign this game?</h2>
+    <p id="dc-text">Your opponent wins.</p>
+    <div class="dlg-actions"><button class="btn" id="dc-cancel" type="button">Keep playing</button><button class="btn primary" id="dc-ok" type="button">Resign</button></div>
+  </div>
+</div>
+
+<script>
+{
+/*__ENGINE__*/
+
+/* ================= constants + helpers ================= */
+const E = PowerChess();
+const MAXP = E.MAXP || 10;
+const KEY = 'powerchess.v1';
+const SVGNS = 'http://www.w3.org/2000/svg';
+const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 4, timeMs: 1500, noise: 0 } };
+const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+const CNAME = { w: 'White', b: 'Black' };
+const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+const PROTO = 2; // online protocol = rules version 2 (SPEC §4); peers on another version are never adopted
+const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
+const POW = {};
+const POWT = {};
+for (const p of (E.POWERS || [])) { POW[p.piece] = p; POWT[p.t] = p; }
+const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const motion = () => !(mq && mq.matches);
+const stacked = window.matchMedia ? window.matchMedia('(max-width: 959px)') : null;
+const $ = (id) => document.getElementById(id);
+const other = (c) => (c === 'w' ? 'b' : 'w');
+const colorOf = (p) => (!p || p === '.' ? '' : p === p.toUpperCase() ? 'w' : 'b');
+const U = (p) => String(p).toUpperCase();
+const sprite = (c, P) => '#p-' + c + P;
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const isInt = (n) => typeof n === 'number' && Number.isInteger(n);
+/* game and action counters from peers, docs and storage (untrusted): safe integers in a sane range, so s + 1 always moves */
+const MAXN = 100000;
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0 && n <= MAXN;
+const isSq = (n) => isInt(n) && n >= 0 && n < 64;
+const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w' };
+
+const D = {};
+['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
+  'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic',
+  'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-text',
+  'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
+  'dlg-mode', 'dm-close', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
+  'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
+  'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
+  'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel'
+].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
+
+/* ================= state ================= */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [] };
+let S = [];
+let ON = freshOnline();
+const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, flipTimer: 0, lastPw: { w: -1, b: -1 } };
+const bgCells = [];
+const hitCells = [];
+const pieceEls = new Map();
+const notes = new Map();
+let stCache = { key: '', val: null };
+let logKey = '';
+/* online transports (SPEC §4 + ONLINE-FIX.md): the live room (presence) and the saved game doc (db). Each is asked for once
+   per page load: 'idle' -> 'connecting' -> 'ready' | 'unavailable' (claude.use resolved null, rejected or threw). */
+let room = null;
+let roomState = 'idle';
+let roomPromise = null;
+let roomSince = 0;
+let roomPeers = [];
+let roomErr = '';     // code of the last presence() rejection ('' = the last update was accepted)
+let roomStop = '';    // code if the room's onPeers stream failed
+let roomOpenErr = ''; // code if use('room') itself failed (rejected or threw)
+let pubSeq = 0;
+let pubRetry = 0;
+let pcShared = false;
+let peersSeen = false; // the live room has delivered its list of peers at least once
+let db = null;
+let dbState = 'idle';
+let dbPromise = null;
+let dbSince = 0;
+let dbWrite = '';     // 'denied' once a write was refused for good (read-only viewer)
+let dbErr = '';       // code of the last failed write ('' = the last write went through)
+let dbStop = '';
+let dbOpenErr = '';
+let writing = false;
+let writeAgain = false;
+let writeRetry = 0;
+let writeSeq = 0;    // tags each write so a late answer from a write that was given up on changes nothing
+let docSub = null;    // the one live subscription to games/<CODE>
+let docInfo = freshDocInfo();
+let docSaved = '';    // code whose doc this page has written successfully
+let waitAct = null;   // Create/Join pressed while both transports were still connecting
+let busyMsg = '';
+let tickTimer = 0;
+let connTimer = 0;
+let discSince = 0;
+let reconnecting = false;
+let joinTimer = 0;
+let worker = null;
+let workerOk = true;
+let workerSeq = 0;
+const pending = new Map();
+let openDlg = null;
+let dlgReturn = null;
+let confirmFn = null;
+let panes = 'bot';
+
+/* oppHere: the opponent is in the live room now; oppRoom: seen there this session; oppDoc: known from the saved game;
+   mismatch: same code in the room on another protocol version; vDoc: the saved game is from another version;
+   leftAt: when the opponent last left the live room; docAt: when a move last came in through the saved game;
+   unchecked: a host whose code could not be checked against saved games when it was made */
+function freshOnline() {
+  return { code: '', role: '', side: '', g: 0, s: 0, oppName: '', oppHere: false, oppSeen: false, oppRoom: false, oppDoc: false, docJoined: false, slow: false,
+    mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false };
+}
+function freshDocInfo() { return { state: 'idle', err: '', t: 0, g: -1, s: -1, turn: '' }; }
+function cur() { return S[S.length - 1]; }
+function curKey() { return G.history[G.history.length - 1] || ''; }
+function st() {
+  const k = curKey();
+  if (stCache.key !== k || !stCache.val) {
+    let v;
+    try { v = E.status(cur()); } catch (e) { v = { over: false, result: null, reason: null, check: false }; }
+    stCache = { key: k, val: v };
+  }
+  return stCache.val;
+}
+function setHistory(states) { S = states.slice(); G.history = S.map((s) => E.encode(s)); }
+function pushState(s) { S.push(s); G.history.push(E.encode(s)); }
+function humanSide() { return G.settings.human === 'b' ? 'b' : 'w'; }
+function botSide() { return other(humanSide()); }
+const BAD_CP = [[0, 31], [127, 159], [173, 173], [1564, 1564], [6158, 6158], [8203, 8207], [8232, 8238], [8288, 8303], [65279, 65279]];
+function cleanName(x) {
+  if (typeof x !== 'string') return ''; // an object or array from a peer or doc is not a name
+  let out = '';
+  for (const ch of x) {
+    const c = ch.codePointAt(0);
+    if (!BAD_CP.some((r) => c >= r[0] && c <= r[1])) out += ch;
+  }
+  return out.replace(/\s+/g, ' ').trim().slice(0, 24);
+}
+function oppLabel() { return ON.oppName || 'your friend'; }
+
+/* ================= validation + persistence ================= */
+function validState(s) {
+  if (!s || typeof s !== 'object') return false;
+  if (typeof s.b !== 'string' || !/^[PNBRQKpnbrqk.]{64}$/.test(s.b)) return false;
+  if (s.turn !== 'w' && s.turn !== 'b') return false;
+  if (!s.pw || !isInt(s.pw.w) || !isInt(s.pw.b) || s.pw.w < 0 || s.pw.b < 0 || s.pw.w > MAXP || s.pw.b > MAXP) return false;
+  if (typeof s.cs !== 'string' || !isInt(s.ep)) return false;
+  if (!isInt(s.half) || !isInt(s.ply) || s.ply < 0) return false;
+  if (s.b.split('K').length !== 2 || s.b.split('k').length !== 2) return false;
+  if (s.caps && (typeof s.caps.w !== 'string' || typeof s.caps.b !== 'string')) return false;
+  return true;
+}
+function safeDecode(str) {
+  if (typeof str !== 'string' || !str || str.length > 4000) return null;
+  try { const s = E.decode(str); return validState(s) ? s : null; } catch (e) { return null; }
+}
+function snapshotData() {
+  return {
+    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500),
+    online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen } : null
+  };
+}
+function storageOf(name) { try { return window[name] || null; } catch (e) { return null; } }
+function readSaved(name) {
+  try { const st = storageOf(name); const raw = st && st.getItem(KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function save() {
+  let j;
+  try { j = JSON.stringify(snapshotData()); } catch (e) { return; }
+  try { localStorage.setItem(KEY, j); } catch (e) { /* storage unavailable */ }
+  try { const ss = storageOf('sessionStorage'); if (ss) ss.setItem(KEY, j); } catch (e) { /* storage unavailable */ }
+}
+function cleanSettings(x) {
+  const o = Object.assign({}, DEFAULTS);
+  if (!x || typeof x !== 'object') return o;
+  if (DIFF[x.diff]) o.diff = x.diff;
+  if (['w', 'b', 'r'].includes(x.sideChoice)) o.sideChoice = x.sideChoice;
+  if (x.human === 'w' || x.human === 'b') o.human = x.human;
+  if (x.hostSide === 'w' || x.hostSide === 'b') o.hostSide = x.hostSide;
+  o.flipEach = !!x.flipEach;
+  o.flipped = !!x.flipped;
+  o.name = cleanName(x.name);
+  return o;
+}
+function restore(data) {
+  let d = data && typeof data === 'object' && Array.isArray(data.history) && data.history.length ? data : null;
+  if (!d) {
+    // localStorage is shared by every tab of the page, but an online seat belongs to the tab that took it. So when either
+    // copy is an online game, a reloaded tab restores its own copy (sessionStorage): it keeps its seat and never takes
+    // another tab's. Otherwise (and in a new tab) the game comes from localStorage.
+    const own = readSaved('sessionStorage'), shared = readSaved('localStorage');
+    const online = (x) => !!x && typeof x === 'object' && x.mode === 'online';
+    d = own && typeof own === 'object' && (online(own) || online(shared)) ? own : shared;
+  }
+  if (d && typeof d === 'object') {
+    G.settings = cleanSettings(d.settings);
+    const states = [];
+    if (Array.isArray(d.history)) {
+      for (const h of d.history) { const s = safeDecode(h); if (!s) { states.length = 0; break; } states.push(s); }
+    }
+    const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
+    if (!states.length && mode === 'local') { G.mode = 'local'; setHistory([E.newGame()]); return; }
+    if (states.length) {
+      if (mode === 'online') {
+        const o = d.online || {};
+        const okCode = typeof o.code === 'string' && /^[A-Z]{4}$/.test(o.code) && [...o.code].every((c) => CODE_ABC.includes(c));
+        if (okCode && (o.role === 'host' || o.role === 'guest')) {
+          G.mode = 'online';
+          ON = freshOnline();
+          ON.code = o.code; ON.role = o.role;
+          ON.side = o.side === 'w' || o.side === 'b' ? o.side : '';
+          ON.g = isCount(o.g) ? o.g : 0;
+          ON.s = isCount(o.s) ? o.s : 0;
+          // who the opponent is survives a reload (a seated guest has always seen its host; an older save without the flag:
+          // two actions in, both sides have played)
+          ON.oppName = cleanName(o.oppName);
+          ON.oppSeen = o.oppSeen === true || (ON.role === 'guest' && !!ON.side) || ON.g > 1 || ON.s >= 2;
+          setHistory(states);
+          return;
+        }
+      } else {
+        G.mode = mode;
+        setHistory(states);
+        return;
+      }
+    }
+  }
+  G.mode = 'bot';
+  setHistory([E.newGame()]);
+}
+
+/* ================= orientation ================= */
+function wantOrient() {
+  let s;
+  if (G.mode === 'bot') s = humanSide();
+  else if (G.mode === 'online') s = ON.side || 'w';
+  else s = G.settings.flipEach ? cur().turn : 'w';
+  return G.settings.flipped ? other(s) : s;
+}
+/* display index (row*8+col, row 0 at top) <-> square; the mapping is its own inverse */
+function sqToDisp(sq) { const r = sq >> 3, f = sq & 7; return ui.orient === 'w' ? (7 - r) * 8 + f : r * 8 + (7 - f); }
+function T(sq) { const d = sqToDisp(sq); return 'translate(' + ((d & 7) * 100) + '%,' + ((d >> 3) * 100) + '%)'; }
+function Tc(c, r, extra) { return 'translate(' + (c * 100) + '%,' + (r * 100) + '%)' + (extra || ''); }
+
+/* ================= who may act ================= */
+function controls(side) {
+  if (G.mode === 'local') return true;
+  if (G.mode === 'bot') return side === humanSide();
+  if (G.mode === 'online') return !!ON.side && side === ON.side;
+  return false;
+}
+function canAct() {
+  const s = cur();
+  if (!s || st().over || ui.thinking) return false;
+  if (G.mode === 'online' && (!ON.side || !canSend())) return false;
+  return controls(s.turn);
+}
+
+/* ================= building ================= */
+function buildSegs(el) { el.textContent = ''; for (let i = 0; i < MAXP; i++) el.appendChild(document.createElement('i')); }
+function setSegs(el, n, animateFrom) {
+  const kids = el.children;
+  for (let i = 0; i < kids.length; i++) {
+    const on = i < n;
+    kids[i].classList.toggle('on', on);
+    if (on && animateFrom >= 0 && i >= animateFrom && motion()) {
+      kids[i].classList.remove('gain'); void kids[i].offsetWidth; kids[i].classList.add('gain');
+    }
+  }
+}
+function setPips(el, n) {
+  el.textContent = '';
+  for (let i = 0; i < n; i++) el.appendChild(document.createElement('i'));
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', 'Costs ' + n + ' power');
+}
+function svgUse(href, cls) {
+  const s = document.createElementNS(SVGNS, 'svg');
+  s.setAttribute('viewBox', '0 0 100 100');
+  if (cls) s.setAttribute('class', cls);
+  s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(SVGNS, 'use');
+  u.setAttribute('href', href);
+  s.appendChild(u);
+  return s;
+}
+function buildBoard() {
+  for (let i = 0; i < 64; i++) {
+    const c = document.createElement('i');
+    D.bg.appendChild(c); bgCells.push(c);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sq'; b.dataset.i = String(i); b.tabIndex = -1;
+    D.hit.appendChild(b); hitCells.push(b);
+  }
+  for (let i = 0; i < 8; i++) { D.files.appendChild(document.createElement('span')); D.ranks.appendChild(document.createElement('span')); }
+}
+function panelRefs(P) {
+  return { av: P.querySelector('.av use'), name: P.querySelector('.pn'), sub: P.querySelector('.ps'), think: P.querySelector('.thinking'),
+    caps: P.querySelector('.caps'), segs: P.querySelector('.segs'), pv: P.querySelector('.pv'), meter: P.querySelector('.meter') };
+}
+const PT = panelRefs(D.panelTop);
+const PB = panelRefs(D.panelBottom);
+function buildCard() {
+  buildSegs(PT.segs); buildSegs(PB.segs); buildSegs(D.pcSegs); buildSegs(D.exSegs);
+  setSegs(D.exSegs, 4, -1);
+  for (const p of E.POWERS || []) {
+    const li = document.createElement('li');
+    li.dataset.cost = String(p.cost);
+    li.appendChild(svgUse(sprite('w', p.piece)));
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+    const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+    li.append(nm, pips);
+    D.pcList.appendChild(li);
+  }
+}
+function buildGuide() {
+  // power names in the meter explainer come from the engine, like the cards
+  const nm = (t, d) => (POWT[t] && POWT[t].name) || d;
+  const li = $('ex-capture');
+  if (li) li.textContent = 'Capturing an enemy piece by any means (a move, en passant, ' + nm('leap', 'Leap') + ', ' + nm('cannon', 'Cannon') + ' or ' +
+    nm('pierce', 'Pierce') + ') gives 1 more. ' + nm('convert', 'Convert') + ' takes no piece, so it gives none.';
+  for (const p of E.POWERS || []) {
+    if (!PNAME[p.piece]) continue;
+    const art = document.createElement('article'); art.className = 'pcard';
+    const medal = document.createElement('div'); medal.className = 'medal';
+    medal.appendChild(svgUse(sprite('w', p.piece)));
+    const body = document.createElement('div');
+    const top = document.createElement('div'); top.className = 'pc-top';
+    const h = document.createElement('h3'); h.textContent = p.name;
+    const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+    top.append(h, pips);
+    const kind = document.createElement('div'); kind.className = 'pc-kind';
+    kind.textContent = cap1(PNAME[p.piece]) + ' power · costs ' + p.cost;
+    const tx = document.createElement('p'); tx.textContent = p.text;
+    body.append(top, kind, tx);
+    art.append(medal, body);
+    D.pgrid.appendChild(art);
+  }
+}
+
+/* ================= pieces + animation ================= */
+function makePiece(p) {
+  const e = document.createElement('div');
+  e.className = 'pc';
+  const art = svgUse(sprite(colorOf(p), U(p)), 'art');
+  e.appendChild(art);
+  e._art = art.firstChild;
+  e._p = p; e._sq = -1; e._o = '';
+  return e;
+}
+function setArt(e, p) { e._art.setAttribute('href', sprite(colorOf(p), U(p))); }
+function dropPiece(e, anim, delay) {
+  if (!anim) { e.remove(); return; }
+  e.classList.add('gone');
+  // a Web Animation, so the fade (and its delay: Cannon, Pierce) survives the no-transition reflow in syncPieces
+  try { e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: delay || 0, easing: 'ease-out', fill: 'both' }); } catch (x) { /* the class hides it */ }
+  setTimeout(() => e.remove(), 320 + (delay || 0));
+}
+/* Pierce timing (ms): the lance draws first, then the queen slides onto the target, then the burst */
+const PIERCE = { ms: 620, hold: 0.44, hit: 470, burst: 0.5 };
+/* Convert timing (ms): the ring travels to the pawn, then its sprite cross-fades from enemy colours to yours */
+const CONVERT = { ms: 560, hold: 0.36 };
+function movePairs(a) {
+  switch (a.t) {
+    case 'move': {
+      const pr = [[a.from, a.to, 'slide']];
+      if (a.castle) { const base = a.from & 56; pr.push(a.castle === 'K' ? [base + 7, base + 5, 'slide'] : [base, base + 3, 'slide']); }
+      return pr;
+    }
+    case 'charge': return [[a.from, a.to, 'charge']];
+    case 'leap': return [[a.from, a.to, 'leap', a.mid]];
+    case 'pierce': return [[a.from, a.to, 'pierce']];
+    case 'swap': return [[a.from, a.target, 'swap'], [a.target, a.from, 'swap']];
+    default: return [];
+  }
+}
+/* the piece element keeps its place; a copy with the old sprite fades out over the new one (no filters involved) */
+function crossFade(e, sq, want) {
+  const ghost = e.cloneNode(true);
+  ghost.classList.remove('moving', 'gone');
+  ghost.style.transition = 'none';
+  ghost.style.transform = T(sq);
+  D.pieces.appendChild(ghost);
+  setArt(e, want);
+  try {
+    ghost.animate([{ opacity: 1 }, { opacity: 1, offset: CONVERT.hold }, { opacity: 0 }], { duration: CONVERT.ms, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => ghost.remove();
+    e.animate([{ opacity: 0 }, { opacity: 0, offset: CONVERT.hold }, { opacity: 1 }], { duration: CONVERT.ms, easing: 'ease-in-out' });
+  } catch (x) { ghost.remove(); }
+  setTimeout(() => ghost.remove(), CONVERT.ms + 40);
+}
+function syncPieces(s, a) {
+  const anim = !!a && motion();
+  const old = new Map(pieceEls);
+  pieceEls.clear();
+  const moving = [];
+  if (a) {
+    const got = [];
+    for (const pr of movePairs(a)) { const e = old.get(pr[0]); if (e) got.push([e, pr]); }
+    for (const g of got) old.delete(g[1][0]);
+    for (const [e, pr] of got) {
+      const v = old.get(pr[1]);
+      if (v) { old.delete(pr[1]); dropPiece(v, anim, pr[2] === 'pierce' ? PIERCE.hit : 0); }
+      pieceEls.set(pr[1], e);
+      moving.push({ e, from: pr[0], to: pr[1], kind: pr[2], mid: pr[3] });
+    }
+  }
+  for (const [sq, e] of old) { if (!pieceEls.has(sq)) pieceEls.set(sq, e); else dropPiece(e, anim, 0); }
+  const created = [];
+  const movers = new Set(moving.map((m) => m.e));
+  for (let sq = 0; sq < 64; sq++) {
+    const want = s.b[sq];
+    const e = pieceEls.get(sq);
+    if (want === '.') {
+      if (e) { pieceEls.delete(sq); dropPiece(e, anim, a && a.t === 'cannon' ? 150 : 0); }
+      continue;
+    }
+    if (!e) { const n = makePiece(want); D.pieces.appendChild(n); pieceEls.set(sq, n); created.push(n); continue; }
+    if (e._p !== want) {
+      e._p = want;
+      if (anim && movers.has(e)) setTimeout(() => setArt(e, want), 170);
+      else if (anim && a.t === 'convert' && sq === a.target && e._sq === sq && e._o === ui.orient) crossFade(e, sq, want);
+      else setArt(e, want);
+    }
+  }
+  D.pieces.classList.add('instant');
+  for (const [sq, e] of pieceEls) {
+    if (movers.has(e)) continue;
+    if (e._sq !== sq || e._o !== ui.orient) { e.style.transform = T(sq); e._sq = sq; e._o = ui.orient; }
+  }
+  for (const m of moving) { if (m.e._sq !== m.from || m.e._o !== ui.orient) m.e.style.transform = T(m.from); }
+  void D.pieces.offsetWidth;
+  D.pieces.classList.remove('instant');
+  for (const m of moving) animateMove(m, anim);
+  if (anim) for (const n of created) { try { n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }); } catch (x) { /* ignore */ } }
+}
+function animateMove(m, anim) {
+  const e = m.e;
+  e._sq = m.to; e._o = ui.orient;
+  if (!anim) { e.style.transform = T(m.to); return; }
+  e.classList.add('moving');
+  setTimeout(() => e.classList.remove('moving'), m.kind === 'pierce' ? PIERCE.ms + 150 : 600);
+  const dA = sqToDisp(m.from), dB = sqToDisp(m.to);
+  const ax = dA & 7, ay = dA >> 3, cx = dB & 7, cy = dB >> 3;
+  if (m.kind === 'leap' && isSq(m.mid)) {
+    const dM = sqToDisp(m.mid), bx = dM & 7, by = dM >> 3;
+    e.style.transition = 'none';
+    e.style.transform = T(m.to);
+    try {
+      const an = e.animate([
+        { transform: Tc(ax, ay) },
+        { transform: Tc((ax + bx) / 2, (ay + by) / 2 - 0.35, ' scale(1.12)'), offset: 0.25 },
+        { transform: Tc(bx, by, ' scale(1.16)'), offset: 0.5 },
+        { transform: Tc((bx + cx) / 2, (by + cy) / 2 - 0.35, ' scale(1.12)'), offset: 0.75 },
+        { transform: Tc(cx, cy) }
+      ], { duration: 560, easing: 'ease-in-out' });
+      an.onfinish = an.oncancel = () => { e.style.transition = ''; };
+    } catch (x) { e.style.transition = ''; }
+    return;
+  }
+  if (m.kind === 'pierce') {
+    // the queen waits for the lance, then slides over the screen onto the target
+    e.style.transition = 'none';
+    e.style.transform = T(m.to);
+    try {
+      const an = e.animate([
+        { transform: Tc(ax, ay) },
+        { transform: Tc(ax, ay), offset: PIERCE.hold, easing: 'cubic-bezier(.45,0,.25,1)' },
+        { transform: Tc(cx, cy) }
+      ], { duration: PIERCE.ms });
+      an.onfinish = an.oncancel = () => { e.style.transition = ''; };
+    } catch (x) { e.style.transition = ''; }
+    return;
+  }
+  if (m.kind === 'swap') {
+    const ghost = e.cloneNode(true);
+    ghost.classList.remove('moving');
+    ghost.style.transition = 'none';
+    ghost.style.transform = Tc(ax, ay);
+    D.pieces.appendChild(ghost);
+    e.style.transition = 'none';
+    e.style.transform = T(m.to);
+    try {
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).onfinish = () => ghost.remove();
+      const an = e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-in' });
+      an.onfinish = an.oncancel = () => { e.style.transition = ''; };
+    } catch (x) { ghost.remove(); e.style.transition = ''; }
+    setTimeout(() => ghost.remove(), 600);
+    return;
+  }
+  if (m.kind === 'charge') { e.classList.add('slow'); setTimeout(() => e.classList.remove('slow'), 500); }
+  e.style.transform = T(m.to);
+}
+function fxPos(sq) { const d = sqToDisp(sq); return [(d & 7) * 100 + 50, (d >> 3) * 100 + 50]; }
+function f1(n) { return Math.round(n * 10) / 10; }
+function burst(x, y, delay) {
+  let r = '';
+  for (let i = 0; i < 8; i++) {
+    const t = i * Math.PI / 4 + Math.PI / 8;
+    r += '<line x1="' + f1(x + Math.cos(t) * 16) + '" y1="' + f1(y + Math.sin(t) * 16) + '" x2="' + f1(x + Math.cos(t) * 48) + '" y2="' + f1(y + Math.sin(t) * 48) + '"/>';
+  }
+  return '<g class="fx-burst" style="transform-origin:' + x + 'px ' + y + 'px' + (delay ? ';animation-delay:' + delay + 's' : '') + '"><circle cx="' + x + '" cy="' + y + '" r="24"/>' + r + '</g>';
+}
+function ring(cls, x, y, r) { return '<circle class="' + cls + '" style="transform-origin:' + x + 'px ' + y + 'px" cx="' + x + '" cy="' + y + '" r="' + r + '"/>'; }
+function playFx(a) {
+  if (!a || !motion()) return;
+  let h = '';
+  if (a.t === 'charge') {
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
+    h = '<path class="fx-trail" pathLength="100" d="' + d + '"/><path class="fx-trail core" pathLength="100" d="' + d + '"/>';
+  } else if (a.t === 'leap' && isSq(a.mid)) {
+    const [x1, y1] = fxPos(a.from), [xm, ym] = fxPos(a.mid), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'Q' + f1((x1 + xm) / 2) + ' ' + f1((y1 + ym) / 2 - 62) + ' ' + xm + ' ' + ym + 'Q' + f1((xm + x2) / 2) + ' ' + f1((ym + y2) / 2 - 62) + ' ' + x2 + ' ' + y2;
+    h = '<path class="fx-arc" pathLength="100" d="' + d + '"/><path class="fx-arc core" pathLength="100" d="' + d + '"/><circle class="fx-node" cx="' + xm + '" cy="' + ym + '" r="10"/>' + (a.cap ? burst(x2, y2) : '');
+  } else if (a.t === 'convert' && isSq(a.target)) {
+    // a ring pulses out of the bishop, travels to the pawn and settles on it while the pawn changes colour
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.target);
+    h = ring('fx-ring', x1, y1, 40) +
+      '<g class="fx-cv" style="transform-origin:' + x1 + 'px ' + y1 + 'px;--dx:' + (x2 - x1) + 'px;--dy:' + (y2 - y1) + 'px">' +
+      '<circle cx="' + x1 + '" cy="' + y1 + '" r="36"/><circle class="core" cx="' + x1 + '" cy="' + y1 + '" r="36"/></g>' +
+      ring('fx-land', x2, y2, 42);
+  } else if (a.t === 'cannon' && isSq(a.target)) {
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.target);
+    const d = 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
+    h = '<path class="fx-beam" pathLength="100" d="' + d + '"/><path class="fx-beam core" pathLength="100" d="' + d + '"/>' + burst(x2, y2);
+  } else if (a.t === 'pierce' && isSq(a.to)) {
+    // the lance runs from the queen through the screen square to the target; the burst lands with the queen
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
+    h = '<path class="fx-lance" pathLength="100" d="' + d + '"/><path class="fx-lance core" pathLength="100" d="' + d + '"/>';
+    if (isSq(a.over)) { const [xs, ys] = fxPos(a.over); h += '<rect class="fx-screen" x="' + (xs - 43) + '" y="' + (ys - 43) + '" width="86" height="86" rx="12"/>'; }
+    h += burst(x2, y2, PIERCE.burst);
+  } else if (a.t === 'swap' && isSq(a.target)) {
+    for (const sq of [a.from, a.target]) { const [x, y] = fxPos(sq); h += ring('fx-ring', x, y, 44); }
+  }
+  if (!h) return;
+  const g = document.createElementNS(SVGNS, 'g');
+  g.innerHTML = h;
+  D.fx.appendChild(g);
+  setTimeout(() => g.remove(), 1300);
+}
+
+/* ================= rendering ================= */
+function squareLabel(sq, p, s, mv, tg) {
+  let t = E.name(sq) + ', ' + (p === '.' ? 'empty' : CNAME[colorOf(p)].toLowerCase() + ' ' + PNAME[U(p)]);
+  if (sq === ui.sel) t += ', selected';
+  if (mv.has(sq)) t += p !== '.' ? ', capture' : mv.get(sq).ep ? ', capture en passant' : ', legal move';
+  if (tg.has(sq)) {
+    const a = tg.get(sq);
+    t += ', ' + ((POWT[ui.tgt] && POWT[ui.tgt].name) || 'power') + ' target';
+    if (a.t === 'pierce' && isSq(a.over)) t += ', jumping over ' + E.name(a.over);
+  }
+  return t;
+}
+function lastSquares(s) {
+  const out = new Set();
+  const a = s.last;
+  if (!a || s.end) return out;
+  if (isSq(a.from)) out.add(a.from);
+  if (isSq(a.to)) out.add(a.to);
+  if (isSq(a.target)) out.add(a.target);
+  return out;
+}
+/* Pierce aim: the screen square of the target under the pointer / keyboard focus (-1 when none) */
+function screenSq() {
+  if (ui.tgt !== 'pierce' || ui.sel < 0 || ui.aim < 0) return -1;
+  const a = ui.tgMap.get(ui.aim);
+  return a && a.t === 'pierce' && isSq(a.over) ? a.over : -1;
+}
+function setAim(sq) {
+  if (ui.aim === sq) return;
+  ui.aim = sq;
+  const scr = screenSq();
+  for (let i = 0; i < 64; i++) bgCells[i].classList.toggle('scr', sqToDisp(i) === scr);
+}
+function renderBoard(o) {
+  const s = cur();
+  const t = st();
+  D.board.dataset.orient = ui.orient;
+  for (let i = 0; i < 8; i++) {
+    D.files.children[i].textContent = 'abcdefgh'.charAt(ui.orient === 'w' ? i : 7 - i);
+    D.ranks.children[i].textContent = String(ui.orient === 'w' ? 8 - i : i + 1);
+  }
+  const acting = canAct();
+  D.board.classList.toggle('locked', !acting);
+  let moves = [];
+  let tgts = [];
+  if (acting && ui.sel >= 0) {
+    let from = [];
+    try { from = E.actionsFrom(s, ui.sel); } catch (x) { from = []; }
+    if (ui.tgt) tgts = from.filter((a) => a.t === ui.tgt); else moves = from.filter((a) => a.t === 'move');
+  }
+  const mv = new Map(); for (const a of moves) mv.set(a.to, a);
+  const tg = new Map(); for (const a of tgts) tg.set(isSq(a.to) ? a.to : a.target, a);
+  ui.tgMap = tg;
+  const scr = screenSq();
+  const last = lastSquares(s);
+  const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
+  if (ui.focus < 0) ui.focus = ui.orient === 'w' ? 12 : 52;
+  for (let i = 0; i < 64; i++) {
+    const sq = sqToDisp(i);
+    const p = s.b[sq];
+    const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
+    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '');
+    let cls = dark ? 'sq on-d' : 'sq';
+    if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
+    if (tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
+    if (acting && p !== '.' && colorOf(p) === s.turn) cls += ' own';
+    const b = hitCells[i];
+    b.className = cls;
+    b.id = 'sq-' + E.name(sq);
+    b.dataset.sq = String(sq);
+    b.setAttribute('aria-label', squareLabel(sq, p, s, mv, tg));
+    b.tabIndex = sq === ui.focus ? 0 : -1;
+  }
+  syncPieces(s, o && o.action ? o.action : null);
+  if (o && o.action) playFx(o.action);
+}
+function capsHtml(el, side, s) {
+  el.textContent = '';
+  const raw = (s.caps && s.caps[side]) || '';
+  const foe = other(side);
+  const counts = { Q: 0, R: 0, B: 0, N: 0, P: 0 };
+  for (const ch of raw) { const P = U(ch); if (P in counts) counts[P]++; }
+  // the lead is counted on the board, not from the captures: a Convert moves a pawn across without any capture
+  // (and a promotion adds material)
+  let mat = 0;
+  for (const ch of s.b || '') if (ch !== '.') mat += (colorOf(ch) === side ? 1 : -1) * (VAL[U(ch)] || 0);
+  let any = false;
+  for (const P of ['Q', 'R', 'B', 'N', 'P']) {
+    if (!counts[P]) continue;
+    any = true;
+    const g = document.createElement('span'); g.className = 'grp';
+    for (let i = 0; i < counts[P]; i++) g.appendChild(svgUse(sprite(foe, P)));
+    el.appendChild(g);
+  }
+  if (!any) { const n = document.createElement('span'); n.className = 'none'; n.textContent = 'No captures yet'; el.appendChild(n); }
+  if (mat > 0) { const a = document.createElement('span'); a.className = 'adv'; a.textContent = '+' + mat; el.appendChild(a); }
+  el.setAttribute('aria-label', any ? 'Captured: ' + raw.length + ' pieces' : 'No captures yet');
+}
+function sideName(side) {
+  if (G.mode === 'bot') return side === humanSide() ? 'You' : DIFF[G.settings.diff] + ' bot';
+  if (G.mode === 'online') {
+    if (ON.side && side === ON.side) return G.settings.name || 'You';
+    if (!ON.side && ON.role === 'guest') return side === 'w' ? 'White' : 'Black';
+    return ON.oppName || (ON.oppSeen ? 'Your friend' : 'Waiting for a friend');
+  }
+  return CNAME[side];
+}
+function sideSub(side) {
+  if (G.mode === 'online' && ON.side && side === ON.side) return CNAME[side] + ' · you';
+  if (G.mode === 'local') return '';
+  return CNAME[side];
+}
+function fillPanel(R, P, side, s) {
+  const t = st();
+  P.dataset.side = side;
+  R.av.setAttribute('href', sprite(side, 'K'));
+  R.name.textContent = sideName(side);
+  R.sub.textContent = sideSub(side);
+  R.think.hidden = !(ui.thinking && G.mode === 'bot' && side === botSide());
+  P.classList.toggle('turn', !t.over && s.turn === side);
+  const pw = s.pw[side];
+  const prev = ui.lastPw[side];
+  setSegs(R.segs, pw, prev >= 0 && pw > prev ? prev : -1);
+  ui.lastPw[side] = pw;
+  R.pv.textContent = String(pw);
+  R.meter.setAttribute('aria-valuenow', String(pw));
+  R.meter.setAttribute('aria-valuemax', String(MAXP));
+  R.meter.setAttribute('aria-label', CNAME[side] + ' power: ' + pw + ' of ' + MAXP);
+  capsHtml(R.caps, side, s);
+}
+function renderPanels() {
+  const s = cur();
+  const bottom = ui.orient;
+  fillPanel(PB, D.panelBottom, bottom, s);
+  fillPanel(PT, D.panelTop, other(bottom), s);
+}
+function overText(t) {
+  const win = t.result === '1-0' ? 'w' : t.result === '0-1' ? 'b' : '';
+  let who = '';
+  if (win) {
+    if (G.mode === 'bot') who = win === humanSide() ? 'you win' : DIFF[G.settings.diff] + ' bot wins';
+    else if (G.mode === 'online' && ON.side) who = win === ON.side ? 'you win' : oppLabel() + ' wins';
+    else who = CNAME[win] + ' wins';
+  }
+  switch (t.reason) {
+    case 'checkmate': return 'Checkmate — ' + who;
+    case 'resign': {
+      const loser = other(win);
+      let l = CNAME[loser] + ' resigned';
+      if ((G.mode === 'bot' && loser === humanSide()) || (G.mode === 'online' && loser === ON.side)) l = 'You resigned';
+      else if (G.mode === 'online' && ON.side) l = cap1(oppLabel()) + ' resigned';
+      return l + ' — ' + who;
+    }
+    case 'stalemate': return 'Stalemate — ' + who;
+    case 'fifty': return 'Draw by the 50-move rule';
+    case 'material': return 'Draw — not enough material to mate';
+    default: return t.result === '1/2-1/2' ? 'Draw' : 'Game over';
+  }
+}
+/* The one-line summary of the online game (status line and the online pane's message). */
+function onlineLine() {
+  if (!hasPlatform()) return FILE_MSG;
+  if (noneHere()) return NONE_MSG;
+  if (cutOff()) return CUT_MSG;
+  if (!anyUp()) return 'Connecting…';
+  if (reconnecting && !dbUp()) return 'Reconnecting…';
+  if ((ON.mismatch && !ON.oppHere) || (ON.vDoc && !ON.side)) return MISMATCH;
+  if (ON.role === 'guest' && !ON.side) return noGameYet() ? noGameLine() : 'Looking for game ' + ON.code + '…';
+  // only a host whose friend never turned up shares the code (a guest never does: the code is the host's)
+  if (!ON.oppSeen && ON.role === 'host') return 'Share code ' + ON.code + ' — waiting for your friend';
+  if (ON.oppHere) return 'Playing ' + oppLabel() + ' (online)';
+  // the opponent left the live room, unless their moves have kept arriving through the saved game since
+  if (ON.oppRoom && roomUp() && !(ON.oppDoc && dbUp() && ON.docAt > ON.leftAt)) return cap1(oppLabel()) + ' left — the game stays here until they return';
+  if (ON.oppDoc && dbUp()) return 'Playing ' + oppLabel() + ' through the saved game';
+  // seen before (e.g. before a reload) but not since, and no saved game says anything about them
+  return cap1(oppLabel()) + ' is away — the game stays here until they return';
+}
+/* the opponent's last move time, from the saved game, when they are not in the live room */
+function oppAgo() {
+  if (!ON.side || !ON.oppSeen || ON.oppHere || docInfo.state !== 'found' || !docInfo.t || ON.s === 0) return '';
+  if (docInfo.g !== ON.g || docInfo.s !== ON.s || docInfo.turn !== ON.side || st().over) return '';
+  return cap1(oppLabel()) + '\'s last move was ' + agoText(docInfo.t);
+}
+function agoText(t) {
+  const sec = Math.max(0, (Date.now() - t) / 1000);
+  if (sec < 60) return 'just now';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + ' min ago';
+  const h = Math.floor(m / 60);
+  if (h < 48) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  return Math.floor(h / 24) + ' days ago';
+}
+function statusInfo() {
+  const s = cur();
+  const t = st();
+  const out = { msg: '', sub: '', over: !!t.over, check: !!t.check && !t.over, icon: s.turn };
+  if (t.over) {
+    out.msg = overText(t);
+    out.icon = t.result === '1-0' ? 'w' : t.result === '0-1' ? 'b' : s.turn;
+    out.sub = t.result === '1/2-1/2' ? 'Result ½–½' : 'Result ' + String(t.result || '').replace('-', '–');
+    if (t.reason === 'stalemate' && (t.result === '1-0' || t.result === '0-1')) {
+      // rules v2: stalemate is a win for the side that delivered it; say why
+      const win = t.result === '1-0' ? 'w' : 'b';
+      let why = CNAME[other(win)] + ' has no legal action left';
+      if (!out.msg.includes(CNAME[win] + ' wins')) why += ', so ' + CNAME[win] + ' wins';
+      out.sub = why + ' · ' + out.sub;
+    }
+    if (G.mode === 'online') out.sub += ' · ' + onlineLine();
+    return out;
+  }
+  if (G.mode === 'bot') {
+    const bn = DIFF[G.settings.diff] + ' bot';
+    out.sub = 'Playing the ' + bn + ' · you are ' + CNAME[humanSide()];
+    if (s.turn === humanSide()) {
+      out.msg = t.check ? 'Check — your move' : 'Your move';
+      const said = oppMoveText(botSide());
+      if (said) out.sub = bn + ' played ' + said;   // the panels already say which side you are
+    } else out.msg = bn + ' is thinking…';
+  } else if (G.mode === 'local') {
+    out.msg = CNAME[s.turn] + ' to move' + (t.check ? ' — check' : '');
+    out.sub = 'Two players on this device';
+  } else {
+    const line = onlineLine();
+    if (!hasPlatform()) { out.msg = line; out.sub = 'Pick another way to play from the menu above'; }
+    else if (noneHere()) { out.msg = line; out.sub = NONE_HOW; }
+    else if (cutOff()) { out.msg = line; out.sub = cutHow(); }
+    else if (!anyUp()) { out.msg = line; out.sub = 'Online game ' + ON.code + ' · ' + connShort(); }
+    else if (line === MISMATCH) { out.msg = line; out.sub = 'Online game ' + ON.code; }
+    else if (!ON.side) { out.msg = noGameYet() ? 'No game ' + ON.code + ' yet — check the code' : line; out.sub = cap1(lookDetail(false)); }
+    else if (ON.role === 'host' && !ON.oppSeen && !reconnecting) {
+      if (!sendOk()) { out.msg = 'Your friend can\'t see game ' + ON.code + ' yet'; out.sub = cap1(canSend() ? connShort() : sendProblem()); }
+      else {
+        out.msg = line; out.codeMsg = true;
+        const fresh = ON.s === 0;
+        out.sub = (s.turn === ON.side ? (fresh ? 'You can make your first move meanwhile' : 'Your move meanwhile')
+          : 'Your friend plays ' + CNAME[other(ON.side)] + (fresh ? ' and moves first' : ' and moves next')) + ' · ' + connShort();
+      }
+    } else if (!canSend()) { out.msg = 'You can watch, but your moves can\'t reach ' + oppLabel(); out.sub = cap1(sendProblem()); }
+    else {
+      let sub = line;
+      const ago = oppAgo();
+      if (ago) sub += ' · ' + ago;
+      if (!sendOk()) sub += ' · ' + connShort();
+      if (s.turn === ON.side) {
+        out.msg = t.check ? 'Check — your move' : 'Your move';
+        const said = ON.oppHere && !reconnecting ? oppMoveText(other(ON.side)) : '';
+        if (said) sub += ' · ' + cap1(oppLabel()) + ' played ' + said;
+      } else out.msg = 'Waiting for ' + oppLabel();
+      out.sub = sub;
+    }
+  }
+  /* targeting mode: the line under the board says what to do (the card's hint can be off screen on phones) */
+  if (ui.tgt && ui.sel >= 0 && POWT[ui.tgt] && canAct()) {
+    const p = s.b[ui.sel];
+    out.msg = 'Choose a ' + POWT[ui.tgt].name + ' target';
+    out.sub = 'Tap a cyan square · tap the ' + (PNAME[U(p)] || 'piece') + ' again or press Cancel to back out';
+    out.codeMsg = false;
+  }
+  return out;
+}
+let stShown = '';
+function renderStatus() {
+  const i = statusInfo();
+  const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
+  // the status is a polite live region and the online line ticks every second: only touch it when something changed
+  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side].join('\u0001');
+  if (key === stShown) return;
+  stShown = key;
+  D.status.classList.toggle('over', i.over);
+  D.status.classList.toggle('check', i.check);
+  D.stUse.setAttribute('href', sprite(i.icon, 'K'));
+  D.stMsg.textContent = '';
+  if (!fl && i.codeMsg) {
+    const c = document.createElement('b'); c.className = 'code'; c.textContent = ON.code;
+    D.stMsg.append('Share code ', c, ' — waiting for your friend');
+  } else D.stMsg.textContent = fl || i.msg;
+  D.stMsg.classList.toggle('flash', !!fl);
+  D.stSub.textContent = i.sub;
+  const showAgain = i.over && (G.mode !== 'online' || !!ON.side);
+  D.btnAgain.hidden = !showAgain;
+  D.btnAgain.textContent = G.mode === 'online' ? 'Rematch' : 'Play again';
+}
+function flash(msg) {
+  ui.flash = msg;
+  ui.flashKey = curKey();
+  clearTimeout(ui.flashTimer);
+  ui.flashTimer = setTimeout(() => { ui.flash = ''; renderStatus(); }, 1700);
+  renderStatus();
+}
+function viewerSide() {
+  if (G.mode === 'bot') return humanSide();
+  if (G.mode === 'online') return ON.side || 'w';
+  return cur().turn;
+}
+function renderCard() {
+  const s = cur();
+  const t = st();
+  const acting = canAct();
+  const p = ui.sel >= 0 ? s.b[ui.sel] : '.';
+  const showPiece = acting && ui.sel >= 0 && p !== '.' && colorOf(p) === s.turn && !!POW[U(p)];
+  D.pcIdle.hidden = showPiece;
+  D.pcPiece.hidden = !showPiece;
+  D.play.classList.toggle('pick', showPiece);
+  const me = viewerSide();
+  D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
+  if (!showPiece) {
+    let hint = 'Select one of your pieces to see its power.';
+    if (t.over) hint = 'The game is over. Start a new one to play again.';
+    else if (ui.thinking) hint = 'The bot is choosing its action…';
+    else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
+    else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
+    else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
+    else if (G.mode === 'local') hint = CNAME[s.turn] + ': select a piece to see its power.';
+    D.pcHint.textContent = hint;
+    D.pcLbl.textContent = G.mode === 'local' ? CNAME[s.turn] + '’s power' : 'Your power';
+    const pw = s.pw[me];
+    setSegs(D.pcSegs, pw, -1);
+    D.pcPv.textContent = String(pw);
+    for (const li of D.pcList.children) {
+      li.classList.toggle('ready', !t.over && pw >= Number(li.dataset.cost));
+      const u = li.querySelector('use');
+      const h = u.getAttribute('href');
+      u.setAttribute('href', '#p-' + me + h.slice(-1));
+    }
+    return;
+  }
+  const P = U(p);
+  const pow = POW[P];
+  D.ppUse.setAttribute('href', sprite(s.turn, P));
+  D.ppKicker.textContent = CNAME[s.turn] + ' ' + PNAME[P] + ' on ' + E.name(ui.sel);
+  D.ppName.textContent = pow.name;
+  setPips(D.ppPips, pow.cost);
+  D.ppText.textContent = pow.text;
+  const have = s.pw[s.turn];
+  let n = 0;
+  try { n = E.actionsFrom(s, ui.sel).filter((a) => a.t === pow.t).length; } catch (x) { n = 0; }
+  let why = '';
+  if (have < pow.cost) why = 'Not enough power: ' + pow.name + ' costs ' + pow.cost + ', you have ' + have + '.';
+  else if (!n) why = 'No legal targets for ' + pow.name + ' right now.';
+  const focusWasUse = document.activeElement === D.btnUse;
+  const focusWasCancel = document.activeElement === D.btnCancel;
+  if (ui.tgt) {
+    D.btnUse.hidden = true;
+    D.btnCancel.hidden = false;
+    D.ppWhy.className = 'pp-why aim';
+    D.ppWhy.textContent = 'Tap a cyan square to use ' + pow.name + '. Esc, Cancel or tapping the piece again backs out.';
+    if (focusWasUse) D.btnCancel.focus({ preventScroll: true });
+  } else {
+    D.btnUse.hidden = false;
+    D.btnCancel.hidden = true;
+    D.btnUseLbl.textContent = 'Use ' + pow.name + ' (' + pow.cost + ')';
+    D.btnUse.disabled = !!why;
+    D.ppWhy.className = 'pp-why' + (why ? ' no' : '');
+    D.ppWhy.textContent = why || (n === 1 ? '1 target available.' : n + ' targets available.');
+    if (focusWasCancel) D.btnUse.focus({ preventScroll: true });
+  }
+}
+/* a saved game from rules version 1 may hold its old bishop / queen powers in the history: when the engine cannot
+   name one, the log still shows it the way that page did */
+const LEGACY_POWER = { ward: ['Ward', 'B'], freeze: ['Freeze', 'Q'] };
+function legacyText(a) {
+  const L = a && LEGACY_POWER[a.t];
+  return L && isSq(a.from) && isSq(a.target) ? L[0] + ' ' + L[1] + E.name(a.from) + '→' + E.name(a.target) : '?';
+}
+/* notation of the action that produced S[i] (cached per pair of encoded states) */
+function moveText(i) {
+  const b4 = S[i - 1], s = S[i];
+  if (!b4 || !s || !s.last) return '';
+  const k = G.history[i - 1] + '>' + G.history[i];
+  let txt = notes.get(k);
+  if (txt === undefined) {
+    try { txt = String(E.notation(b4, s.last)); } catch (x) { txt = ''; }
+    if (!txt || txt === 'undefined') txt = legacyText(s.last);
+    notes.set(k, txt);
+  }
+  return txt;
+}
+/* the opponent's latest action, when the state on the board came from it */
+function oppMoveText(oppSide) {
+  const n = S.length - 1;
+  if (n < 1 || !cur().last || cur().end || S[n - 1].turn !== oppSide) return '';
+  return moveText(n);
+}
+function renderLog() {
+  const key = G.history.length + '|' + curKey();
+  if (key === logKey) return;
+  logKey = key;
+  const rows = [];
+  for (let i = 1; i < S.length; i++) {
+    const b4 = S[i - 1], s = S[i];
+    if (s.end && !b4.end) continue;
+    const a = s.last;
+    if (!a) continue;
+    const txt = moveText(i);
+    const n = Math.floor(b4.ply / 2) + 1;
+    let row = rows[rows.length - 1];
+    if (!row || b4.turn === 'w' || row.n !== n || row.b) { row = { n, w: null, b: null }; rows.push(row); }
+    row[b4.turn] = { txt, pw: a.t !== 'move' };
+  }
+  const ol = D.moves;
+  ol.textContent = '';
+  for (const r of rows) {
+    const li = document.createElement('li');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = r.n + '.';
+    li.appendChild(n);
+    for (const c of ['w', 'b']) {
+      const sp = document.createElement('span');
+      sp.className = 'mv' + (r[c] && r[c].pw ? ' pw' : '');
+      sp.textContent = r[c] ? r[c].txt : (c === 'w' ? '…' : '');
+      li.appendChild(sp);
+    }
+    ol.appendChild(li);
+  }
+  const t = st();
+  if (t.over) {
+    const li = document.createElement('li'); li.className = 'res';
+    li.textContent = (t.result === '1/2-1/2' ? '½–½' : String(t.result || '').replace('-', '–')) + ' · ' + overText(t);
+    ol.appendChild(li);
+  }
+  D.logEmpty.hidden = rows.length > 0 || t.over;
+  D.logEmpty.textContent = S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
+  const s = cur();
+  D.logMeta.textContent = rows.length ? 'Move ' + (Math.floor(s.ply / 2) + 1) : '';
+  ol.scrollTop = ol.scrollHeight;
+}
+function renderHeader() {
+  const t = st();
+  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot'; D.modeIc.setAttribute('href', '#i-cpu'); }
+  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players'; D.modeIc.setAttribute('href', '#i-people'); }
+  else { D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code : 'Online'; D.modeIc.setAttribute('href', '#i-globe'); }
+  D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
+  D.btnUndo.hidden = G.mode === 'online';
+  D.btnUndo.disabled = !undoTarget();
+  D.btnResign.disabled = t.over || (G.mode === 'online' && (!ON.side || !canSend()));
+  D.btnNew.disabled = G.mode === 'online' && (!ON.side || !canSend());
+}
+function render(o) {
+  o = o || {};
+  if (!o.keepOrient) ui.orient = wantOrient();
+  renderBoard(o);
+  renderPanels();
+  renderStatus();
+  renderCard();
+  renderLog();
+  renderHeader();
+}
+
+/* ================= actions ================= */
+function sameAction(x, a) {
+  return x.t === a.t && x.from === a.from && (x.to ?? -1) === (a.to ?? -1) && (x.mid ?? -1) === (a.mid ?? -1) &&
+    (x.target ?? -1) === (a.target ?? -1) && (x.promo || '') === (a.promo || '');
+}
+function commit(a) {
+  const before = cur();
+  let after;
+  try { after = E.apply(before, a); } catch (x) { return; }
+  pushState(after);
+  ui.sel = -1; ui.tgt = null;
+  closePromo(true);
+  if (G.mode === 'online') { ON.s += 1; shareState(); }
+  save();
+  const flipLater = G.mode === 'local' && G.settings.flipEach;
+  render({ action: a, keepOrient: flipLater });
+  if (flipLater) scheduleFlip();
+  maybeBot();
+}
+function scheduleFlip() {
+  clearTimeout(ui.flipTimer);
+  ui.flipTimer = setTimeout(() => {
+    if (G.mode !== 'local' || ui.orient === wantOrient()) return;
+    render({});
+  }, motion() ? 750 : 0);
+}
+function onSquare(sq) {
+  if (ui.promo) { closePromo(); return; }
+  const s = cur();
+  ui.focus = sq;
+  if (!canAct()) {
+    const t = st();
+    if (t.over) flash('The game is over');
+    else if (ui.thinking) flash('Wait — the bot is thinking');
+    else if (G.mode === 'online' && !hasPlatform()) flash(FILE_MSG);
+    else if (G.mode === 'online' && noneHere()) flash(NONE_MSG);
+    else if (G.mode === 'online' && !anyUp()) flash('Connecting…');
+    else if (G.mode === 'online' && !ON.side) flash('Waiting to join the game');
+    else if (G.mode === 'online' && !canSend()) flash('Your moves can\'t reach ' + oppLabel());
+    else if (G.mode === 'online') flash('Waiting for ' + oppLabel());
+    return;
+  }
+  const p = s.b[sq];
+  const own = p !== '.' && colorOf(p) === s.turn;
+  if (ui.tgt && ui.sel >= 0) {
+    let acts = [];
+    try { acts = E.actionsFrom(s, ui.sel).filter((a) => a.t === ui.tgt && (isSq(a.to) ? a.to : a.target) === sq); } catch (x) { acts = []; }
+    if (acts.length) { if (acts.length > 1 && acts.some((a) => a.promo)) openPromo(acts); else commit(acts[0]); return; }
+    if (sq === ui.sel) { ui.tgt = null; render({ keepOrient: true }); return; }
+    ui.tgt = null;
+    ui.sel = own ? sq : -1;
+    render({ keepOrient: true });
+    return;
+  }
+  if (ui.sel >= 0) {
+    let acts = [];
+    try { acts = E.actionsFrom(s, ui.sel).filter((a) => a.t === 'move' && a.to === sq); } catch (x) { acts = []; }
+    if (acts.length) { if (acts.length > 1 && acts.some((a) => a.promo)) openPromo(acts); else commit(acts[0]); return; }
+    if (sq === ui.sel) { ui.sel = -1; render({ keepOrient: true }); return; }
+  }
+  ui.sel = own ? sq : -1;
+  render({ keepOrient: true });
+  if (ui.sel >= 0) cardIntoView();
+}
+/* Stacked layouts: the Powers card sits under the board. Scroll just enough to show its Use button,
+   but never so far that the board's top leaves the screen. Scrolls only this document. */
+function cardIntoView() {
+  if (!stacked || !stacked.matches || D.pcPiece.hidden) return;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const btn = D.btnUse.hidden ? D.btnCancel : D.btnUse;
+  const over = btn.getBoundingClientRect().bottom + 8 - vh;
+  if (over <= 0) return;
+  const spare = D.board.getBoundingClientRect().top - 4;
+  const by = Math.min(over, Math.max(0, spare));
+  if (by > 0) window.scrollBy(0, by);
+}
+function startTargeting() {
+  const s = cur();
+  if (!canAct() || ui.sel < 0) return;
+  const P = U(s.b[ui.sel]);
+  const pow = POW[P];
+  if (!pow) return;
+  ui.tgt = pow.t;
+  render({ keepOrient: true });
+  boardIntoView();
+}
+/* On stacked layouts the Use button sits below the board: bring the board (and its cyan targets) back into view.
+   Scrolls only this document, never a parent frame. */
+function boardIntoView() {
+  const r = D.board.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  if (r.top >= 0 && r.bottom <= vh) return;
+  const top = Math.max(0, window.scrollY + r.top - Math.max(8, (vh - r.height) / 2));
+  try { window.scrollTo({ top, behavior: motion() ? 'smooth' : 'auto' }); } catch (x) { window.scrollTo(0, top); }
+}
+function cancelTargeting() { if (!ui.tgt) return; ui.tgt = null; render({ keepOrient: true }); }
+function openPromo(acts) {
+  const s = cur();
+  ui.promo = acts;
+  const c = s.turn;
+  D.promoRow.textContent = '';
+  for (const P of ['Q', 'R', 'B', 'N']) {
+    const a = acts.find((x) => x.promo === P);
+    if (!a) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'promo-btn'; b.id = 'promo-' + P;
+    b.setAttribute('aria-label', 'Promote to ' + PNAME[P]);
+    b.appendChild(svgUse(sprite(c, P)));
+    b.addEventListener('click', (e) => { e.stopPropagation(); commit(a); });
+    D.promoRow.appendChild(b);
+  }
+  D.promo.hidden = false;
+  const bw = D.board.clientWidth, sqw = bw / 8;
+  const d = sqToDisp(acts[0].to);
+  const col = d & 7, row = d >> 3;
+  const cw = D.promoCard.offsetWidth, ch = D.promoCard.offsetHeight;
+  const left = Math.max(4, Math.min(bw - cw - 4, (col + 0.5) * sqw - cw / 2));
+  const top = row < 4 ? Math.min(bw - ch - 4, (row + 1) * sqw + 6) : Math.max(4, row * sqw - ch - 6);
+  D.promoCard.style.left = left + 'px';
+  D.promoCard.style.top = top + 'px';
+  const first = D.promoRow.querySelector('button');
+  if (first) first.focus();
+}
+function closePromo(silent) {
+  const was = !!ui.promo;
+  ui.promo = null;
+  D.promo.hidden = true;
+  if (was && !silent) { const b = hitCells[sqToDisp(ui.focus >= 0 ? ui.focus : 0)]; if (b) b.focus(); }
+}
+function undoTarget() {
+  if (S.length < 2) return 0;
+  if (G.mode === 'local') return S.length - 1;
+  if (G.mode === 'bot') {
+    const h = humanSide();
+    for (let i = S.length - 2; i >= 0; i--) if (S[i].turn === h && !S[i].end) return i + 1;
+  }
+  return 0;
+}
+function doUndo() {
+  const n = undoTarget();
+  if (!n) return;
+  cancelBot();
+  closePromo(true);
+  S.length = n; G.history.length = n;
+  ui.sel = -1; ui.tgt = null;
+  save();
+  render({});
+  maybeBot();
+}
+function newGame() {
+  cancelBot();
+  closePromo(true);
+  if (G.mode === 'online') { rematch(); return; }
+  if (G.mode === 'bot') G.settings.human = G.settings.sideChoice === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : (G.settings.sideChoice === 'b' ? 'b' : 'w');
+  setHistory([E.newGame()]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  save();
+  render({});
+  maybeBot();
+}
+function resignSide() {
+  if (G.mode === 'bot') return humanSide();
+  if (G.mode === 'online') return ON.side;
+  return cur().turn;
+}
+function doResign() {
+  if (st().over) return;
+  if (G.mode === 'online' && !canSend()) return;
+  const side = resignSide();
+  if (!side) return;
+  cancelBot();
+  closePromo(true);
+  let r;
+  try { r = E.resign(cur(), side); } catch (x) { return; }
+  pushState(r);
+  ui.sel = -1; ui.tgt = null;
+  if (G.mode === 'online') { ON.s += 1; shareState(); }
+  save();
+  render({ keepOrient: true });
+}
+function gameInProgress() { return S.length > 1 && !st().over; }
+
+/* ================= bot ================= */
+function killWorker(why) {
+  if (worker) { try { worker.terminate(); } catch (x) { /* ignore */ } }
+  worker = null;
+  const cancelled = why === 'cancel';
+  for (const [id, cb] of pending) { pending.delete(id); cb({ id, err: why || 'worker', cancelled }); }
+}
+function getWorker() {
+  if (!workerOk) return null;
+  if (worker) return worker;
+  try {
+    const src = PowerChess.toString() +
+      '\nvar E = PowerChess();\nself.onmessage = function (e) { var d = e.data || {}; var a = null, err = null;' +
+      ' try { a = E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
+      ' self.postMessage({ id: d.id, a: a, err: err }); };';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    w.onmessage = (e) => { const d = e.data || {}; const cb = pending.get(d.id); if (cb) { pending.delete(d.id); cb(d); } };
+    w.onerror = (ev) => {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      workerOk = false;
+      killWorker('error');
+    };
+    worker = w;
+  } catch (x) { workerOk = false; worker = null; }
+  return worker;
+}
+function think(enc, opts) {
+  return new Promise((resolve) => {
+    let done = false;
+    const main = () => setTimeout(() => {
+      let a = null;
+      try { a = E.bestAction(E.decode(enc), opts); } catch (x) { a = null; }
+      resolve(a);
+    }, 30);
+    const w = getWorker();
+    if (!w) { main(); return; }
+    const id = ++workerSeq;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      pending.delete(id);
+      workerOk = false;
+      killWorker('timeout');
+      main();
+    }, opts.timeMs + 6000);
+    pending.set(id, (d) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (d.cancelled) { resolve(null); return; }
+      if (d.err || !d.a) main(); else resolve(d.a);
+    });
+    try { w.postMessage({ id, st: enc, opts }); } catch (x) { done = true; clearTimeout(timer); pending.delete(id); main(); }
+  });
+}
+function maybeBot() {
+  if (G.mode !== 'bot' || ui.thinking) return;
+  const s = cur();
+  if (!s || st().over || s.turn !== botSide()) return;
+  const job = ++ui.job;
+  ui.thinking = true;
+  render({ keepOrient: true });
+  const t0 = performance.now();
+  const opts = Object.assign({}, PRESETS[G.settings.diff] || PRESETS.medium);
+  think(curKey(), opts).then((a) => {
+    if (job !== ui.job) return;
+    const wait = Math.max(0, 350 - (performance.now() - t0));
+    setTimeout(() => {
+      if (job !== ui.job) return;
+      ui.thinking = false;
+      const now = cur();
+      let legal = [];
+      try { legal = E.legalActions(now); } catch (x) { legal = []; }
+      if (!legal.length || st().over) { render({ keepOrient: true }); return; }
+      const act = (a && legal.find((x) => sameAction(x, a))) || legal[0];
+      commit(act);
+    }, wait);
+  });
+}
+function cancelBot() {
+  ui.job++;
+  if (ui.thinking) { ui.thinking = false; killWorker('cancel'); }
+}
+
+/* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
+const FILE_MSG = 'Online play works on the published page';
+const NONE_MSG = 'Your view can\'t reach other players';
+const NONE_HOW = 'Sign in to Claude and open the page from an invite sent to you by name (a public link can\'t play online), then reload.';
+const RO_DB = 'read-only for you — the owner can give you Contributor access to save moves';
+const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated']; // refusals a retry will not fix
+const CUT_MSG = 'Online play stopped on this page — your game is kept here';
+const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
+function hasPlatform() { return typeof window.claude?.use === 'function'; }
+function roomUp() { return roomState === 'ready'; }
+function dbUp() { return dbState === 'ready'; }
+function anyUp() { return roomUp() || dbUp(); }
+function settled(x) { return x === 'ready' || x === 'unavailable'; }
+/* the platform is there (published page) but gave this viewer neither transport (it never had them on this page load) */
+function noneHere() { return hasPlatform() && roomState === 'unavailable' && dbState === 'unavailable' && !roomStop && !dbStop; }
+/* this page had a transport and lost it, and nothing else is left */
+function cutOff() { return hasPlatform() && settled(roomState) && settled(dbState) && !anyUp() && !!(roomStop || dbStop); }
+function permanent(code) { return PERM.includes(code); }
+/* the code that says this viewer's access changed while the page was open ('' if none) */
+function lostCode() {
+  for (const c of [roomStop, dbStop, roomErr, dbErr]) if (c === 'revoked' || c === 'unauthenticated') return c;
+  return '';
+}
+/* a refusal code in plain words, the code kept in brackets */
+function why(code) {
+  if (code === 'revoked') return ': your access to this page changed (revoked)';
+  if (code === 'unauthenticated') return ': you\'re signed out of Claude (unauthenticated)';
+  return ' (' + code + ')';
+}
+function accessHow(code) {
+  if (code === 'unauthenticated') return 'You\'re signed out of Claude (unauthenticated) — sign in again, then reload the page';
+  return 'Your access to this page changed (' + code + ') — ask whoever shared it to share it with you again, then reload the page';
+}
+/* what to do once the page has lost every way to reach the other page */
+function cutHow() { const c = lostCode(); return c ? accessHow(c) : cap1(sendProblem()) + ' — reload the page to reconnect'; }
+/* can this page's moves reach the other page at all (now, or after a retry)? */
+function roomCanSend() { return roomUp() && !permanent(roomErr); }
+function dbCanSend() { return dbUp() && dbWrite !== 'denied'; }
+function canSend() { return roomCanSend() || dbCanSend(); }
+/* did the last attempt on at least one channel go through? */
+function sendOk() { return (roomUp() && !roomErr && !reconnecting) || (dbCanSend() && !dbErr); }
+/* error codes come from the platform; show them only if they look like codes */
+function errCode(e) {
+  const c = e && typeof e === 'object' ? e.code : '';
+  return typeof c === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(c) ? c : 'error';
+}
+function secs(t) { return Math.max(0, Math.floor((Date.now() - (t || Date.now())) / 1000)) + 's'; }
+function genCode() { let c = ''; for (let i = 0; i < 4; i++) c += CODE_ABC.charAt(Math.floor(Math.random() * CODE_ABC.length)); return c; }
+function normCode(v) { return String(v == null ? '' : v).toUpperCase().replace(/\s+/g, ''); }
+function codeProblem(v) {
+  if (/[ILO0-9]/.test(v)) return 'Codes never use I, L, O or numbers — check the code';
+  if (/[^A-Z]/.test(v) || v.length > 4) return 'Codes are 4 letters — check the code';
+  return '';
+}
+
+/* ---- asking for the transports: once each per page load; a null answer is final (the explanation says to reload) ---- */
+/* resolves { api } or { api: null, err } (null = not granted to this viewer; err = use() itself failed) */
+function useCap(name) {
+  try { return Promise.resolve(window.claude.use(name)).then((x) => ({ api: x || null, err: '' }), (e) => ({ api: null, err: errCode(e) })); } catch (x) { return Promise.resolve({ api: null, err: errCode(x) }); }
+}
+function connectAll() { connectRoom(); connectDb(); }
+function connectRoom() {
+  if (roomState !== 'idle') return;
+  if (!hasPlatform()) { roomState = 'unavailable'; return; }
+  roomState = 'connecting';
+  roomSince = Date.now();
+  roomPromise = useCap('room').then(({ api: r, err }) => {
+    roomPromise = null;
+    if (!r || typeof r.presence !== 'function' || typeof r.onPeers !== 'function') { roomOpenErr = err; roomState = 'unavailable'; transportChanged(); return; }
+    room = r;
+    roomState = 'ready';
+    try {
+      r.onPeers((ch) => onPeers(ch), (e) => { roomStop = errCode(e); roomState = 'unavailable'; roomLost(); transportChanged(); });
+    } catch (x) { roomStop = errCode(x); roomState = 'unavailable'; transportChanged(); return; }
+    clearInterval(connTimer);
+    connTimer = setInterval(watchConn, 500);
+    publish();
+    transportChanged();
+  });
+}
+function connectDb() {
+  if (dbState !== 'idle') return;
+  if (!hasPlatform()) { dbState = 'unavailable'; return; }
+  dbState = 'connecting';
+  dbSince = Date.now();
+  dbPromise = useCap('db').then(({ api: d, err }) => {
+    dbPromise = null;
+    if (!d || typeof d.doc !== 'function') { dbOpenErr = err; dbState = 'unavailable'; transportChanged(); return; }
+    db = d;
+    dbState = 'ready';
+    transportChanged();
+  });
+}
+/* the live room stopped: nobody is "here" any more, as far as this page can tell */
+function roomLost() {
+  roomPeers = [];
+  if (ON.oppHere) ON.leftAt = Date.now();
+  ON.oppHere = false;
+  ON.mismatch = false;
+}
+function transportChanged() {
+  if (G.mode === 'online' && ON.code && dbUp()) {
+    watchDoc(ON.code);
+    if (ON.role === 'guest' && ON.side && !ON.docJoined) joinDoc(); // seated over the room before saved games connected
+  }
+  settleWait();
+  refreshAll();
+}
+function watchConn() {
+  if (!room) return;
+  let c = true;
+  try { c = room.connected() !== false; } catch (x) { c = true; }
+  if (c) {
+    discSince = 0;
+    if (reconnecting) { reconnecting = false; refreshAll(); }
+  } else {
+    if (!discSince) discSince = Date.now();
+    if (!reconnecting && Date.now() - discSince > 2000) { reconnecting = true; refreshAll(); }
+  }
+}
+
+/* ---- live room: our presence ---- */
+function publish() {
+  if (!room || !roomUp()) return;
+  let patch;
+  let clearing = false;
+  if (G.mode !== 'online' || !ON.code) {
+    if (!pcShared) return; // nothing of ours to clear
+    patch = { pc: null };
+    clearing = true; // pcShared stays true until the clear is taken, so a failed clear is sent again
+  } else {
+    const pc = { v: PROTO, code: ON.code, role: ON.role, name: cleanName(G.settings.name), g: ON.g, s: ON.s };
+    if (ON.side) { pc.side = ON.side; pc.st = curKey(); }
+    patch = { pc };
+    pcShared = true;
+  }
+  const seq = ++pubSeq;
+  clearTimeout(pubRetry);
+  let p;
+  try { p = Promise.resolve(room.presence(patch)); } catch (x) { p = Promise.reject(x); }
+  p.then(() => { if (seq === pubSeq) { if (clearing) pcShared = false; setRoomErr(''); } }, (e) => { if (seq === pubSeq) setRoomErr(errCode(e)); });
+}
+function setRoomErr(code) {
+  clearTimeout(pubRetry);
+  if (code && !permanent(code)) pubRetry = setTimeout(publish, 4000); // a passing failure: send the latest again
+  if (code === roomErr) return;
+  roomErr = code;
+  refreshAll();
+}
+/* after every local action: the live room AND the saved game */
+function shareState() { publish(); saveDoc(); }
+
+/* ---- adopting a game from either channel ---- */
+function stateKey(s) { return s.b + '|' + s.turn + '|' + s.pw.w + ',' + s.pw.b; }
+function adopt(stNew, animate) {
+  const before = cur();
+  let act = null;
+  if (animate && before && !st().over) {
+    const k = stateKey(stNew);
+    let legal = [];
+    try { legal = E.legalActions(before); } catch (x) { legal = []; }
+    for (const a of legal) {
+      let r;
+      try { r = E.apply(before, a); } catch (x) { continue; }
+      if (stateKey(r) === k) { act = a; break; }
+    }
+  }
+  cancelBot();
+  closePromo(true);
+  ui.sel = -1; ui.tgt = null;
+  if (act) pushState(stNew);
+  else if (animate && before && stNew.end && stateKey(stNew) === stateKey(before)) pushState(stNew);
+  else setHistory([stNew]);
+  save();
+  render({ action: act });
+}
+/* The one adopt rule for both channels. c = { role, side, g, s, st, name } from a room peer's presence or from the saved
+   game doc, untrusted. A guest that has no seat yet takes the host's game; otherwise adopt when g is higher, or the same g
+   and s higher (so an older cached doc or a stale peer never wins). Returns true if the game was taken. */
+function takeCandidate(c, via) {
+  if (G.mode !== 'online' || !ON.code || !c || typeof c !== 'object') return false;
+  if ((c.role !== 'host' && c.role !== 'guest') || c.role === ON.role) return false;
+  if (!isCount(c.g) || !isCount(c.s) || (c.side !== 'w' && c.side !== 'b')) return false;
+  const seating = ON.role === 'guest' && !ON.side;
+  const same = !seating && c.g === ON.g && c.s === ON.s;
+  if (seating ? c.role !== 'host' : !(c.g > ON.g || (c.g === ON.g && c.s > ON.s) || same)) return false;
+  const sNew = safeDecode(c.st);
+  if (!sNew) return false;
+  // same g and s but another state: both sides acted at once (say a resign and a move crossed). Both pages settle on the
+  // same one: a finished game wins, otherwise the larger encoded state. The loser's last action is replaced by it.
+  if (same && !tieWins(sNew)) return false;
+  const rematchSeen = !seating && c.g > ON.g;
+  if (same && S.length > 1) { S.pop(); G.history.pop(); }
+  ON.side = other(c.side); ON.g = c.g; ON.s = c.s;
+  const nm = cleanName(c.name);
+  if (nm) ON.oppName = nm;
+  if (seating) { ON.slow = false; ON.oppSeen = true; clearTimeout(joinTimer); }
+  if (via === 'doc') ON.docAt = Date.now();
+  adopt(sNew, !seating && !rematchSeen);
+  publish();
+  if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
+  else if (via === 'room') saveDoc(); // keep the saved game current even when the other page can't write it
+  return true;
+}
+/* a state that reached the same g and s as ours: does it replace ours? (the same answer on both pages) */
+function tieWins(sNew) {
+  const k = E.encode(sNew), mine = curKey();
+  if (k === mine) return false;
+  const theirEnd = !!sNew.end, myEnd = !!(cur() && cur().end);
+  if (theirEnd !== myEnd) return theirEnd;
+  return k > mine;
+}
+function onPeers(ch) {
+  let peers = ch && Array.isArray(ch.peers) ? ch.peers : null;
+  if (!peers) { try { peers = room.peers(); } catch (x) { peers = []; } }
+  roomPeers = Array.isArray(peers) ? peers : [];
+  peersSeen = true;
+  if (G.mode !== 'online' || !ON.code) { if (openDlg === D.dlgMode) renderOnlinePane(); return; }
+  let opp = null;
+  let best = null;
+  let otherVersion = false;
+  for (const p of roomPeers) {
+    if (!p || p.sameTab) continue;
+    const pc = p.presence && p.presence.pc;
+    if (!pc || typeof pc !== 'object' || pc.code !== ON.code) continue;
+    // same code, other protocol version (an older or newer page): never adopted, but say why nothing happens
+    if (pc.v !== PROTO) { if ((pc.role === 'host' || pc.role === 'guest') && pc.role !== ON.role) otherVersion = true; continue; }
+    if ((pc.role !== 'host' && pc.role !== 'guest') || pc.role === ON.role) continue;
+    if (!isCount(pc.g) || !isCount(pc.s)) continue;
+    // untrusted: a seated player (any host, or a guest that publishes a side or state) must carry a valid side and a state
+    // that decodes; garbage is ignored and can never hide the real opponent. A guest that has not joined yet has neither.
+    const seated = pc.role === 'host' || pc.side !== undefined || pc.st !== undefined;
+    if (seated && ((pc.side !== 'w' && pc.side !== 'b') || !safeDecode(pc.st))) continue;
+    if (!best || pc.g > best.g || (pc.g === best.g && pc.s > best.s)) { best = { g: pc.g, s: pc.s }; opp = pc; }
+  }
+  const wasHere = ON.oppHere;
+  ON.oppHere = !!opp;
+  if (wasHere && !opp) ON.leftAt = Date.now();
+  ON.mismatch = !opp && otherVersion;
+  if (opp) {
+    ON.oppSeen = true;
+    ON.oppRoom = true;
+    ON.oppName = cleanName(opp.name);
+    takeCandidate(opp, 'room');
+    if (!wasHere && ON.side && openDlg === D.dlgMode) closeDialog();
+  }
+  refreshAll();
+}
+
+/* ---- saved game doc: games/<CODE> = { v:2, code, g, s, st, host:{name, side}, guest:{name}|null, t } ---- */
+function docRef(code) { return db.doc('games/' + code); }
+function watchDoc(code) {
+  if (!dbUp() || !code) return;
+  if (docSub && docSub.code === code) return; // one subscription per game code
+  unwatchDoc();
+  subscribeDoc(code);
+}
+function subscribeDoc(code) {
+  const sub = { code, unsub: null, first: false, timer: 0, retry: 0 };
+  docSub = sub;
+  if (docInfo.state !== 'found') docInfo = Object.assign(freshDocInfo(), { state: 'looking' });
+  // the first answer gets 10 s; after that the join line says so (a late answer still counts)
+  sub.timer = setTimeout(() => { if (docSub === sub && !sub.first) { docInfo.state = 'timeout'; refreshAll(); } }, 10000);
+  try {
+    const u = docRef(code).onSnapshot((snap) => onDocSnap(sub, snap), (e) => onDocError(sub, e));
+    if (typeof u === 'function') sub.unsub = u;
+  } catch (x) { onDocError(sub, x); }
+}
+function unwatchDoc() {
+  const sub = docSub;
+  docSub = null;
+  docInfo = freshDocInfo();
+  if (!sub) return;
+  clearTimeout(sub.timer);
+  clearTimeout(sub.retry);
+  if (sub.unsub) { try { sub.unsub(); } catch (x) { /* ignore */ } }
+}
+function onDocError(sub, e) {
+  if (docSub !== sub) return;
+  clearTimeout(sub.timer);
+  if (sub.unsub) { try { sub.unsub(); } catch (x) { /* ignore */ } sub.unsub = null; }
+  const code = errCode(e);
+  docInfo.state = 'error';
+  docInfo.err = code;
+  if (code === 'revoked' || code === 'unauthenticated') { dbStop = code; dbState = 'unavailable'; }
+  else if (!permanent(code)) sub.retry = setTimeout(() => { if (docSub === sub) subscribeDoc(sub.code); }, 5000);
+  refreshAll();
+}
+function onDocSnap(sub, snap) {
+  if (docSub !== sub || G.mode !== 'online' || ON.code !== sub.code) return;
+  let exists = false, cached = false, d = null;
+  try {
+    exists = typeof snap.exists === 'function' ? snap.exists() === true : snap.exists === true;
+    cached = !!(snap.metadata && snap.metadata.fromCache === true);
+    d = exists ? snap.data() : null;
+  } catch (x) { exists = false; d = null; }
+  if (!cached && !sub.first) { sub.first = true; clearTimeout(sub.timer); }
+  // a host whose code couldn't be checked when it was made (saved games connected late; nothing is saved until this
+  // answer): if a saved game already has the code, it is someone else's. Never take it over; move to a fresh code.
+  if (ON.role === 'host' && ON.unchecked) {
+    if (cached) return;
+    if (exists && !ON.oppSeen) { unwatchDoc(); recode(); return; } // stays unchecked (nothing saved) until it has a new code
+    ON.unchecked = false;
+  }
+  if (!exists || !d || typeof d !== 'object') {
+    if (!cached) {
+      docInfo = Object.assign(freshDocInfo(), { state: 'none' });
+      // seated but the game isn't saved (the other page couldn't write it): put it there
+      if (ON.side && dbCanSend() && !writing && docSaved !== ON.code) saveDoc();
+    }
+    refreshAll();
+    return;
+  }
+  if (d.code !== sub.code) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
+  if (d.v !== PROTO) { docInfo.state = 'version'; ON.vDoc = true; refreshAll(); return; }
+  ON.vDoc = false;
+  const host = d.host && typeof d.host === 'object' ? d.host : null;
+  const hostSide = host && (host.side === 'w' || host.side === 'b') ? host.side : '';
+  const sNew = hostSide && isCount(d.g) && isCount(d.s) ? safeDecode(d.st) : null;
+  if (!sNew) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
+  const guest = d.guest && typeof d.guest === 'object' ? d.guest : null;
+  // this viewer hosted this game on a page that couldn't keep it (storage blocked) and joined its own code: the saved game
+  // names it as the host, names someone else as the guest, and no host is in the live room. Take the host's seat back.
+  if (ON.role === 'guest' && !ON.side && rejoinAsHost(host, guest, hostSide, d, sNew)) return;
+  const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
+  docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
+  // the other side, as the saved game sees it
+  const c = ON.role === 'guest'
+    ? { role: 'host', side: hostSide, name: host.name, g: d.g, s: d.s, st: d.st }
+    : { role: 'guest', side: other(hostSide), name: guest ? guest.name : '', g: d.g, s: d.s, st: d.st };
+  const known = ON.role === 'guest' || !!guest;
+  const wasKnown = ON.oppDoc;
+  if (known) {
+    ON.oppDoc = true;
+    ON.oppSeen = true;
+    const nm = cleanName(c.name);
+    if (nm && !ON.oppHere) ON.oppName = nm;
+  }
+  const took = takeCandidate(c, 'doc');
+  // the doc is behind this page (a write raced, or the other page can't write), or holds the state that lost a tie to
+  // ours: write what we have
+  const behind = d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
+  if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && !guest))) saveDoc();
+  if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
+  refreshAll();
+}
+function rejoinAsHost(host, guest, hostSide, d, sNew) {
+  const me = cleanName(G.settings.name);
+  const gn = guest ? cleanName(guest.name) : '';
+  if (!me || cleanName(host.name) !== me || !gn || gn === me) return false;
+  for (const p of roomPeers) {
+    const pc = p && !p.sameTab && p.presence && typeof p.presence === 'object' ? p.presence.pc : null;
+    if (pc && typeof pc === 'object' && pc.code === ON.code && pc.role === 'host') return false; // the host is here
+  }
+  ON.role = 'host'; ON.side = hostSide; ON.g = d.g; ON.s = d.s;
+  ON.oppName = gn; ON.oppSeen = true; ON.oppDoc = true; ON.slow = false;
+  clearTimeout(joinTimer);
+  docSaved = ON.code; // the saved game is ours
+  const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
+  docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
+  ON.docAt = Date.now();
+  adopt(sNew, false);
+  publish();
+  if (openDlg === D.dlgMode) closeDialog();
+  flash('Back in your game as ' + CNAME[hostSide]);
+  refreshAll();
+  return true;
+}
+/* move this host's game to a fresh code (the old one belongs to another game); the board is kept */
+async function recode() {
+  const old = ON.code;
+  let code = '';
+  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
+  if (G.mode !== 'online' || ON.code !== old || ON.role !== 'host') return;
+  unwatchDoc();
+  ON.code = code;
+  ON.mismatch = false; ON.vDoc = false;
+  ON.unchecked = !codeChecked;
+  docSaved = '';
+  save();
+  shareState();
+  watchDoc(code);
+  flash('Code ' + old + ' was taken — your code is now ' + code);
+  refreshAll();
+}
+function docBody() {
+  const me = cleanName(G.settings.name);
+  const opp = cleanName(ON.oppName);
+  const host = ON.role === 'host' ? { name: me, side: ON.side } : { name: opp, side: other(ON.side) };
+  const guest = ON.role === 'guest' ? { name: me } : ON.oppSeen ? { name: opp } : null;
+  return { v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey(), host, guest, t: Date.now() };
+}
+/* set the whole doc; one write in flight at a time, and the latest state is written when it finishes */
+function saveDoc() {
+  if (!dbCanSend() || G.mode !== 'online' || !ON.code || !ON.side || ON.unchecked) return;
+  if (writing) { writeAgain = true; return; }
+  writing = true;
+  writeAgain = false;
+  clearTimeout(writeRetry);
+  const code = ON.code;
+  const seq = ++writeSeq;
+  const done = (c) => {
+    if (seq !== writeSeq) return; // given up on (the game was left or restarted): changes nothing
+    writing = false;
+    if (!c) docSaved = code;
+    setDbErr(c);
+    if (writeAgain) saveDoc();
+  };
+  let p;
+  try { p = Promise.resolve(docRef(code).set(docBody())); } catch (x) { p = Promise.reject(x); }
+  // a save that never answers must not stop every later save: after 10 s it counts as failed and is tried again
+  timeLimit(p, WRITE_MS).then(() => done(''), (e) => done(errCode(e)));
+}
+function resetWrites() {
+  writeSeq++;
+  writing = false;
+  writeAgain = false;
+  clearTimeout(writeRetry);
+}
+/* a seated guest adds its name to the saved game; that also tells us whether this viewer may write */
+function joinDoc() {
+  if (!dbCanSend() || G.mode !== 'online' || ON.role !== 'guest' || !ON.side) return;
+  ON.docJoined = true;
+  let p;
+  try { p = Promise.resolve(docRef(ON.code).update({ guest: { name: cleanName(G.settings.name) } })); } catch (x) { p = Promise.reject(x); }
+  const code = ON.code;
+  timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) setDbErr(''); }, (e) => {
+    if (ON.code !== code) return;
+    const c = errCode(e);
+    if (c === 'not_found') saveDoc(); // the host's page couldn't save the game: this page puts it there
+    else setDbErr(c);
+  });
+}
+function setDbErr(code) {
+  clearTimeout(writeRetry);
+  const before = dbErr + '|' + dbWrite;
+  dbErr = code;
+  if (code && permanent(code)) dbWrite = 'denied';
+  // a passing failure: write the latest again (at once after a time-out, which already waited 10 s)
+  else if (code) writeRetry = setTimeout(saveDoc, code === 'timeout' ? 0 : 5000);
+  if (before !== dbErr + '|' + dbWrite) refreshAll();
+}
+function timeLimit(p, ms) {
+  let t = 0;
+  return Promise.race([p, new Promise((res, rej) => { t = setTimeout(() => rej({ code: 'timeout' }), ms); })])
+    .then((v) => { clearTimeout(t); return v; }, (e) => { clearTimeout(t); throw e; });
+}
+/* a code whose saved game doesn't exist yet (read first; up to 5 tries) */
+function codeInRoom(code) {
+  for (const p of roomPeers) {
+    const pc = p && p.presence && typeof p.presence === 'object' ? p.presence.pc : null;
+    if (pc && typeof pc === 'object' && pc.code === code) return true;
+  }
+  return false;
+}
+/* codeChecked: the last freshCode() read the saved game and found none (otherwise the code is checked once saved games
+   answer, before anything is saved: see ON.unchecked) */
+let codeChecked = false;
+async function freshCode() {
+  codeChecked = false;
+  let code = genCode();
+  // never a code someone in the live room is using (any role, any version)
+  for (let i = 0; i < 20 && codeInRoom(code); i++) code = genCode();
+  if (!dbUp()) return code;
+  for (let i = 0; i < 5; i++) {
+    let snap = null;
+    try { snap = await timeLimit(Promise.resolve(docRef(code).get()), 10000); } catch (x) { return code; }
+    let exists = false;
+    try { exists = typeof snap.exists === 'function' ? snap.exists() === true : !!snap && snap.exists === true; } catch (x) { exists = false; }
+    if (!exists) { codeChecked = true; return code; }
+    code = genCode();
+    for (let j = 0; j < 20 && codeInRoom(code); j++) code = genCode();
+  }
+  return code;
+}
+
+/* ---- what the panes and the status say ---- */
+function census() {
+  let n = 0, hosting = false, others = 0;
+  for (const p of roomPeers) {
+    if (!p || typeof p !== 'object') continue;
+    n++;
+    if (p.isMe || p.sameTab) continue;
+    const pc = p.presence && typeof p.presence === 'object' ? p.presence.pc : null;
+    if (!pc || typeof pc !== 'object' || pc.role !== 'host' || typeof pc.code !== 'string') continue;
+    if (pc.code === ON.code) hosting = true; else others++;
+  }
+  return { n: Math.max(1, n), hosting, others };
+}
+function lookRoom(withSecs) {
+  if (roomUp()) {
+    if (reconnecting) return 'live room: reconnecting…';
+    const c = census();
+    return 'live room: ' + (c.n === 1 ? '1 person' : c.n + ' people') + ', ' + (c.hosting ? 'a host for ' + ON.code + ' is here' : 'nobody hosting ' + ON.code);
+  }
+  if (roomState === 'unavailable') return 'live room: not available here';
+  return 'live room: connecting…' + (withSecs ? ' ' + secs(roomSince) : '');
+}
+function lookDb(withSecs) {
+  if (dbUp()) {
+    switch (docInfo.state) {
+      case 'none': return 'saved games: not found';
+      case 'found': return 'saved games: found';
+      case 'timeout': return 'saved games: no answer after 10 s';
+      case 'error': return 'saved games: couldn\'t read (' + docInfo.err + ')';
+      case 'version': return 'saved games: saved by another version of the page';
+      case 'bad': return 'saved games: unreadable';
+      default: return 'saved games: looking…';
+    }
+  }
+  if (dbState === 'unavailable') return 'saved games: not available here';
+  return 'saved games: connecting…' + (withSecs ? ' ' + secs(dbSince) : '');
+}
+function lookDetail(withSecs) {
+  const parts = [lookRoom(withSecs), lookDb(withSecs)];
+  const o = roomUp() ? census().others : 0;
+  if (o) parts.push(o === 1 ? '1 other game is open here (different code)' : o + ' other games are open here (different code)');
+  return parts.join(' · ');
+}
+function joinSettled() { return settled(roomState) && settled(dbState) && !(dbUp() && (docInfo.state === 'looking' || docInfo.state === 'idle')); }
+function noGameYet() { return G.mode === 'online' && ON.role === 'guest' && !ON.side && ON.slow && anyUp() && joinSettled(); }
+function noGameLine() {
+  return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (the owner can move the shared version forward in Share).';
+}
+function roomShort() {
+  if (roomUp()) return reconnecting ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
+  return roomState === 'unavailable' ? 'live room: not available here' : 'live room: connecting…';
+}
+function dbShort() {
+  if (dbUp()) return dbWrite === 'denied' ? 'saved games: read-only for you' : dbErr ? 'saved games: couldn\'t save (' + dbErr + ')' : 'saved games: on';
+  return dbState === 'unavailable' ? 'saved games: not available here' : 'saved games: connecting…';
+}
+function connShort() { return roomShort() + ' · ' + dbShort(); }
+/* why nothing this page does can reach the other page */
+function sendProblem() {
+  // the viewer's access changed while the page was open: say what to do about it, not just which channel failed
+  const c = lostCode();
+  if (c) return accessHow(c);
+  const out = [];
+  if (!roomUp()) out.push(roomStop ? 'the live room stopped working (' + roomStop + ')' : 'the live room isn\'t available here');
+  else if (permanent(roomErr)) out.push('the live room refused your updates (' + roomErr + ')');
+  if (!dbUp()) out.push(dbStop ? 'saved games stopped working (' + dbStop + ')' : 'saved games aren\'t available here');
+  else if (dbWrite === 'denied') out.push('saved games are ' + RO_DB);
+  return out.join(' and ');
+}
+function roomLine() {
+  if (roomUp()) {
+    if (reconnecting) return 'reconnecting…';
+    const n = census().n;
+    return 'connected · ' + (n === 1 ? 'only you have this page open' : n + ' people have this page open');
+  }
+  if (roomState === 'unavailable') return 'not available here';
+  return 'connecting… ' + secs(roomSince);
+}
+function roomErrLine() {
+  if (roomOpenErr) return 'Couldn\'t open the live room (' + roomOpenErr + ')';
+  if (roomStop) return 'The live room stopped working' + why(roomStop);
+  if (!roomErr || !roomUp()) return '';
+  return (G.mode === 'online' && ON.code ? 'Couldn\'t share your game over the live room' : 'The live room didn\'t take your update') + why(roomErr);
+}
+function dbLine() {
+  if (dbUp()) return dbWrite === 'denied' ? RO_DB : 'on';
+  if (dbState === 'unavailable') return 'not available here';
+  return 'connecting… ' + secs(dbSince);
+}
+function dbErrLine() {
+  if (dbOpenErr) return 'Couldn\'t open saved games (' + dbOpenErr + ')';
+  if (dbStop) return 'Saved games stopped working' + why(dbStop);
+  if (!dbUp()) return '';
+  if (docInfo.state === 'error' && G.mode === 'online' && ON.code) return 'Couldn\'t read the saved game' + why(docInfo.err);
+  if (!dbErr) return '';
+  if (permanent(dbErr)) return 'Saving is off for you' + why(dbErr) + (roomCanSend() ? ' — your moves still go over the live room' : '');
+  return 'Couldn\'t save your game (' + dbErr + ') — trying again';
+}
+/* a guest that found nothing, with only one way in: which kind of game it can find at all */
+function oneWayHint() {
+  if (roomUp() && !dbUp()) return '. You can only find a game in the live room: if your friend\'s Online screen says "Live room: not available here", you can\'t meet this way.';
+  if (dbUp() && !roomUp() && docInfo.state === 'none') return '. You can only find a game your friend has saved: if their Online screen says "Saved games: not available here" or "read-only", you can\'t meet this way — ask the owner to give you both Contributor access.';
+  return '';
+}
+/* a host still waiting, with only one way out: which friends can find this game */
+function hostReach() {
+  if (roomCanSend() && !dbCanSend()) return 'Your game isn\'t saved, so your friend finds it only through the live room — while you have the page open';
+  if (dbCanSend() && !roomCanSend()) return 'Your friend finds this game only through saved games (the live room isn\'t available to you)';
+  return '';
+}
+/* the online pane's message for a game in progress: [main line, detail line] */
+function paneLive() {
+  const line = onlineLine();
+  if (cutOff()) return [line, cutHow()];
+  if (!hasPlatform() || noneHere() || !anyUp() || line === MISMATCH) return [line, ''];
+  if (!ON.side) return noGameYet() ? [noGameLine(), cap1(lookDetail(true)) + oneWayHint()] : ['Looking for game ' + ON.code + '… ' + lookDetail(true), ''];
+  if (ON.role === 'host' && !ON.oppSeen && !reconnecting && !sendOk()) return ['Your friend can\'t see game ' + ON.code + ' yet', cap1(canSend() ? connShort() : sendProblem())];
+  if (!canSend()) return ['You can watch, but your moves can\'t reach ' + oppLabel(), cap1(sendProblem())];
+  if (ON.role === 'host' && !ON.oppSeen) return [line, hostReach()];
+  return [line, oppAgo()];
+}
+
+/* ---- starting, leaving, rematch ---- */
+function armJoinTimer() {
+  clearTimeout(joinTimer);
+  joinTimer = setTimeout(() => { if (G.mode === 'online' && ON.role === 'guest' && !ON.side) { ON.slow = true; refreshAll(); } }, 9000);
+}
+function startOnline(role, code, side, unchecked) {
+  cancelBot();
+  clearTimeout(joinTimer);
+  unwatchDoc();
+  G.mode = 'online';
+  ON = freshOnline();
+  ON.code = code; ON.role = role;
+  if (role === 'host') { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; }
+  resetWrites();
+  if (dbWrite !== 'denied') dbErr = '';
+  docSaved = '';
+  setHistory([E.newGame()]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  save();
+  render({});
+  connectAll();
+  shareState(); // host: presence + the saved game; a guest announces itself and writes once seated
+  if (dbUp()) watchDoc(code);
+  if (role === 'guest') armJoinTimer();
+  renderOnlinePane();
+}
+async function createOnline(hs) {
+  if (busyMsg) return;
+  busyMsg = 'Setting up your game…';
+  renderOnlinePane();
+  // saved games still connecting (it usually answers within moments of the room): give it up to 3 s, so the code can be
+  // checked against existing saved games and the game saved from the start
+  while (dbState === 'connecting' && Date.now() - dbSince < 3000) await new Promise((r) => setTimeout(r, 100));
+  // the live room's first list of peers (moments after it connects), so the code is checked against the games open there
+  const t0 = Date.now();
+  while (roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
+  let code = '';
+  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
+  busyMsg = '';
+  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  G.settings.flipped = false;
+  // saved games couldn't check the code: check it when they answer, before saving anything (see onDocSnap)
+  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable');
+  D.onDone.focus();
+}
+function leaveOnline() {
+  clearTimeout(joinTimer);
+  const was = G.mode === 'online';
+  unwatchDoc();
+  resetWrites();
+  ON = freshOnline();
+  if (was) publish(); // clears our presence
+}
+function rematch() {
+  if (G.mode !== 'online' || !ON.side) return;
+  if (!canSend()) { flash('Your moves can\'t reach ' + oppLabel()); return; }
+  ON.g += 1; ON.s = 0; ON.side = other(ON.side);
+  setHistory([E.newGame()]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  shareState();
+  save();
+  render({});
+}
+function refreshAll() {
+  render({ keepOrient: ui.orient === wantOrient() });
+  if (openDlg === D.dlgMode) renderOnlinePane();
+}
+/* Create/Join: run now if a transport is up; while both are still connecting, say "Connecting…" and carry on as soon as
+   one connects (or report it after 15 s). The current game is only left once online play can really start. */
+function whenOnline(fn) {
+  D.onErr.textContent = '';
+  if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
+  connectAll();
+  if (anyUp()) { waitAct = null; fn(); renderOnlinePane(); return; }
+  if (settled(roomState) && settled(dbState)) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
+  waitAct = { fn, at: Date.now() };
+  renderOnlinePane();
+}
+function settleWait() {
+  const w = waitAct;
+  if (!w) return;
+  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { waitAct = null; return; }
+  if (anyUp()) { waitAct = null; w.fn(); }
+  else if (noneHere()) waitAct = null;
+  else if ((settled(roomState) && settled(dbState)) || Date.now() - w.at >= 15000) { waitAct = null; D.onErr.textContent = failText(); }
+  else return;
+  renderOnlinePane();
+  const a = document.activeElement;
+  if (openDlg === D.dlgMode && (!a || a === document.body || a.disabled)) D.moOnline.focus();
+}
+/* why Create/Join couldn't start, from what each transport actually did */
+function failText() {
+  if (roomState === 'connecting' && dbState === 'connecting') {
+    return 'Couldn\'t connect in 15 s: neither the live room nor saved games answered. Check that you\'re signed in to Claude, then try again or reload the page.';
+  }
+  const part = (name, state, stop, open) => state === 'connecting' ? name + ' didn\'t answer in 15 s'
+    : stop ? name + ' stopped working (' + stop + ')' : name + ' isn\'t available to you' + (open ? ' (' + open + ')' : '');
+  const c = lostCode();
+  return 'Couldn\'t connect: ' + part('the live room', roomState, roomStop, roomOpenErr) + ' and ' + part('saved games', dbState, dbStop, dbOpenErr) + '. ' +
+    (c ? accessHow(c) + '.' : 'Check that you\'re signed in to Claude, then reload the page or ask the owner for access.');
+}
+function tick() {
+  settleWait();
+  if (openDlg === D.dlgMode && panes === 'online') renderOnlinePane();
+  if (G.mode === 'online') renderStatus();
+}
+
+/* ================= dialogs ================= */
+function focusables(root) {
+  return [...root.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && e.offsetParent !== null && !(e.type === 'radio' && !e.checked));
+}
+function openDialog(scrim, focusEl) {
+  if (openDlg) closeDialog(true);
+  dlgReturn = document.activeElement;
+  scrim.hidden = false;
+  openDlg = scrim;
+  const f = focusEl || focusables(scrim)[0];
+  if (f) f.focus();
+}
+function closeDialog(noRestore) {
+  if (!openDlg) return;
+  openDlg.hidden = true;
+  openDlg = null;
+  confirmFn = null;
+  if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
+  dlgReturn = null;
+}
+function askConfirm(title, text, okLabel, fn) {
+  D.dcTitle.textContent = title;
+  D.dcText.textContent = text;
+  D.dcOk.textContent = okLabel;
+  openDialog(D.dlgConfirm, D.dcCancel);
+  confirmFn = fn;
+}
+function showPane(which) {
+  panes = which;
+  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline]]) {
+    btn.setAttribute('aria-pressed', String(k === which));
+    pane.hidden = k !== which;
+  }
+  // ask for the live room and saved games as soon as the online pane opens, so what this viewer can reach shows up front
+  if (which === 'online') { connectAll(); renderOnlinePane(); }
+}
+function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
+function renderOnlinePane() {
+  const plat = hasPlatform();
+  const none = noneHere();
+  const live = G.mode === 'online' && !!ON.code;
+  setText(D.onUnavail, plat ? NONE_MSG + '. ' + NONE_HOW : FILE_MSG + '.');
+  D.onUnavail.hidden = plat && !none;
+  D.onForm.hidden = live;
+  D.onLive.hidden = !live;
+  // only ever disabled with the reason shown right above them
+  D.onCreate.disabled = !plat || none;
+  D.onJoin.disabled = !plat || none;
+  D.onConn.hidden = !plat;
+  setText(D.onRoom, roomLine());
+  setText(D.onRoomErr, roomErrLine());
+  setText(D.onDb, dbLine());
+  setText(D.onDbErr, dbErrLine());
+  // a live region: no ticking seconds here (the connection lines below count them)
+  setText(D.onWait, waitAct ? 'Connecting… your game starts as soon as the live room or saved games connect.' : busyMsg);
+  if (live) {
+    const [msg, sub] = paneLive();
+    setText(D.onCode, ON.code);
+    setText(D.onMsg, msg);
+    setText(D.onSub, sub);
+  }
+}
+function openModeDialog() {
+  const set = G.settings;
+  for (const r of document.querySelectorAll('input[name=diff]')) r.checked = r.value === set.diff;
+  for (const r of document.querySelectorAll('input[name=side]')) r.checked = r.value === set.sideChoice;
+  for (const r of document.querySelectorAll('input[name=hostside]')) r.checked = r.value === set.hostSide;
+  D.optFlip.checked = !!set.flipEach;
+  D.optName.value = set.name || '';
+  D.onErr.textContent = '';
+  showPane(G.mode);
+  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : D.moOnline);
+}
+function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
+
+/* ================= events ================= */
+function bindEvents() {
+  D.hit.addEventListener('click', (e) => {
+    const b = e.target.closest('.sq');
+    if (b) onSquare(Number(b.dataset.sq));
+  });
+  D.hit.addEventListener('keydown', (e) => {
+    const b = e.target.closest('.sq');
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    let r = i >> 3, c = i & 7;
+    switch (e.key) {
+      case 'ArrowUp': r--; break;
+      case 'ArrowDown': r++; break;
+      case 'ArrowLeft': c--; break;
+      case 'ArrowRight': c++; break;
+      case 'Home': c = 0; break;
+      case 'End': c = 7; break;
+      default: return;
+    }
+    e.preventDefault();
+    r = Math.max(0, Math.min(7, r)); c = Math.max(0, Math.min(7, c));
+    const nb = hitCells[r * 8 + c];
+    for (const h of hitCells) h.tabIndex = -1;
+    nb.tabIndex = 0;
+    ui.focus = Number(nb.dataset.sq);
+    nb.focus();
+  });
+  D.hit.addEventListener('focusin', (e) => {
+    const b = e.target.closest('.sq');
+    if (!b) return;
+    ui.focus = Number(b.dataset.sq);
+    for (const h of hitCells) h.tabIndex = h === b ? 0 : -1;
+  });
+  // Pierce: pointing at (or focusing) a target marks the piece the queen would jump
+  const aimAt = (e) => { const b = e.target.closest && e.target.closest('.sq'); setAim(b && ui.tgt ? Number(b.dataset.sq) : -1); };
+  D.hit.addEventListener('pointerover', aimAt);
+  D.hit.addEventListener('focusin', aimAt);
+  D.hit.addEventListener('pointerleave', () => setAim(-1));
+  D.hit.addEventListener('focusout', (e) => { if (!e.relatedTarget || !D.hit.contains(e.relatedTarget)) setAim(-1); });
+  D.promo.addEventListener('click', (e) => { if (e.target === D.promo) closePromo(); });
+  D.btnUse.addEventListener('click', startTargeting);
+  D.btnCancel.addEventListener('click', cancelTargeting);
+  D.btnAgain.addEventListener('click', () => { if (G.mode === 'online') rematch(); else newGame(); });
+  D.btnNew.addEventListener('click', () => {
+    if (G.mode === 'online') {
+      if (!ON.side) return;
+      askConfirm('Start a new game?', 'Your friend’s board resets too, and you swap colours.', 'New game', rematch);
+    } else if (gameInProgress()) askConfirm('Start a new game?', 'The current game will be lost.', 'New game', newGame);
+    else newGame();
+  });
+  D.btnMode.addEventListener('click', openModeDialog);
+  D.btnFlip.addEventListener('click', () => {
+    G.settings.flipped = !G.settings.flipped;
+    save();
+    render({});
+    if (ui.promo) openPromo(ui.promo);
+  });
+  D.btnUndo.addEventListener('click', doUndo);
+  D.btnResign.addEventListener('click', () => {
+    if (st().over) return;
+    const side = resignSide();
+    if (!side) return;
+    let text = 'Your opponent wins.';
+    if (G.mode === 'local') text = CNAME[side] + ' resigns and ' + CNAME[other(side)] + ' wins.';
+    else if (G.mode === 'bot') text = 'The ' + DIFF[G.settings.diff] + ' bot wins this one.';
+    else text = cap1(oppLabel()) + ' wins this game.';
+    askConfirm(G.mode === 'local' ? 'Resign for ' + CNAME[side] + '?' : 'Resign this game?', text, 'Resign', doResign);
+  });
+  D.dcOk.addEventListener('click', () => { const fn = confirmFn; closeDialog(); if (fn) fn(); });
+  D.dcCancel.addEventListener('click', () => closeDialog());
+  D.dmClose.addEventListener('click', () => closeDialog());
+  for (const sc of [D.dlgMode, D.dlgConfirm]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
+  D.moBot.addEventListener('click', () => showPane('bot'));
+  D.moLocal.addEventListener('click', () => showPane('local'));
+  D.moOnline.addEventListener('click', () => showPane('online'));
+  D.startBot.addEventListener('click', () => {
+    G.settings.diff = DIFF[radioVal('diff', 'medium')] ? radioVal('diff', 'medium') : 'medium';
+    const sc = radioVal('side', 'w');
+    G.settings.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
+    G.settings.flipped = false;
+    leaveOnline();
+    G.mode = 'bot';
+    closeDialog();
+    newGame();
+  });
+  D.startLocal.addEventListener('click', () => {
+    G.settings.flipEach = D.optFlip.checked;
+    G.settings.flipped = false;
+    leaveOnline();
+    G.mode = 'local';
+    closeDialog();
+    newGame();
+  });
+  D.optName.addEventListener('change', () => {
+    G.settings.name = cleanName(D.optName.value);
+    D.optName.value = G.settings.name;
+    save();
+    if (G.mode === 'online') { shareState(); render({ keepOrient: true }); }
+  });
+  // codes: uppercase and no spaces as you type; letters a code never uses stay visible with a reason (never dropped silently)
+  D.optCode.addEventListener('input', (e) => {
+    if (e.isComposing) return;
+    const el = D.optCode, raw = el.value, v = normCode(raw);
+    if (v !== raw) {
+      let pos = v.length;
+      try { pos = normCode(raw.slice(0, el.selectionStart)).length; } catch (x) { /* keep the caret at the end */ }
+      el.value = v;
+      try { el.setSelectionRange(pos, pos); } catch (x) { /* not focused */ }
+    }
+    D.onErr.textContent = codeProblem(v);
+  });
+  D.optCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); D.onJoin.click(); } });
+  D.onCreate.addEventListener('click', () => {
+    G.settings.name = cleanName(D.optName.value);
+    const hs = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
+    G.settings.hostSide = hs;
+    whenOnline(() => createOnline(hs));
+  });
+  D.onJoin.addEventListener('click', () => {
+    const code = normCode(D.optCode.value);
+    if (D.optCode.value !== code) D.optCode.value = code;
+    const bad = codeProblem(code);
+    if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
+    G.settings.name = cleanName(D.optName.value);
+    whenOnline(() => {
+      G.settings.flipped = false;
+      startOnline('guest', code, '');
+      D.onDone.focus();
+    });
+  });
+  D.onLeave.addEventListener('click', () => {
+    leaveOnline();
+    G.mode = 'bot';
+    newGame();
+    renderOnlinePane();
+    D.moOnline.focus();
+  });
+  D.onDone.addEventListener('click', () => closeDialog());
+  document.addEventListener('keydown', (e) => {
+    if (openDlg) {
+      if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
+      if (e.key === 'Tab') {
+        const f = focusables(openDlg);
+        if (!f.length) return;
+        const i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+      }
+      return;
+    }
+    if (ui.promo && e.key === 'Tab') {
+      const f = [...D.promoRow.querySelectorAll('button')];
+      if (f.length) {
+        e.preventDefault();
+        const i = f.indexOf(document.activeElement);
+        f[(i < 0 ? 0 : i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (ui.promo) { e.preventDefault(); closePromo(); }
+      else if (ui.tgt) { e.preventDefault(); cancelTargeting(); }
+      else if (ui.sel >= 0) { e.preventDefault(); ui.sel = -1; render({ keepOrient: true }); }
+    }
+  });
+  if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));
+}
+
+/* ================= boot ================= */
+function start(data) {
+  buildBoard();
+  buildCard();
+  buildGuide();
+  bindEvents();
+  try {
+    restore(data || {});
+    ui.orient = wantOrient();
+    ui.focus = ui.orient === 'w' ? 12 : 52;
+    render({});
+  } catch (x) {
+    // a saved game this version cannot show (e.g. from an older page): start a fresh one, keep the settings
+    G.mode = G.mode === 'local' ? 'local' : 'bot';
+    ON = freshOnline();
+    setHistory([E.newGame()]);
+    ui.sel = -1; ui.tgt = null; ui.aim = -1;
+    ui.orient = wantOrient();
+    ui.focus = ui.orient === 'w' ? 12 : 52;
+    stCache = { key: '', val: null }; logKey = '';
+    render({});
+    save();
+  }
+  try { window.claude?.hot?.snapshot?.(() => snapshotData()); } catch (x) { /* ignore */ }
+  if (G.mode === 'online') {
+    connectAll();
+    if (ON.role === 'guest' && !ON.side) armJoinTimer();
+  }
+  clearInterval(tickTimer);
+  tickTimer = setInterval(tick, 1000);
+  maybeBot();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

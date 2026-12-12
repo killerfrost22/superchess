@@ -1,0 +1,811 @@
+// Adversarial fuzz test for engine.js against SPEC §1–2 (rules version 2).
+// Plays random self-play games (mixed uniformly random actions, power-biased random actions and
+// Easy-bot actions) and, after every action, compares the engine with an INDEPENDENT reference
+// implementation of the SPEC rules written below (legal action set, apply() result, status()).
+// It also checks the explicit invariants listed in the review brief.
+//
+// Rules version 2: Ward/Freeze are gone (frz/wd are always []), the bishop has Convert, the queen has
+// Pierce, and stalemate is a WIN for the side that delivered it.
+//
+// Phase 0 checks the reference itself against the standard perft numbers (powers off) and cross-checks
+// the engine's perft (powers off and on) with it.
+// Phase 2 checks the same things on random (non-game) positions with random power, castling rights,
+// en passant squares and seeded Convert / Pierce set-ups (RANDOM_POSITIONS=4000 by default).
+// Usage: node tests/fuzz-engine.js [games=320] [seed=1]   (ENGINE_PATH=... to test another engine file)
+// Exits non-zero on any failure and prints the first failures with a reproducible encoded state.
+// require()-ing this file does not run anything; it exports the reference rules (module.exports.ref).
+'use strict';
+const path = require('path');
+
+/* ---------------- tiny seeded rng ---------------- */
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ================================================================
+ * Reference rules (written from SPEC.md only, independent of engine.js)
+ * ================================================================ */
+const COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, swap: 3 };
+const POWER_TYPES = ['charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'];
+const ACTION_TYPES = ['move'].concat(POWER_TYPES);
+const MAXP = 10;
+const FILE = sq => sq & 7, RANK = sq => sq >> 3;
+const colorOf = c => (c === '.' ? null : (c === c.toUpperCase() ? 'w' : 'b'));
+const typeOf = c => c.toUpperCase();
+const opp = s => (s === 'w' ? 'b' : 'w');
+const cheb = (a, b) => Math.max(Math.abs(FILE(a) - FILE(b)), Math.abs(RANK(a) - RANK(b)));
+const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
+const sqName = sq => 'abcdefgh'[FILE(sq)] + (RANK(sq) + 1);
+const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const KINGD = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+function jumps(sq, deltas) {
+  const out = [];
+  for (const [df, dr] of deltas) { const f = FILE(sq) + df, r = RANK(sq) + dr; if (onBoard(f, r)) out.push(r * 8 + f); }
+  return out;
+}
+function ray(sq, df, dr) {
+  const out = []; let f = FILE(sq) + df, r = RANK(sq) + dr;
+  while (onBoard(f, r)) { out.push(r * 8 + f); f += df; r += dr; }
+  return out;
+}
+// squares strictly between a and b if they share a rank, file or diagonal; otherwise null
+function between(a, b) {
+  const df = FILE(b) - FILE(a), dr = RANK(b) - RANK(a);
+  if (a === b || !(df === 0 || dr === 0 || Math.abs(df) === Math.abs(dr))) return null;
+  const sf = Math.sign(df), sr = Math.sign(dr), out = [];
+  let f = FILE(a) + sf, r = RANK(a) + sr;
+  while (f !== FILE(b) || r !== RANK(b)) { out.push(r * 8 + f); f += sf; r += sr; }
+  return out;
+}
+
+// Is `sq` attacked by side `by` with normal attacks (pawn diagonals, knight jumps, sliding lines, king adjacency)?
+// v2: there are no frozen pieces any more, every piece attacks.
+function refAttacked(b, sq, by) {
+  const pr = by === 'w' ? -1 : 1;     // the attacking pawn sits one rank "behind" the target from its own view
+  for (const df of [-1, 1]) {
+    const f = FILE(sq) + df, r = RANK(sq) + pr;
+    if (onBoard(f, r) && b[r * 8 + f] === (by === 'w' ? 'P' : 'p')) return true;
+  }
+  const N = by === 'w' ? 'N' : 'n', K = by === 'w' ? 'K' : 'k', B = by === 'w' ? 'B' : 'b',
+    R = by === 'w' ? 'R' : 'r', Q = by === 'w' ? 'Q' : 'q';
+  for (const t of jumps(sq, KNIGHT)) if (b[t] === N) return true;
+  for (const t of jumps(sq, KINGD)) if (b[t] === K) return true;
+  for (const [df, dr] of ORTH) for (const t of ray(sq, df, dr)) { if (b[t] !== '.') { if (b[t] === R || b[t] === Q) return true; break; } }
+  for (const [df, dr] of DIAG) for (const t of ray(sq, df, dr)) { if (b[t] !== '.') { if (b[t] === B || b[t] === Q) return true; break; } }
+  return false;
+}
+
+function kingSq(b, s) { return b.indexOf(s === 'w' ? 'K' : 'k'); }
+
+// pseudo-legal actions per the SPEC. opts.powers === false -> normal chess moves only (perft).
+function refPseudo(st, opts) {
+  const powers = !(opts && opts.powers === false);
+  const b = st.b.split(''), s = st.turn, o = opp(s), p = powers ? st.pw[s] : -1;
+  const enemyCapturable = t => colorOf(b[t]) === o && typeOf(b[t]) !== 'K';
+  const out = [];
+  const dir = s === 'w' ? 1 : -1, startR = s === 'w' ? 1 : 6, lastR = s === 'w' ? 7 : 0;
+  const enemyPawn = o === 'w' ? 'P' : 'p';
+  const pushPromo = (base, to) => {
+    if (RANK(to) === lastR) for (const pr of ['Q', 'R', 'B', 'N']) out.push(Object.assign({}, base, { promo: pr }));
+    else out.push(base);
+  };
+  for (let sq = 0; sq < 64; sq++) {
+    const c = b[sq];
+    if (colorOf(c) !== s) continue;
+    const T = typeOf(c);
+    if (T === 'P') {
+      const r1 = RANK(sq) + dir, f = FILE(sq);
+      if (r1 >= 0 && r1 < 8) {
+        const t1 = r1 * 8 + f;
+        if (b[t1] === '.') {
+          pushPromo({ t: 'move', from: sq, to: t1 }, t1);
+          const r2 = r1 + dir;
+          if (r2 >= 0 && r2 < 8) {
+            const t2 = r2 * 8 + f;
+            if (b[t2] === '.') {
+              // the starting rank is the colour's own 2nd rank (so a converted pawn standing there double-steps too)
+              if (RANK(sq) === startR) out.push({ t: 'move', from: sq, to: t2 });
+              else if (p >= COST.charge) pushPromo({ t: 'charge', from: sq, to: t2 }, t2);
+            }
+          }
+        }
+        for (const df of [-1, 1]) {
+          if (!onBoard(f + df, r1)) continue;
+          const t = r1 * 8 + f + df;
+          if (b[t] !== '.') { if (enemyCapturable(t)) pushPromo({ t: 'move', from: sq, to: t }, t); }
+          else if (t === st.ep) {
+            const cq = t - dir * 8;
+            if (b[cq] === enemyPawn) out.push({ t: 'move', from: sq, to: t });
+          }
+        }
+      }
+    } else if (T === 'N') {
+      for (const t of jumps(sq, KNIGHT)) if (b[t] === '.' || enemyCapturable(t)) out.push({ t: 'move', from: sq, to: t });
+      if (p >= COST.leap) {
+        for (const m of jumps(sq, KNIGHT)) {
+          if (b[m] !== '.') continue;
+          for (const t of jumps(m, KNIGHT)) {
+            if (t === sq) continue;
+            if (b[t] === '.' || enemyCapturable(t)) out.push({ t: 'leap', from: sq, mid: m, to: t });
+          }
+        }
+      }
+    } else if (T === 'B' || T === 'R' || T === 'Q') {
+      const dirs = T === 'B' ? DIAG : T === 'R' ? ORTH : ORTH.concat(DIAG);
+      for (const [df, dr] of dirs) for (const t of ray(sq, df, dr)) {
+        if (b[t] === '.') out.push({ t: 'move', from: sq, to: t });
+        else { if (enemyCapturable(t)) out.push({ t: 'move', from: sq, to: t }); break; }
+      }
+      // Convert: an enemy PAWN on one of the 4 diagonally touching squares becomes ours; the bishop stays
+      if (T === 'B' && p >= COST.convert) {
+        for (const t of jumps(sq, DIAG)) if (b[t] === enemyPawn) out.push({ t: 'convert', from: sq, target: t });
+      }
+      if (T === 'R' && p >= COST.cannon) {
+        for (const [df, dr] of ORTH) {
+          const rr = ray(sq, df, dr);
+          for (let i = 0; i < rr.length; i++) {
+            const t = rr[i];
+            if (b[t] === '.') continue;
+            if (i < 4 && enemyCapturable(t)) out.push({ t: 'cannon', from: sq, target: t });
+            break;
+          }
+        }
+      }
+      // Pierce: empty squares (0+), exactly one screen of either colour (kings included), empty squares (0+),
+      // then the next piece, captured if it is an enemy non-king. No range limit.
+      if (T === 'Q' && p >= COST.pierce) {
+        for (const [df, dr] of ORTH.concat(DIAG)) {
+          const rr = ray(sq, df, dr);
+          let i = 0;
+          while (i < rr.length && b[rr[i]] === '.') i++;
+          if (i >= rr.length) continue;                 // no screen on this line
+          let j = i + 1;
+          while (j < rr.length && b[rr[j]] === '.') j++;
+          if (j >= rr.length) continue;                 // nothing beyond the screen
+          if (enemyCapturable(rr[j])) out.push({ t: 'pierce', from: sq, over: rr[i], to: rr[j], cap: true });
+        }
+      }
+    } else if (T === 'K') {
+      for (const t of jumps(sq, KINGD)) if (b[t] === '.' || enemyCapturable(t)) out.push({ t: 'move', from: sq, to: t });
+      // castling
+      const home = s === 'w' ? 4 : 60;
+      if (sq === home && !refAttacked(b, home, o)) {
+        const kc = s === 'w' ? 'K' : 'k', qc = s === 'w' ? 'Q' : 'q', rook = s === 'w' ? 'R' : 'r';
+        if (st.cs.includes(kc) && b[home + 1] === '.' && b[home + 2] === '.' && b[home + 3] === rook &&
+          !refAttacked(b, home + 1, o) && !refAttacked(b, home + 2, o)) out.push({ t: 'move', from: sq, to: home + 2 });
+        if (st.cs.includes(qc) && b[home - 1] === '.' && b[home - 2] === '.' && b[home - 3] === '.' && b[home - 4] === rook &&
+          !refAttacked(b, home - 1, o) && !refAttacked(b, home - 2, o)) out.push({ t: 'move', from: sq, to: home - 2 });
+      }
+      if (p >= COST.swap) {
+        for (let t = 0; t < 64; t++) {
+          if (t === sq || cheb(sq, t) > 2 || colorOf(b[t]) !== s) continue;
+          const tt = typeOf(b[t]);
+          if (tt === 'P' || tt === 'K') continue;
+          out.push({ t: 'swap', from: sq, target: t });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// apply per SPEC (returns state + capture info). Assumes the action is pseudo-legal.
+function refApply(st, a) {
+  const b = st.b.split(''), s = st.turn, o = opp(s);
+  const pw = { w: st.pw.w, b: st.pw.b };
+  let cs = st.cs, ep = -1, half = st.half + 1, captured = '';
+  const caps = { w: st.caps.w, b: st.caps.b };
+  const dropRights = (sqs) => {
+    for (const x of sqs) {
+      if (x === 4) cs = cs.replace('K', '').replace('Q', '');
+      if (x === 60) cs = cs.replace('k', '').replace('q', '');
+      if (x === 7) cs = cs.replace('K', '');
+      if (x === 0) cs = cs.replace('Q', '');
+      if (x === 63) cs = cs.replace('k', '');
+      if (x === 56) cs = cs.replace('q', '');
+    }
+  };
+  const pc = b[a.from];
+  if (a.t === 'move') {
+    const T = typeOf(pc);
+    if (T === 'P' && FILE(a.from) !== FILE(a.to) && b[a.to] === '.') {   // en passant
+      const cq = a.to - (s === 'w' ? 8 : -8);
+      captured = b[cq]; b[cq] = '.';
+    } else if (b[a.to] !== '.') captured = b[a.to];
+    b[a.to] = a.promo ? (s === 'w' ? a.promo : a.promo.toLowerCase()) : pc;
+    b[a.from] = '.';
+    if (T === 'K' && Math.abs(a.to - a.from) === 2) {
+      if (a.to > a.from) { b[a.from + 1] = b[a.from + 3]; b[a.from + 3] = '.'; }
+      else { b[a.from - 1] = b[a.from - 4]; b[a.from - 4] = '.'; }
+    }
+    if (T === 'P') { half = 0; if (Math.abs(a.to - a.from) === 16) ep = (a.from + a.to) / 2; }
+    dropRights([a.from, a.to]);
+  } else if (a.t === 'charge') {
+    pw[s] -= COST.charge;
+    b[a.to] = a.promo ? (s === 'w' ? a.promo : a.promo.toLowerCase()) : pc;
+    b[a.from] = '.';
+    half = 0; ep = (a.from + a.to) / 2;
+  } else if (a.t === 'leap') {
+    pw[s] -= COST.leap;
+    if (b[a.to] !== '.') captured = b[a.to];
+    b[a.to] = pc; b[a.from] = '.';
+    dropRights([a.from, a.to]);
+  } else if (a.t === 'convert') {
+    // not a capture (no +1, nothing added to caps) but irreversible: resets the 50-move clock
+    pw[s] -= COST.convert;
+    b[a.target] = s === 'w' ? 'P' : 'p';
+    half = 0;
+  } else if (a.t === 'cannon') {
+    pw[s] -= COST.cannon; captured = b[a.target]; b[a.target] = '.';
+    dropRights([a.target]);
+  } else if (a.t === 'pierce') {
+    // a capture: the queen lands on the captured piece's square; the screen is untouched
+    pw[s] -= COST.pierce; captured = b[a.to];
+    b[a.to] = pc; b[a.from] = '.';
+    dropRights([a.from, a.to]);
+  } else if (a.t === 'swap') {
+    pw[s] -= COST.swap;
+    const q = b[a.target]; b[a.target] = pc; b[a.from] = q;
+    cs = s === 'w' ? cs.replace('K', '').replace('Q', '') : cs.replace('k', '').replace('q', '');
+  }
+  if (captured) { half = 0; pw[s] = Math.min(MAXP, pw[s] + 1); caps[s] += captured; }
+  pw[o] = Math.min(MAXP, pw[o] + 1);
+  return {
+    st: { b: b.join(''), turn: o, pw, cs, ep, frz: [], wd: [], half, ply: st.ply + 1, caps },
+    captured
+  };
+}
+
+function refLegal(st, opts) {
+  if (st.end) return [];
+  const out = [];
+  for (const a of refPseudo(st, opts)) {
+    const r = refApply(st, a);
+    if (!refAttacked(r.st.b, kingSq(r.st.b, st.turn), opp(st.turn))) out.push(a);
+  }
+  return out;
+}
+
+function refInsufficient(b) {
+  const others = b.split('').filter(c => c !== '.' && c !== 'K' && c !== 'k');
+  if (others.length === 0) return true;
+  return others.length === 1 && 'NBnb'.includes(others[0]);
+}
+
+// status per SPEC. No legal action is checked first (checkmate, and in v2 stalemate, are wins for the side
+// NOT to move), then the fifty-move rule, then insufficient material.
+function refStatus(st, legal) {
+  const s = st.turn;
+  const check = refAttacked(st.b, kingSq(st.b, s), opp(s));
+  if (st.end) return { over: true, result: st.end.result, reason: 'resign', check };
+  if (!legal) legal = refLegal(st);
+  if (legal.length === 0) return { over: true, result: s === 'w' ? '0-1' : '1-0', reason: check ? 'checkmate' : 'stalemate', check };
+  if (st.half >= 100) return { over: true, result: '1/2-1/2', reason: 'fifty', check };
+  if (refInsufficient(st.b)) return { over: true, result: '1/2-1/2', reason: 'material', check };
+  return { over: false, result: null, reason: null, check };
+}
+
+function refPerft(st, depth, opts) {
+  const l = refLegal(st, opts);
+  if (depth <= 1) return l.length;
+  let n = 0;
+  for (const a of l) n += refPerft(refApply(st, a).st, depth - 1, opts);
+  return n;
+}
+
+// FEN -> state (SPEC state shape), independent of the engine's own helpers
+function refFromFEN(fen, pw) {
+  const [rows, turn, cs, ep, half, full] = fen.trim().split(/\s+/);
+  const b = new Array(64).fill('.');
+  rows.split('/').forEach((row, i) => {
+    const r = 7 - i; let f = 0;
+    for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { b[r * 8 + f] = ch; f++; } }
+  });
+  const t = turn || 'w';
+  return {
+    b: b.join(''), turn: t, pw: pw ? { w: pw.w, b: pw.b } : { w: 0, b: 0 }, cs: !cs || cs === '-' ? '' : cs,
+    ep: !ep || ep === '-' ? -1 : (+ep[1] - 1) * 8 + 'abcdefgh'.indexOf(ep[0]), frz: [], wd: [],
+    half: +(half || 0), ply: (Math.max(1, +(full || 1)) - 1) * 2 + (t === 'b' ? 1 : 0), caps: { w: '', b: '' }, last: null, end: null
+  };
+}
+
+function aKey(a) {
+  return [a.t, a.from, a.mid === undefined ? '' : a.mid, a.to === undefined ? '' : a.to,
+    a.target === undefined ? '' : a.target, a.over === undefined ? '' : a.over, a.promo || ''].join(':');
+}
+
+module.exports = {
+  ref: {
+    COST, MAXP, POWER_TYPES, ACTION_TYPES, refAttacked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
+    refPerft, refFromFEN, aKey, kingSq, between, sqName
+  }
+};
+
+/* ================================================================
+ * Fuzz driver
+ * ================================================================ */
+function main() {
+  const PowerChess = require(process.env.ENGINE_PATH || path.join(__dirname, '..', 'engine.js'));
+  const api = PowerChess();
+
+  const GAMES = +(process.argv[2] || 320);
+  const SEED = +(process.argv[3] || 1);
+  const MAX_PLIES = 160;
+
+  let failures = 0, checks = 0;
+  const failMsgs = [];
+  function fail(msg, st, a) {
+    failures++;
+    if (failMsgs.length < 25) failMsgs.push(msg + (st ? '\n    state: ' + JSON.stringify(st) : '') + (a ? '\n    action: ' + JSON.stringify(a) : ''));
+  }
+  function check(cond, msg, st, a) { checks++; if (!cond) fail(msg, st, a); return cond; }
+  function guard(name, fn) { try { fn(); } catch (e) { fail(name + ' threw: ' + (e && e.stack || e)); } }
+
+  const stats = { perft: 0, cov: {}, games: 0, plies: 0, actionsChecked: 0, chosen: {}, results: {}, maxActions: 0 };
+  const cv = k => { stats.cov[k] = (stats.cov[k] || 0) + 1; };
+
+  function count(c, ch) { let n = 0; for (const x of c) if (x === ch) n++; return n; }
+  function pieces(b) { let n = 0; for (const x of b) if (x !== '.') n++; return n; }
+  // canonical JSON (sorted keys, undefined/false flags dropped) for deep comparisons
+  function canon(v) {
+    if (v === null || v === undefined) return 'null';
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined && v[k] !== false).sort().map(k => k + ':' + canon(v[k])).join(',') + '}';
+    return JSON.stringify(v);
+  }
+  const isEmptyArr = v => Array.isArray(v) && v.length === 0;
+
+  /* ---------- Phase 0: the reference itself, and perft cross-checks ---------- */
+  guard('phase 0', () => {
+    const start = refFromFEN('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { w: 1, b: 0 });
+    const kiwi = refFromFEN('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', { w: 0, b: 0 });
+    const p3 = refFromFEN('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1');
+    const p4 = refFromFEN('r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1');
+    const p5 = refFromFEN('rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8');
+    const off = { powers: false };
+    const known = [[start, 1, 20], [start, 2, 400], [start, 3, 8902], [kiwi, 1, 48], [kiwi, 2, 2039], [kiwi, 3, 97862],
+      [p3, 4, 43238], [p4, 3, 9467], [p5, 3, 62379]];
+    for (const [st, d, n] of known) {
+      const r = refPerft(st, d, off);
+      check(r === n, 'REFERENCE self-check: perft(' + d + ', powers off) = ' + r + ', expected ' + n, st);
+      if (!(st === kiwi && d === 3)) {
+        const e = api.perft(st, d, off);
+        check(e === n, 'engine perft(' + d + ', powers off) = ' + e + ', expected ' + n, st);
+      }
+      stats.perft++;
+    }
+    // with powers: from the start (both sides full) and from Kiwipete with full power
+    const startFull = Object.assign({}, start, { pw: { w: 10, b: 10 } });
+    const kiwiFull = Object.assign({}, kiwi, { pw: { w: 10, b: 10 } });
+    for (const [st, d] of [[api.newGame(), 3], [startFull, 2], [kiwiFull, 2]]) {
+      const e = api.perft(st, d), r = refPerft(st, d);
+      check(e === r, 'perft(' + d + ') with powers = ' + e + ', reference ' + r, st);
+      stats.perft++;
+    }
+  });
+
+  function checkState(st) {
+    const s = st.turn, o = opp(s);
+    // exactly one king per side
+    check(count(st.b, 'K') === 1 && count(st.b, 'k') === 1, 'exactly one king per side', st);
+    check(st.pw.w >= 0 && st.pw.w <= MAXP && st.pw.b >= 0 && st.pw.b <= MAXP, 'power within 0..10', st);
+    // v2: no lasting effects; frz / wd always []
+    check(isEmptyArr(st.frz) && isEmptyArr(st.wd), 'frz and wd are always [] (v2)', st);
+    // pawns never stand on the first or last rank (promotion is forced; a converted pawn keeps its square)
+    for (let x = 0; x < 64; x++) if ((RANK(x) === 0 || RANK(x) === 7) && typeOf(st.b[x]) === 'P') { fail('pawn on rank ' + (RANK(x) + 1), st); break; }
+    // the side NOT to move must not be in check (it just acted legally)
+    check(!refAttacked(st.b, kingSq(st.b, o), s), 'side that just acted is not in check', st);
+    // encode / decode round trip
+    let enc, dec;
+    try { enc = api.encode(st); dec = api.decode(enc); } catch (e) { fail('encode/decode threw: ' + e.message, st); return; }
+    check(enc.length < 1500, 'encode under 1500 bytes (' + enc.length + ')', st);
+    check(JSON.stringify(dec) === JSON.stringify(JSON.parse(enc)) && api.encode(dec) === enc, 'encode/decode round trip', st);
+    for (const k of ['b', 'turn', 'cs', 'ep', 'half', 'ply']) check(dec[k] === st[k], 'decode keeps ' + k, st);
+    check(JSON.stringify(dec.pw) === JSON.stringify(st.pw) && isEmptyArr(dec.frz) && isEmptyArr(dec.wd) &&
+      JSON.stringify(dec.caps) === JSON.stringify(st.caps), 'decode keeps pw/caps, frz/wd stay []', st);
+    check(canon(dec.last) === canon(st.last === undefined ? null : st.last) && canon(dec.end) === canon(st.end === undefined ? null : st.end),
+      'decode keeps last/end (deep, key order ignored)', st);
+    // legacy (v1) saved state: same encoding with frz / wd filled in -> decode clears them, nothing else changes
+    try {
+      const old = JSON.parse(enc);
+      const own = [], theirs = [];
+      for (let x = 0; x < 64; x++) {
+        if (colorOf(st.b[x]) === s && typeOf(st.b[x]) !== 'K') own.push(x);
+        if (colorOf(st.b[x]) === o && typeOf(st.b[x]) !== 'K') theirs.push(x);
+      }
+      old.frz = own.slice(0, 1); old.wd = theirs.slice(0, 1);
+      const d2 = api.decode(JSON.stringify(old));
+      check(isEmptyArr(d2.frz) && isEmptyArr(d2.wd), 'decode() of a legacy state with frz/wd clears them', st);
+      check(api.encode(d2) === enc, 'decode() of a legacy state keeps everything else', st);
+    } catch (e) { fail('legacy decode threw: ' + e.message, st); }
+  }
+
+  function compareStates(got, exp, st, a) {
+    const fields = ['b', 'turn', 'cs', 'ep', 'half', 'ply'];
+    for (const f of fields) if (got[f] !== exp[f]) { fail('apply(): field ' + f + ' = ' + JSON.stringify(got[f]) + ', expected ' + JSON.stringify(exp[f]), st, a); return false; }
+    if (got.pw.w !== exp.pw.w || got.pw.b !== exp.pw.b) { fail('apply(): pw ' + JSON.stringify(got.pw) + ', expected ' + JSON.stringify(exp.pw), st, a); return false; }
+    if (!isEmptyArr(got.frz)) { fail('apply(): frz ' + JSON.stringify(got.frz) + ', expected [] (v2)', st, a); return false; }
+    if (!isEmptyArr(got.wd)) { fail('apply(): wd ' + JSON.stringify(got.wd) + ', expected [] (v2)', st, a); return false; }
+    // caps: compare case-insensitively (SPEC only says "as piece letters")
+    if (got.caps.w.toUpperCase() !== exp.caps.w.toUpperCase() || got.caps.b.toUpperCase() !== exp.caps.b.toUpperCase()) {
+      fail('apply(): caps ' + JSON.stringify(got.caps) + ', expected ' + JSON.stringify(exp.caps), st, a); return false;
+    }
+    if (got.end) { fail('apply(): end must stay null (only resignation sets it)', st, a); return false; }
+    if (!got.last || aKey(got.last) !== aKey(a)) { fail('apply(): last should be the action that produced the state, got ' + JSON.stringify(got.last), st, a); return false; }
+    return true;
+  }
+
+  // Explicit, table-driven invariants for one transition (written separately from refApply on purpose):
+  // power, 50-move clock, captured pieces, piece count, and the exact board effect of Convert and Pierce.
+  function checkTransition(st, a, got) {
+    const s = st.turn, o = opp(s), pc = st.b[a.from];
+    const isEp = a.t === 'move' && typeOf(pc) === 'P' && FILE(a.from) !== FILE(a.to) && st.b[a.to] === '.';
+    let capSq = -1;
+    if (a.t === 'cannon') capSq = a.target;
+    else if (a.t === 'move' || a.t === 'leap' || a.t === 'pierce') capSq = isEp ? a.to - (s === 'w' ? 8 : -8) : a.to;
+    const isCap = capSq >= 0 && st.b[capSq] !== '.';
+    if (a.t === 'pierce') check(isCap, 'pierce always captures', st, a);
+    if (a.t === 'convert') check(!isCap, 'convert is not a capture', st, a);
+    const cost = a.t === 'move' ? 0 : COST[a.t];
+    // power changes exactly by the rules: mover pays the cost, +1 for a capture (Pierce: +1 -3; Convert: -4, no bonus)
+    check(got.pw[s] === Math.min(MAXP, st.pw[s] - cost + (isCap ? 1 : 0)),
+      'power changes exactly by the rules (mover ' + st.pw[s] + ' -> ' + got.pw[s] + ' for ' + a.t + (isCap ? ' with capture' : '') + ')', st, a);
+    check(got.pw[o] === Math.min(MAXP, st.pw[o] + 1), 'new side to move gains exactly +1 (cap 10)', st, a);
+    // 50-move clock: reset by any capture, any pawn move (incl. Charge) and by Convert; otherwise +1
+    const resets = isCap || a.t === 'charge' || a.t === 'convert' || (a.t === 'move' && typeOf(pc) === 'P');
+    check(got.half === (resets ? 0 : st.half + 1), '50-move clock ' + (resets ? 'reset' : 'incremented') + ' (got ' + got.half + ')', st, a);
+    check(got.ply === st.ply + 1 && got.turn === o, 'ply + 1 and turn switches', st, a);
+    check(got.caps[s].length === st.caps[s].length + (isCap ? 1 : 0) && got.caps[o] === st.caps[o], 'caps grows by one letter exactly on a capture', st, a);
+    if (isCap) check(got.caps[s].slice(-1).toUpperCase() === typeOf(st.b[capSq]), 'caps records the captured piece', st, a);
+    check(pieces(got.b) === pieces(st.b) - (isCap ? 1 : 0), 'piece count drops by one exactly on a capture', st, a);
+    const diff = [];
+    for (let x = 0; x < 64; x++) if (got.b[x] !== st.b[x]) diff.push(x);
+    if (a.t === 'convert') {
+      check(cheb(a.from, a.target) === 1 && FILE(a.from) !== FILE(a.target) && RANK(a.from) !== RANK(a.target), 'convert target is diagonally adjacent', st, a);
+      check(typeOf(pc) === 'B' && st.b[a.target] === (s === 'w' ? 'p' : 'P'), 'convert: own bishop on an enemy pawn', st, a);
+      check(diff.length === 1 && diff[0] === a.target && got.b[a.target] === (s === 'w' ? 'P' : 'p'),
+        'convert changes exactly the target square, enemy pawn -> own pawn (bishop stays)', st, a);
+      check(got.cs === st.cs && got.ep === -1, 'convert keeps castling rights and clears en passant', st, a);
+    }
+    if (a.t === 'pierce') {
+      const b1 = between(a.from, a.over), b2 = between(a.over, a.to), all = between(a.from, a.to);
+      const lineOk = b1 && b2 && all && all.includes(a.over);
+      check(lineOk && typeOf(pc) === 'Q', 'pierce: queen, screen and target on one queen line, screen between', st, a);
+      if (lineOk) {
+        check(b1.every(x => st.b[x] === '.') && b2.every(x => st.b[x] === '.') && st.b[a.over] !== '.',
+          'pierce: only empty squares around exactly one screen', st, a);
+      }
+      check(colorOf(st.b[a.to]) === o && typeOf(st.b[a.to]) !== 'K', 'pierce target is an enemy non-king', st, a);
+      check(a.cap === true, 'pierce.cap is true', st, a);
+      check(got.b[a.to] === pc && got.b[a.from] === '.' && got.b[a.over] === st.b[a.over] && diff.length === 2,
+        'pierce: queen lands on the target, screen untouched, nothing else changes', st, a);
+    }
+  }
+
+  function checkActions(st, rng) {
+    const snapshot = JSON.stringify(st);
+    const acts = api.legalActions(st);
+    const ref = refLegal(st);
+    stats.maxActions = Math.max(stats.maxActions, acts.length);
+    // 1. identical legal action sets
+    const eKeys = new Map(acts.map(a => [aKey(a), a])), rKeys = new Map(ref.map(a => [aKey(a), a]));
+    check(eKeys.size === acts.length, 'legalActions has no duplicates', st);
+    for (const [k, a] of eKeys) if (!rKeys.has(k)) fail('engine offers an action the SPEC forbids: ' + k, st, a);
+    for (const [k, a] of rKeys) if (!eKeys.has(k)) fail('engine is missing a SPEC-legal action: ' + k, st, a);
+    checks++;
+    // 2. per-action invariants + apply() against the reference
+    for (const a of acts) {
+      stats.actionsChecked++;
+      check(ACTION_TYPES.includes(a.t), 'action type is one of ' + ACTION_TYPES.join('/') + ' (no ward/freeze in v2)', st, a);
+      const tgt = a.t === 'move' || a.t === 'charge' || a.t === 'leap' || a.t === 'pierce' ? a.to : a.target;
+      check(st.b[tgt] !== 'K' && st.b[tgt] !== 'k', 'action never captures or targets a king', st, a);
+      if (a.t !== 'move') check(st.pw[st.turn] >= COST[a.t], 'power used only when affordable', st, a);
+      // flags in the action object
+      if (a.t === 'move') {
+        const isCap = st.b[a.to] !== '.' || (typeOf(st.b[a.from]) === 'P' && FILE(a.from) !== FILE(a.to));
+        check(!!a.cap === isCap, 'move.cap flag correct', st, a);
+        const isEp = typeOf(st.b[a.from]) === 'P' && FILE(a.from) !== FILE(a.to) && st.b[a.to] === '.';
+        check(!!a.ep === isEp, 'move.ep flag correct', st, a);
+        const isCastle = typeOf(st.b[a.from]) === 'K' && Math.abs(a.to - a.from) === 2;
+        check(!!a.castle === isCastle && (!isCastle || a.castle === (a.to > a.from ? 'K' : 'Q')), 'move.castle flag correct', st, a);
+      }
+      if (a.t === 'leap') check(!!a.cap === (st.b[a.to] !== '.'), 'leap.cap flag correct', st, a);
+      if (a.t === 'pierce') check(a.cap === true, 'pierce.cap flag is true', st, a);
+      if (a.t === 'convert') check(!a.cap, 'convert has no cap flag', st, a);
+      let got;
+      try { got = api.apply(st, a); } catch (e) { fail('apply threw: ' + e.message, st, a); continue; }
+      const exp = refApply(st, a).st;
+      compareStates(got, exp, st, a);
+      checkTransition(st, a, got);
+      check(api.isLegal(st, a), 'isLegal agrees with legalActions', st, a);
+    }
+    // 2b. pseudo-legal powers that the reference rejects must be rejected by isLegal too (own king left in check)
+    for (const a of refPseudo(st)) {
+      if (rKeys.has(aKey(a))) continue;
+      if (a.t === 'convert' || a.t === 'pierce') {
+        cv(a.t + ' rejected: own king would be in check');
+        check(!api.isLegal(st, a), 'isLegal rejects a ' + a.t + ' that leaves the own king in check', st, a);
+      }
+    }
+    // 3. notation never throws; suffixes consistent (sample)
+    const sample = acts.length <= 12 ? acts : Array.from({ length: 12 }, () => acts[Math.floor(rng() * acts.length)]);
+    for (const a of acts) if ((a.t === 'convert' || a.t === 'pierce') && !sample.includes(a)) sample.push(a);
+    for (const a of sample) {
+      let txt;
+      try { txt = api.notation(st, a); } catch (e) { fail('notation threw: ' + e.message, st, a); continue; }
+      check(typeof txt === 'string' && txt.length > 0, 'notation is a non-empty string', st, a);
+      const after = api.apply(st, a), s2 = api.status(after);
+      if (s2.reason === 'checkmate') check(/#$/.test(txt), 'notation ends with # on mate: ' + txt, st, a);
+      else if (s2.check) check(/\+$/.test(txt), 'notation ends with + on check: ' + txt, st, a);
+      else check(!/[+#]$/.test(txt), 'notation has no +/# without check: ' + txt, st, a);
+      const prefix = { charge: 'Charge ', leap: 'Leap N', convert: 'Convert B', cannon: 'Cannon R', pierce: 'Pierce Q', swap: 'Swap K' }[a.t];
+      if (prefix) check(txt.indexOf(prefix) === 0, 'power notation prefix ' + prefix + ': ' + txt, st, a);
+      if (a.t === 'convert') check(new RegExp('^Convert B' + sqName(a.from) + '→' + sqName(a.target) + '[+#]?$').test(txt), 'convert notation "Convert Bc4→d5": ' + txt, st, a);
+      if (a.t === 'pierce') check(new RegExp('^Pierce Q' + sqName(a.from) + '×' + sqName(a.to) + '[+#]?$').test(txt), 'pierce notation "Pierce Qd1×d7": ' + txt, st, a);
+    }
+    // 4. actionsFrom agrees
+    if (acts.length) {
+      const sq = acts[Math.floor(rng() * acts.length)].from;
+      const af = api.actionsFrom(st, sq);
+      check(af.length === acts.filter(a => a.from === sq).length, 'actionsFrom agrees with legalActions', st);
+    }
+    // coverage of the tricky situations (so a PASS means they were actually exercised)
+    const s = st.turn, o = opp(s), ks = kingSq(st.b, s);
+    const inChkNow = refAttacked(st.b, ks, o);
+    const startR = s === 'w' ? 1 : 6, seventhR = s === 'w' ? 6 : 1;
+    if (acts.some(a => a.ep)) cv('en passant available');
+    if (st.last && st.last.t === 'charge' && acts.some(a => a.ep)) cv('en passant of a charged pawn available');
+    if (acts.some(a => a.castle)) cv('castling available');
+    if (acts.some(a => a.t === 'charge' && a.promo)) cv('charge promotion available');
+    if (acts.some(a => a.t === 'leap' && a.cap)) cv('leap capture available');
+    if (acts.some(a => a.t === 'cannon')) cv('cannon shot available');
+    if (acts.some(a => a.t === 'swap')) cv('swap available');
+    for (const a of acts) {
+      if (a.t === 'convert') {
+        cv('convert available');
+        if (RANK(a.target) === startR) cv('convert onto own 2nd rank (double step next)');
+        if (RANK(a.target) === seventhR) cv('convert onto own 7th rank (promotes next)');
+        if (inChkNow) cv('convert legal while in check');
+        if (inChkNow && jumps(a.target, DIAG).includes(ks) && RANK(ks) === RANK(a.target) + (s === 'w' ? -1 : 1)) cv('convert of the checking pawn');
+      }
+      if (a.t === 'pierce') {
+        cv('pierce available');
+        const scr = st.b[a.over];
+        if (typeOf(scr) === 'K') cv('pierce over own king');
+        else if (colorOf(scr) === s) cv('pierce over a friendly piece');
+        else cv('pierce over an enemy piece');
+        if (between(a.from, a.over).length && between(a.over, a.to).length) cv('pierce with gaps on both sides of the screen');
+        if (!between(a.from, a.over).length && !between(a.over, a.to).length) cv('pierce with adjacent screen and target');
+        if (inChkNow) cv('pierce legal while in check');
+      }
+    }
+    if (inChkNow && acts.length && acts.every(a => a.t !== 'move')) cv('in check and only powers answer it');
+    if (inChkNow && acts.some(a => a.t === 'swap')) cv('in check with a swap available');
+    // 5. status agrees with the reference
+    const stt = api.status(st);
+    const rs = refStatus(st, ref);
+    check(stt.check === rs.check, 'status.check agrees with reference attack test', st);
+    check(api.inCheck(st) === rs.check, 'inCheck agrees with reference attack test', st);
+    check(api.inCheck(st, o) === refAttacked(st.b, kingSq(st.b, o), s), 'inCheck(other side) agrees', st);
+    check(stt.over === rs.over && stt.reason === rs.reason && stt.result === rs.result,
+      'status ' + JSON.stringify({ over: stt.over, result: stt.result, reason: stt.reason }) + ', expected ' + JSON.stringify({ over: rs.over, result: rs.result, reason: rs.reason }), st);
+    if (rs.reason === 'stalemate') cv('stalemate (win for the side that delivered it)');
+    if (rs.reason === 'checkmate') cv('checkmate');
+    // none of legalActions / apply / isLegal / notation / actionsFrom / status / inCheck may mutate the input state
+    check(JSON.stringify(st) === snapshot, 'API calls left the input state unchanged', st);
+    return acts;
+  }
+
+  const t0 = Date.now();
+  const rng = makeRng(SEED);
+  for (let g = 0; g < GAMES; g++) {
+    stats.games++;
+    let st = api.newGame();
+    // a third of the games start with full power for both sides to exercise every power early
+    if (g % 3 === 1) st.pw = { w: 10, b: 10 };
+    const style = g % 4;   // 0: uniform random, 1: power-biased random, 2: random vs Easy bot, 3: Easy vs Easy with random sprinkles
+    let ended = 'limit';
+    for (let ply = 0; ply < MAX_PLIES; ply++) {
+      checkState(st);
+      const acts = checkActions(st, rng);
+      // deeper checks of the engine's internal make/unmake chain (used by perft and the search)
+      if (ply % 9 === 4) {
+        const e2 = api.perft(st, 2), r2 = refPerft(st, 2);
+        check(e2 === r2, 'perft(2) with powers = ' + e2 + ', reference ' + r2, st);
+        stats.perft++;
+      }
+      if (ply % 37 === 20) {
+        const e3 = api.perft(st, 3);
+        let sum = 0;
+        for (const a of acts) sum += api.perft(api.apply(st, a), 2);
+        check(e3 === sum, 'perft(3) = ' + e3 + ' but the sum over apply()+perft(2) = ' + sum, st);
+        stats.perft++;
+      }
+      const stt = api.status(st);
+      if (stt.over) { ended = stt.reason; break; }
+      if (!acts.length) { ended = 'no actions but not over'; break; }
+      let a;
+      const useBot = (style === 2 && st.turn === 'b') || (style === 3 && rng() < 0.8);
+      if (useBot) {
+        a = api.bestAction(st, { depth: 1, timeMs: 300, noise: 150, seed: g * 1000 + ply });
+        check(a && acts.some(x => aKey(x) === aKey(a)), 'bestAction (Easy) returned a legal action', st, a);
+        if (!a || !acts.some(x => aKey(x) === aKey(a))) a = acts[0];
+      } else {
+        // pick an action TYPE uniformly first (so rare powers such as Convert, Pierce, Cannon and Swap get exercised),
+        // then an action of that type; style 0 sometimes picks uniformly over all actions instead
+        let pool = acts;
+        if (style === 1 || rng() < 0.6) {
+          const types = [...new Set(acts.map(x => x.t))];
+          const ty = types[Math.floor(rng() * types.length)];
+          pool = acts.filter(x => x.t === ty);
+        }
+        a = pool[Math.floor(rng() * pool.length)];
+      }
+      stats.chosen[a.t] = (stats.chosen[a.t] || 0) + 1;
+      st = api.apply(st, a);
+      stats.plies++;
+    }
+    stats.results[ended] = (stats.results[ended] || 0) + 1;
+    if (failMsgs.length >= 25) break;
+  }
+
+  /* ---------------- Phase 2: random (non-game) positions ----------------
+   * Random material anywhere on the board, random power, and random but consistent castling rights and en
+   * passant square. Some positions get a seeded Convert set-up (an enemy pawn diagonally next to a bishop of the
+   * side to move, often on that side's 2nd or 7th rank) or a Pierce set-up (queen, screen, target on one line).
+   * This reaches corners that self-play from the start rarely does: pierces over the own king, converts of a
+   * checking pawn, pawns one step from promotion with Charge, stalemates, etc. */
+  const RP = +(process.env.RANDOM_POSITIONS || 4000);
+  let rpDone = 0;
+  const rpCov = {};
+  const rcv = k => { rpCov[k] = (rpCov[k] || 0) + 1; };
+  function randomPosition(r) {
+    const pick = arr => arr[Math.floor(r() * arr.length)];
+    for (let tries = 0; tries < 200; tries++) {
+      const b = new Array(64).fill('.');
+      const wk = Math.floor(r() * 64);
+      let bk;
+      do { bk = Math.floor(r() * 64); } while (cheb(wk, bk) < 2);
+      b[wk] = 'K'; b[bk] = 'k';
+      const bag = 'PPPPPPNNBBRRQQ';
+      const turn = r() < 0.5 ? 'w' : 'b', o = opp(turn);
+      const put = (sq, side, T) => { b[sq] = side === 'w' ? T : T.toLowerCase(); };
+      const pawnOk = sq => RANK(sq) !== 0 && RANK(sq) !== 7;
+      for (const side of ['w', 'b']) {
+        const n = Math.floor(r() * 11);
+        for (let i = 0; i < n; i++) {
+          const T = bag[Math.floor(r() * bag.length)];
+          let sq, guard = 0;
+          do { sq = Math.floor(r() * 64); guard++; } while ((b[sq] !== '.' || (T === 'P' && !pawnOk(sq))) && guard < 100);
+          if (b[sq] !== '.') continue;
+          put(sq, side, T);
+        }
+      }
+      // Convert set-up: bishop of the side to move with an enemy pawn diagonally adjacent
+      if (r() < 0.3) {
+        const empt = [];
+        for (let x = 0; x < 64; x++) if (b[x] === '.') empt.push(x);
+        if (empt.length) {
+          const bs = pick(empt);
+          put(bs, turn, 'B');
+          const cand = jumps(bs, DIAG).filter(x => b[x] === '.' && pawnOk(x));
+          // prefer the mover's own 2nd / 7th rank so converted pawns double-step / promote next
+          const special = cand.filter(x => RANK(x) === 1 || RANK(x) === 6);
+          const ps = special.length && r() < 0.5 ? pick(special) : cand.length ? pick(cand) : -1;
+          if (ps >= 0) put(ps, o, 'P');
+        }
+      }
+      // Pierce set-up: queen of the side to move, gap, screen (any colour), gap, enemy non-king target
+      if (r() < 0.3) {
+        const empt = [];
+        for (let x = 0; x < 64; x++) if (b[x] === '.') empt.push(x);
+        if (empt.length) {
+          const qs = pick(empt);
+          put(qs, turn, 'Q');
+          const [df, dr] = pick(ORTH.concat(DIAG));
+          const line = ray(qs, df, dr).filter(x => b[x] === '.');
+          if (line.length >= 2) {
+            const i = Math.floor(r() * (line.length - 1)), j = i + 1 + Math.floor(r() * (line.length - 1 - i));
+            const scrSide = r() < 0.5 ? turn : o, scrT = pick('PNBRQ'.split(''));
+            if (scrT !== 'P' || pawnOk(line[i])) put(line[i], scrSide, scrT);
+            const tT = pick('PNBRQ'.split(''));
+            if (tT !== 'P' || pawnOk(line[j])) put(line[j], o, tT);
+          }
+        }
+      }
+      const st = { b: b.join(''), turn, pw: { w: Math.floor(r() * 11), b: Math.floor(r() * 11) }, cs: '', ep: -1, frz: [], wd: [],
+        half: r() < 0.1 ? 100 : Math.floor(r() * 100), ply: 40 + Math.floor(r() * 40) * 2 + (turn === 'b' ? 1 : 0), caps: { w: '', b: '' }, last: null, end: null };
+      // seeded set-ups are pointless without the power to use them
+      if (r() < 0.5) st.pw[turn] = Math.max(st.pw[turn], 4);
+      // castling rights only where king and rook are home
+      let cs = '';
+      if (b[4] === 'K' && b[7] === 'R' && r() < 0.7) cs += 'K';
+      if (b[4] === 'K' && b[0] === 'R' && r() < 0.7) cs += 'Q';
+      if (b[60] === 'k' && b[63] === 'r' && r() < 0.7) cs += 'k';
+      if (b[60] === 'k' && b[56] === 'r' && r() < 0.7) cs += 'q';
+      st.cs = cs;
+      // en passant: the other side's pawn that could just have advanced two squares (normal or Charge)
+      const epc = [];
+      for (let x = 0; x < 64; x++) {
+        if (turn === 'w' && b[x] === 'p' && RANK(x) >= 1 && RANK(x) <= 4 && b[x + 8] === '.' && b[x + 16] === '.') epc.push(x + 8);
+        if (turn === 'b' && b[x] === 'P' && RANK(x) >= 3 && RANK(x) <= 6 && b[x - 8] === '.' && b[x - 16] === '.') epc.push(x - 8);
+      }
+      if (epc.length && r() < 0.6) st.ep = epc[Math.floor(r() * epc.length)];
+      // the side that just acted must not be in check
+      if (refAttacked(st.b, kingSq(st.b, o), turn)) continue;
+      return st;
+    }
+    return null;
+  }
+  {
+    const r2 = makeRng(SEED * 7919 + 13);
+    const tp = Date.now();
+    for (let i = 0; i < RP && failMsgs.length < 25; i++) {
+      const st = randomPosition(r2);
+      if (!st) continue;
+      rpDone++;
+      const ks = kingSq(st.b, st.turn);
+      if (refAttacked(st.b, ks, opp(st.turn))) rcv('side to move in check');
+      checkState(st);
+      const acts = checkActions(st, r2);
+      if (acts.length === 0) rcv(refAttacked(st.b, ks, opp(st.turn)) ? 'checkmate' : 'stalemate');
+      if (acts.some(a => a.t === 'convert')) rcv('convert available');
+      if (acts.some(a => a.t === 'pierce')) rcv('pierce available');
+      if (i % 4 === 0) {
+        const e2 = api.perft(st, 2), rr = refPerft(st, 2);
+        check(e2 === rr, 'random position perft(2) = ' + e2 + ', reference ' + rr, st);
+      }
+      // a bot move from a random position must be legal
+      if (i % 10 === 0 && acts.length) {
+        const a = PowerChess().bestAction(st, { depth: 2, timeMs: 200, noise: 0 });
+        check(a && acts.some(x => aKey(x) === aKey(a)), 'bestAction (depth 2) legal from a random position', st, a);
+      }
+    }
+    console.log('random positions: ' + rpDone + ' checked in ' + ((Date.now() - tp) / 1000).toFixed(1) + 's; coverage ' + JSON.stringify(rpCov));
+  }
+
+  // resignation behaviour
+  guard('resignation', () => {
+    const st = api.newGame();
+    check(isEmptyArr(st.frz) && isEmptyArr(st.wd), 'newGame has frz [] and wd []', st);
+    const r = api.resign(st, 'w');
+    check(r.end && r.end.result === '0-1' && r.ply === 1 && r.b === st.b, 'resign sets end, ply+1, board unchanged', r);
+    check(api.legalActions(r).length === 0 && api.status(r).over && api.status(r).reason === 'resign', 'resigned game is over', r);
+    check(api.bestAction(r, { depth: 1 }) === null, 'bestAction on resigned game is null', r);
+    check(JSON.stringify(api.decode(api.encode(r))) === JSON.stringify(r), 'resigned state round-trips', r);
+  });
+
+  // COST table and power list (v2)
+  guard('COST', () => {
+    check(canon(api.COST) === canon(COST) && api.MAXP === MAXP, 'api.COST / MAXP match the SPEC: ' + JSON.stringify(api.COST));
+    const pw = (api.POWERS || []).map(p => p.t + ':' + p.piece + ':' + p.cost).sort().join(',');
+    const want = [['charge', 'P'], ['leap', 'N'], ['convert', 'B'], ['cannon', 'R'], ['pierce', 'Q'], ['swap', 'K']].map(([t, pc]) => t + ':' + pc + ':' + COST[t]).sort().join(',');
+    check(pw === want, 'api.POWERS lists the six v2 powers with their pieces and costs: ' + pw);
+  });
+
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  console.log('fuzz-engine: ' + stats.games + ' games, ' + stats.plies + ' plies, ' + stats.actionsChecked +
+    ' actions cross-checked against the reference, ' + checks + ' checks, ' + secs + 's');
+  console.log('  game endings: ' + JSON.stringify(stats.results));
+  console.log('  actions chosen: ' + JSON.stringify(stats.chosen));
+  console.log('  perft cross-checks: ' + stats.perft);
+  console.log('  coverage: ' + JSON.stringify(stats.cov));
+  console.log('  max legal actions in one position: ' + stats.maxActions);
+  if (failures) {
+    console.log('FAIL: ' + failures + ' failures. First ones:');
+    for (const m of failMsgs) console.log('  - ' + m);
+    process.exit(1);
+  }
+  console.log('PASS: no differences from the reference rules and all invariants hold');
+}
+
+if (require.main === module) main();

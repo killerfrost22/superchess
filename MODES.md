@@ -1,0 +1,110 @@
+# Power Chess — game modes (rules version 3)
+
+Adds five options on top of rules v2 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
+all three ways to play: vs bot, two players on one device, online.
+
+## A. Options carried in the game state
+
+`state.opt` (encoded with the state, so online peers and saved games carry it):
+```js
+opt: {
+  surge: false,          // Power Surge
+  shuffle: false,        // Shuffle start (the board itself holds the shuffled setup)
+  pw: { w: {P:'charge', N:'leap', B:'convert', R:'cannon', Q:'pierce', K:'swap'},   // powers per side
+        b: {P:'charge', N:'leap', B:'convert', R:'cannon', Q:'pierce', K:'swap'} },
+  clock: null            // or { base: 300, inc: 3 } seconds (the engine stores it, the UI runs it)
+}
+```
+- `api.newGame(opts?)` takes `{surge, shuffle, seed, pw, clock}`; missing fields take the defaults above. A state with no
+  `opt` (saved by v2) decodes to the defaults.
+- `legalActions` uses the mover's own `opt.pw[side]` map: each piece type has exactly ONE power per side.
+- `encode` must stay under 1500 bytes; encode `pw` compactly (e.g. one letter per piece type).
+
+## B. Power Surge
+Each side gains **+2** power at the start of each of its turns instead of +1 (cap 10). White starts with 3; Black starts
+with 1 and reaches 3 when its first turn begins. Capture bonus stays +1.
+
+## C. Shuffle start
+The back-rank pieces (R N B Q K B N R) are placed in a random order on rank 1, with the two bishops on opposite-coloured
+squares; Black's back rank mirrors White's file for file. Pawns as normal. **No castling** in a shuffled game (`cs = ""`);
+the king's power still works. `newGame({shuffle:true, seed})` is deterministic for a seed; with no seed it is random.
+The setup must never be the standard one (re-roll if it is).
+
+## D. Power draft
+Before the game each player picks, for each piece type, one of two powers. The pool (cost in brackets):
+
+| Piece | Option A (standard) | Option B (draft) |
+|---|---|---|
+| Pawn | Charge (1) | **Sidestep (1)**: move one square directly left or right onto an empty square. No capture. It is a pawn move (resets the 50-move clock) but sets no en passant square. |
+| Knight | Leap (2) | **Step (1)**: move one square in any of the 8 directions to an empty square, or capture an enemy non-king piece there. |
+| Bishop | Convert (4) | **Phase (2)**: move any distance along one diagonal passing over pieces of either colour, landing on an empty square or capturing an enemy non-king piece on the landing square. Only landing squares that a normal bishop move could NOT reach (at least one piece passed over). |
+| Rook | Cannon (4) | **Vault (2)**: jump over exactly one ORTHOGONALLY ADJACENT piece (either colour) to the square directly beyond it; that square must be empty or hold an enemy non-king piece (capture). |
+| Queen | Pierce (3) | **Rampage (4)**: make two queen moves in one turn. The first must end on an empty square; the second may end on an empty square or capture an enemy non-king piece. Only final squares that one normal queen move could NOT reach, and not the start square. Action `{t:'rampage', from, mid, to, cap?}` (one action per final square). |
+| King | Royal swap (3) | **Blink (2)**: move to an EMPTY square exactly 2 squares away (Chebyshev distance 2), not into check. No capture. Allowed while in check. Forfeits that side's castling rights. |
+
+All general rules still hold: one action per turn, powers never capture or target a king, check is by normal attacks only,
+your king must not be in check after your action, captures by any power give +1 and reset the 50-move clock.
+New action shapes: `{t:'sidestep', from, to}`, `{t:'step', from, to, cap?}`, `{t:'phase', from, to, cap?}`,
+`{t:'vault', from, over, to, cap?}`, `{t:'rampage', from, mid, to, cap?}`, `{t:'blink', from, to}`.
+`COST` gains `{sidestep:1, step:1, phase:2, vault:2, rampage:4, blink:2}`. `POWERS` lists all 12 with `{t, piece, name, cost, text, std:true|false}`.
+Notation: "Sidestep e4–d4", "Step Nf3–g4" / "Step Nf3×g4", "Phase Bc1–g5" / "Phase Bc1×g5", "Vault Ra1–a3" / "Vault Ra1×a3",
+"Rampage Qd1–d4–h8" / "Rampage Qd1–d4×h8", "Blink Ke1–g1" (+ "+"/"#").
+
+Drafting:
+- vs bot: you pick your six; the bot drafts at random (seeded per game) — show its picks in its panel.
+- same device: White picks, then "Pass to Black", Black picks (each player's picks are visible to both afterwards).
+- online: each player picks on their own screen (see F); the game starts when both have picked.
+- Quick buttons in the draft panel: "Standard set" and "Random".
+- During the game, tapping an OPPONENT piece shows its power in the Powers card, read-only ("Their power").
+
+## E. Timed games
+Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt.clock`. The UI runs it:
+- The side to move's clock runs; after each action the mover gets the increment. The bot's thinking time counts.
+- A side whose clock reaches 0 loses (`reason:'time'`), unless the other side has only its king, then it is a draw.
+  Engine: `api.flag(state, side)` → new state with `end` set like `resign` (result per the rule above, reason 'time');
+  `status()` reports reason 'time'.
+- Clocks show in each player panel as m:ss (tenths under 10s), the running one highlighted, the accent red under 20s.
+- Undo is disabled in timed games. The clock pauses while a dialog (promotion, resign confirm, mode menu) is open only in
+  bot and same-device games, never online.
+- Persist remaining times and the moment the current turn started, so a reload continues correctly.
+- Online: each client measures its own thinking time; the mover publishes its remaining time with its move. The waiting
+  client shows the opponent's clock counting down from when it received the state. Only the mover's own client flags
+  its own time-out (it publishes the flagged state). If the opponent has left (no presence) and their clock has run out
+  locally by more than 5 s, offer "Claim the win".
+
+## F. Online with options (protocol v:3)
+- Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
+  travel in `opt` inside `st`. Presence `v:3`; peers with another `v` get the "different version" message.
+- Without draft: as before, the host's `st` is the game.
+- With draft: the host publishes `st` with `opt` but no game yet (`pre:true` in presence), and both players see the draft
+  panel. Each publishes its picks as `dr: 'AABABA'`-style (one letter per P N B R Q K, A = standard, B = draft) and
+  `ready:true`. When the host sees both ready, it builds the real game (`newGame` with both `pw` maps, and the shuffle seed)
+  and publishes it with `g+1` (`pre` cleared). Rematch keeps each player's picks (they follow the player when sides swap)
+  and offers "Re-draft" too.
+- Clock fields in presence: `clk: {w: msLeft, b: msLeft}` as of the published move.
+
+## G. Puzzles (separate mode)
+- A "Puzzles" choice in the mode dialog. Puzzles use the standard v2 powers set, no surge, no shuffle.
+- At least 30 curated puzzles, shipped inline as data: 12 "win in 1", 12 "win in 2", 6 harder "win in 2" or "win in 3".
+  "Win" = checkmate OR stalemate-win (both win in v2). Every puzzle's solution must use at least one power, and the
+  FIRST move must be unique (exactly one first action forces the win within n moves; verified with the engine).
+  Each: `{id, n, title, hint, st: encode(state), sol: [notation of the main line]}`; titles like "Mate in 1: the cannon's reach".
+- Engine API `forcedWin(state, n)` → `{win, moves}`: the side to move's first actions that force checkmate or stalemate-win
+  within n of its own moves against any defence (n ≤ 3; n = 3 may be slow, only used offline to verify). The page uses
+  n ≤ 2 live (in the Worker).
+- Play: the player moves; any move in `forcedWin(state, remaining).moves` is accepted (not only the stored line); the bot
+  then replies with the most resisting defence (longest survival, then best eval). A wrong move: "Not the winning move —
+  try again" and it is taken back after 800 ms. Buttons: Hint (names the piece to use, then its power), Show solution,
+  Retry, Next. Solved puzzles are ticked and saved (localStorage key `powerchess.puzzles`, try/catch).
+- A puzzle list (grid of numbered tiles grouped by "Win in 1 / Win in 2 / Harder", solved ones marked) and progress "12 of 30 solved".
+- "Fresh puzzle" button: generates a new win-in-1 or win-in-2 puzzle in the Worker from bot self-play positions
+  (same criteria: needs a power, unique first move), with a progress note while it searches; give up after ~8 s with a
+  friendly message. Generated puzzles are added to a "Your puzzles" group and saved.
+
+## H. Mode dialog and header
+- Mode dialog keeps: Play the bot / Two players / Online, and adds **Puzzles**. Under the first three, a "Game options"
+  group: Power Surge (switch), Shuffle start (switch), Power draft (switch), Clock (Off / 3+2 / 5+3 / 10+5). Remembered.
+- The mode button in the header shows a short summary, e.g. "Medium bot · Surge · 5+3" (truncates on phones).
+- New game reuses the current mode and options (with a fresh shuffle / draft prompt as applicable).
+- "How the powers work" adds a "Draft powers" sub-section with the six option-B powers, and a short "Game modes" block
+  explaining Surge, Shuffle, Draft, Clocks and Puzzles.

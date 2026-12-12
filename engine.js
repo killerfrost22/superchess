@@ -1,0 +1,1300 @@
+function PowerChess() {
+  'use strict';
+
+  /* ================================================================
+   * Power Chess engine. Self-contained: no references outside this
+   * function, so PowerChess.toString() can be shipped to a Web Worker.
+   * ================================================================ */
+
+  // Rules version 2: Bishop Convert and Queen Pierce replace v1's Ward and Freeze; stalemate wins.
+  var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, swap: 3 };
+  var MAXP = 10;
+  var POWERS = [
+    { t: 'charge', piece: 'P', name: 'Charge', cost: 1,
+      text: 'Move a pawn two squares straight ahead from any rank but its first. Both squares must be empty; no capture.' },
+    { t: 'leap', piece: 'N', name: 'Leap', cost: 2,
+      text: 'Make two knight jumps in one turn. The first lands on an empty square; the second may capture.' },
+    { t: 'convert', piece: 'B', name: 'Convert', cost: 4,
+      text: 'An enemy pawn diagonally next to the bishop becomes your pawn, on its square. The bishop stays put.' },
+    { t: 'cannon', piece: 'R', name: 'Cannon', cost: 4,
+      text: 'Fire along a rank or file without moving. Destroys the first piece within 4 squares if it is an enemy (never a king).' },
+    { t: 'pierce', piece: 'Q', name: 'Pierce', cost: 3,
+      text: 'The queen jumps over exactly one piece in her line and captures the next piece beyond it, if it is an enemy (never a king).' },
+    { t: 'swap', piece: 'K', name: 'Royal swap', cost: 3,
+      text: 'The king swaps places with a friendly piece (not a pawn) within 2 squares. Allowed in check; ends castling.' }
+  ];
+
+  var FILES = 'abcdefgh';
+  var PCH = '.PNBRQK..pnbrqk';      // piece code -> board char
+  var LET = ' PNBRQK';              // piece type -> letter
+  var CODE = {};
+  (function () { for (var i = 1; i < 15; i++) if (PCH.charAt(i) !== '.') CODE[PCH.charAt(i)] = i; })();
+
+  // action kinds (internal move encoding)
+  var K_MOVE = 0, K_CHARGE = 1, K_LEAP = 2, K_CONVERT = 3, K_CANNON = 4, K_PIERCE = 5, K_SWAP = 6;
+  var KIND_NAME = ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'];
+  var LEGACY = ['ward', 'freeze'];  // v1 action types: accepted in saved states (last) and by notation() only
+  var F_EP = 1, F_CASTLE = 2;
+  var G_POW = 2, G_CAPS = 4;
+  // move int: from 0-5 | to 6-11 | mid 12-17 (leap mid / pierce screen) | promo 18-20 | kind 21-23 | flag 24-25
+
+  var MAXPLY = 64;
+  var MBSIZE = MAXPLY * 2048;
+  var USIZE = 256;
+
+  /* ---------------- geometry tables ---------------- */
+  var KN = new Array(64), KG = new Array(64), C2 = new Array(64), DG = new Array(64);
+  var RAY = [[], [], [], [], [], [], [], []];
+  var DF = [0, 0, 1, -1, 1, -1, 1, -1];
+  var DR = [1, -1, 0, 0, 1, 1, -1, -1];
+  (function () {
+    var KD = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+    for (var sq = 0; sq < 64; sq++) {
+      var f = sq & 7, r = sq >> 3, kn = [], kg = [], c2 = [], i, ff, rr;
+      for (i = 0; i < 8; i++) {
+        ff = f + KD[i][0]; rr = r + KD[i][1];
+        if (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) kn.push(rr * 8 + ff);
+      }
+      for (var dr = -2; dr <= 2; dr++) {
+        for (var df = -2; df <= 2; df++) {
+          if (!df && !dr) continue;
+          ff = f + df; rr = r + dr;
+          if (ff < 0 || ff > 7 || rr < 0 || rr > 7) continue;
+          c2.push(rr * 8 + ff);
+          if (df >= -1 && df <= 1 && dr >= -1 && dr <= 1) kg.push(rr * 8 + ff);
+        }
+      }
+      KN[sq] = kn; KG[sq] = kg; C2[sq] = c2;
+      var dg = [];
+      for (var d = 0; d < 8; d++) {
+        var ray = [];
+        ff = f + DF[d]; rr = r + DR[d];
+        while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) { ray.push(rr * 8 + ff); ff += DF[d]; rr += DR[d]; }
+        RAY[d][sq] = ray;
+        if (d >= 4 && ray.length) dg.push(ray[0]);   // the (up to 4) diagonally touching squares
+      }
+      DG[sq] = dg;
+    }
+  })();
+
+  // castling-rights masks (K=1 Q=2 k=4 q=8)
+  var CSM = new Int8Array(64);
+  (function () {
+    for (var i = 0; i < 64; i++) CSM[i] = 15;
+    CSM[0] = 13; CSM[7] = 14; CSM[4] = 12; CSM[56] = 7; CSM[63] = 11; CSM[60] = 3;
+  })();
+
+  /* ---------------- zobrist ---------------- */
+  var rs = 0x2545F491;
+  function rnd32() { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return rs | 0; }
+  function ztab(n) { var a = new Int32Array(n); for (var i = 0; i < n; i++) a[i] = rnd32(); return a; }
+  var ZL = ztab(15 * 64), ZH = ztab(15 * 64);
+  var ZCL = ztab(16), ZCH = ztab(16), ZEL = ztab(65), ZEH = ztab(65);
+  var ZP0L = ztab(11), ZP0H = ztab(11), ZP1L = ztab(11), ZP1H = ztab(11);
+  var ZSL = rnd32(), ZSH = rnd32();
+
+  /* ---------------- position (single shared mutable instance) ---------------- */
+  var bd = new Int8Array(64);
+  var side = 0, cs = 0, ep = -1, half = 0, ply = 0;
+  var pw = [0, 0];
+  var ksq = [4, 60];
+  var hlo = 0, hhi = 0;
+
+  var MB = new Int32Array(MBSIZE);   // move stack
+  var SB = new Int32Array(MBSIZE);   // ordering scores
+  var msp = 0;
+
+  var U_M = new Int32Array(USIZE), U_PC = new Int32Array(USIZE), U_CS = new Int32Array(USIZE);
+  var U_EP = new Int32Array(USIZE), U_HALF = new Int32Array(USIZE), U_P0 = new Int32Array(USIZE);
+  var U_P1 = new Int32Array(USIZE), U_HL = new Int32Array(USIZE), U_HH = new Int32Array(USIZE);
+  var U_CAP = new Int32Array(USIZE), U_CSQ = new Int32Array(USIZE);
+  var usp = 0;
+
+  function put(sq, pc) { bd[sq] = pc; var z = pc * 64 + sq; hlo ^= ZL[z]; hhi ^= ZH[z]; }
+  function del(sq) { var z = bd[sq] * 64 + sq; hlo ^= ZL[z]; hhi ^= ZH[z]; bd[sq] = 0; }
+
+  var KEYL = 0, KEYH = 0;
+  function computeKey() {
+    var kl = hlo ^ ZCL[cs] ^ ZEL[ep + 1] ^ ZP0L[pw[0]] ^ ZP1L[pw[1]];
+    var kh = hhi ^ ZCH[cs] ^ ZEH[ep + 1] ^ ZP0H[pw[0]] ^ ZP1H[pw[1]];
+    if (side) { kl ^= ZSL; kh ^= ZSH; }
+    KEYL = kl; KEYH = kh;
+  }
+
+  /* ---------------- attacks ---------------- */
+  // Is square sq attacked by side `by`? (normal attacks only: powers never give check)
+  function attacked(sq, by) {
+    var f = sq & 7, i, p, ray, d, lst;
+    if (by === 0) {
+      if (f > 0 && sq >= 9 && bd[sq - 9] === 1) return true;
+      if (f < 7 && sq >= 7 && bd[sq - 7] === 1) return true;
+    } else {
+      if (f > 0 && sq <= 56 && bd[sq + 7] === 9) return true;
+      if (f < 7 && sq <= 54 && bd[sq + 9] === 9) return true;
+    }
+    var base = by << 3;
+    var nC = base + 2, bC = base + 3, rC = base + 4, qC = base + 5, kC = base + 6;
+    lst = KN[sq];
+    for (i = 0; i < lst.length; i++) if (bd[lst[i]] === nC) return true;
+    lst = KG[sq];
+    for (i = 0; i < lst.length; i++) if (bd[lst[i]] === kC) return true;
+    for (d = 0; d < 4; d++) {
+      ray = RAY[d][sq];
+      for (i = 0; i < ray.length; i++) {
+        p = bd[ray[i]];
+        if (p !== 0) { if (p === rC || p === qC) return true; break; }
+      }
+    }
+    for (d = 4; d < 8; d++) {
+      ray = RAY[d][sq];
+      for (i = 0; i < ray.length; i++) {
+        p = bd[ray[i]];
+        if (p !== 0) { if (p === bC || p === qC) return true; break; }
+      }
+    }
+    return false;
+  }
+
+  /* ---------------- pseudo-legal generation ---------------- */
+  function addPromo(n, base, qOnly) {
+    MB[n++] = base | (5 << 18);
+    if (!qOnly) { MB[n++] = base | (4 << 18); MB[n++] = base | (3 << 18); MB[n++] = base | (2 << 18); }
+    return n;
+  }
+
+  function pawnCap(n, from, t, s, dir, promR, caps) {
+    var q = bd[t];
+    if (q !== 0) {
+      if ((q >> 3) !== s && (q & 7) !== 6) {
+        if ((t >> 3) === promR) n = addPromo(n, from | (t << 6), caps);
+        else MB[n++] = from | (t << 6);
+      }
+    } else if (t === ep) {
+      if (bd[t - dir] === (((s ^ 1) << 3) | 1)) MB[n++] = from | (t << 6) | (F_EP << 24);
+    }
+    return n;
+  }
+
+  function slides(n, sq, d0, d1, o, caps) {
+    for (var d = d0; d < d1; d++) {
+      var ray = RAY[d][sq];
+      for (var i = 0; i < ray.length; i++) {
+        var t = ray[i], q = bd[t];
+        if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
+        else {
+          if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
+          break;
+        }
+      }
+    }
+    return n;
+  }
+
+  // mode: G_POW -> include powers; G_CAPS -> captures / queen promotions / cannon / pierce / convert only
+  function gen(n, mode) {
+    var s = side, o = s ^ 1, p = pw[s];
+    var powers = (mode & G_POW) !== 0, caps = (mode & G_CAPS) !== 0;
+    var dir = s === 0 ? 8 : -8, startR = s === 0 ? 1 : 6, promR = s === 0 ? 7 : 0;
+    var sq, pc, i, j, t, q, d, lst, lst2, m2, ray, lim, scr;
+    for (sq = 0; sq < 64; sq++) {
+      pc = bd[sq];
+      if (pc === 0 || (pc >> 3) !== s) continue;
+      switch (pc & 7) {
+        case 1: { // pawn
+          var r = sq >> 3, f = sq & 7, t1 = sq + dir;
+          if (t1 < 0 || t1 > 63) break;
+          if (bd[t1] === 0) {
+            if ((t1 >> 3) === promR) n = addPromo(n, sq | (t1 << 6), caps);
+            else if (!caps) {
+              MB[n++] = sq | (t1 << 6);
+              if (r === startR && bd[t1 + dir] === 0) MB[n++] = sq | ((t1 + dir) << 6);
+            }
+            if (powers && !caps && p >= 1 && r !== startR) {
+              var t2 = t1 + dir;
+              if (t2 >= 0 && t2 < 64 && bd[t2] === 0) {
+                if ((t2 >> 3) === promR) n = addPromo(n, sq | (t2 << 6) | (K_CHARGE << 21), false);
+                else MB[n++] = sq | (t2 << 6) | (K_CHARGE << 21);
+              }
+            }
+          }
+          if (f > 0) n = pawnCap(n, sq, t1 - 1, s, dir, promR, caps);
+          if (f < 7) n = pawnCap(n, sq, t1 + 1, s, dir, promR, caps);
+          break;
+        }
+        case 2: { // knight
+          lst = KN[sq];
+          for (i = 0; i < lst.length; i++) {
+            t = lst[i]; q = bd[t];
+            if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
+            else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
+          }
+          if (powers && !caps && p >= 2) {
+            for (i = 0; i < lst.length; i++) {
+              m2 = lst[i];
+              if (bd[m2] !== 0) continue;
+              lst2 = KN[m2];
+              for (j = 0; j < lst2.length; j++) {
+                t = lst2[j];
+                if (t === sq) continue;
+                q = bd[t];
+                if (q === 0 || ((q >> 3) === o && (q & 7) !== 6))
+                  MB[n++] = sq | (t << 6) | (m2 << 12) | (K_LEAP << 21);
+              }
+            }
+          }
+          break;
+        }
+        case 3: { // bishop
+          n = slides(n, sq, 4, 8, o, caps);
+          // Convert: an enemy pawn on a diagonally touching square becomes ours (kept in quiescence too:
+          // it swings material like a capture)
+          if (powers && p >= 4) {
+            lst = DG[sq]; q = (o << 3) | 1;
+            for (i = 0; i < lst.length; i++) if (bd[lst[i]] === q) MB[n++] = sq | (lst[i] << 6) | (K_CONVERT << 21);
+          }
+          break;
+        }
+        case 4: { // rook
+          n = slides(n, sq, 0, 4, o, caps);
+          if (powers && p >= 4) {
+            for (d = 0; d < 4; d++) {
+              ray = RAY[d][sq]; lim = ray.length < 4 ? ray.length : 4;
+              for (i = 0; i < lim; i++) {
+                t = ray[i]; q = bd[t];
+                if (q !== 0) {
+                  if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6) | (K_CANNON << 21);
+                  break;
+                }
+              }
+            }
+          }
+          break;
+        }
+        case 5: { // queen
+          n = slides(n, sq, 0, 8, o, caps);
+          // Pierce: over empties, over exactly one screen (any piece, kings included), over empties,
+          // capture the next piece if it is an enemy non-king. Always a capture, so also in quiescence.
+          if (powers && p >= 3) {
+            for (d = 0; d < 8; d++) {
+              ray = RAY[d][sq]; lim = ray.length; scr = -1;
+              for (i = 0; i < lim; i++) {
+                t = ray[i]; q = bd[t];
+                if (q === 0) continue;
+                if (scr < 0) { scr = t; continue; }
+                if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6) | (scr << 12) | (K_PIERCE << 21);
+                break;
+              }
+            }
+          }
+          break;
+        }
+        case 6: { // king
+          lst = KG[sq];
+          for (i = 0; i < lst.length; i++) {
+            t = lst[i]; q = bd[t];
+            if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
+            else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
+          }
+          if (!caps) {
+            if (s === 0 && sq === 4) {
+              if ((cs & 1) && bd[5] === 0 && bd[6] === 0 && bd[7] === 4 &&
+                  !attacked(4, 1) && !attacked(5, 1) && !attacked(6, 1)) MB[n++] = 4 | (6 << 6) | (F_CASTLE << 24);
+              if ((cs & 2) && bd[3] === 0 && bd[2] === 0 && bd[1] === 0 && bd[0] === 4 &&
+                  !attacked(4, 1) && !attacked(3, 1) && !attacked(2, 1)) MB[n++] = 4 | (2 << 6) | (F_CASTLE << 24);
+            } else if (s === 1 && sq === 60) {
+              if ((cs & 4) && bd[61] === 0 && bd[62] === 0 && bd[63] === 12 &&
+                  !attacked(60, 0) && !attacked(61, 0) && !attacked(62, 0)) MB[n++] = 60 | (62 << 6) | (F_CASTLE << 24);
+              if ((cs & 8) && bd[59] === 0 && bd[58] === 0 && bd[57] === 0 && bd[56] === 12 &&
+                  !attacked(60, 0) && !attacked(59, 0) && !attacked(58, 0)) MB[n++] = 60 | (58 << 6) | (F_CASTLE << 24);
+            }
+            if (powers && p >= 3) {
+              lst = C2[sq];
+              for (i = 0; i < lst.length; i++) {
+                t = lst[i]; q = bd[t];
+                if (q !== 0 && (q >> 3) === s && (q & 7) !== 1 && (q & 7) !== 6)
+                  MB[n++] = sq | (t << 6) | (K_SWAP << 21);
+              }
+            }
+          }
+          break;
+        }
+      }
+    }
+    return n;
+  }
+
+  /* ---------------- make / unmake ---------------- */
+  function make(m) {
+    var k = usp++;
+    var from = m & 63, to = (m >> 6) & 63, kind = (m >> 21) & 7;
+    var s = side, o = s ^ 1, pc = bd[from], promo, q;
+    U_M[k] = m; U_PC[k] = pc; U_CS[k] = cs; U_EP[k] = ep; U_HALF[k] = half;
+    U_P0[k] = pw[0]; U_P1[k] = pw[1]; U_HL[k] = hlo; U_HH[k] = hhi;
+    var cap = 0, capSq = -1, nep = -1, nh = half + 1;
+    switch (kind) {
+      case K_MOVE: {
+        var flag = (m >> 24) & 3;
+        if (flag === F_EP) { capSq = s === 0 ? to - 8 : to + 8; cap = bd[capSq]; del(capSq); }
+        else if (bd[to] !== 0) { capSq = to; cap = bd[to]; del(to); }
+        del(from);
+        promo = (m >> 18) & 7;
+        put(to, promo ? ((s << 3) | promo) : pc);
+        if (flag === F_CASTLE) {
+          if (to > from) { q = bd[from + 3]; del(from + 3); put(from + 1, q); }
+          else { q = bd[from - 4]; del(from - 4); put(from - 1, q); }
+        }
+        var ty = pc & 7;
+        if (ty === 1) { nh = 0; if (to - from === 16 || from - to === 16) nep = (from + to) >> 1; }
+        else if (ty === 6) ksq[s] = to;
+        cs &= CSM[from] & CSM[to];
+        break;
+      }
+      case K_CHARGE:
+        pw[s] -= 1;
+        del(from);
+        promo = (m >> 18) & 7;
+        put(to, promo ? ((s << 3) | promo) : pc);
+        nh = 0; nep = (from + to) >> 1;
+        break;
+      case K_LEAP:
+        pw[s] -= 2;
+        if (bd[to] !== 0) { capSq = to; cap = bd[to]; del(to); }
+        del(from); put(to, pc);
+        cs &= CSM[from] & CSM[to];
+        break;
+      case K_CONVERT:
+        // the enemy pawn on `to` changes colour in place; not a capture, but irreversible: clock resets
+        pw[s] -= 4; del(to); put(to, (s << 3) | 1); nh = 0;
+        break;
+      case K_CANNON:
+        pw[s] -= 4; capSq = to; cap = bd[to]; del(to);
+        cs &= CSM[to];
+        break;
+      case K_PIERCE:
+        pw[s] -= 3; capSq = to; cap = bd[to]; del(to);
+        del(from); put(to, pc);
+        cs &= CSM[from] & CSM[to];
+        break;
+      case K_SWAP:
+        pw[s] -= 3; q = bd[to]; del(from); del(to); put(from, q); put(to, pc); ksq[s] = to;
+        cs &= (s === 0 ? 12 : 3);
+        break;
+    }
+    if (cap !== 0) { nh = 0; pw[s] = pw[s] >= MAXP ? MAXP : pw[s] + 1; }
+    U_CAP[k] = cap; U_CSQ[k] = capSq;
+    // (2) switch side, (3) the new side to move gains +1 power
+    side = o; ep = nep; half = nh; ply++;
+    pw[o] = pw[o] >= MAXP ? MAXP : pw[o] + 1;
+  }
+
+  function unmake() {
+    var k = --usp;
+    var m = U_M[k], from = m & 63, to = (m >> 6) & 63, kind = (m >> 21) & 7;
+    side ^= 1;
+    var s = side, pc = U_PC[k], cap = U_CAP[k];
+    switch (kind) {
+      case K_MOVE: {
+        bd[to] = 0; bd[from] = pc;
+        var flag = (m >> 24) & 3;
+        if (flag === F_CASTLE) {
+          if (to > from) { bd[from + 3] = bd[from + 1]; bd[from + 1] = 0; }
+          else { bd[from - 4] = bd[from - 1]; bd[from - 1] = 0; }
+        }
+        if (cap !== 0) bd[U_CSQ[k]] = cap;
+        if ((pc & 7) === 6) ksq[s] = from;
+        break;
+      }
+      case K_CHARGE: bd[to] = 0; bd[from] = pc; break;
+      case K_LEAP: case K_PIERCE: bd[to] = cap; bd[from] = pc; break;
+      case K_CONVERT: bd[to] = ((s ^ 1) << 3) | 1; break;
+      case K_CANNON: bd[to] = cap; break;
+      case K_SWAP: bd[to] = bd[from]; bd[from] = pc; ksq[s] = from; break;
+    }
+    cs = U_CS[k]; ep = U_EP[k]; half = U_HALF[k]; pw[0] = U_P0[k]; pw[1] = U_P1[k];
+    hlo = U_HL[k]; hhi = U_HH[k]; ply--;
+  }
+
+  // after make(): did the mover leave its own king attacked?
+  function moverExposed() { return attacked(ksq[side ^ 1], side); }
+
+  function legalList(mode) {
+    var start = msp, end = gen(start, mode), out = [];
+    msp = end;
+    for (var i = start; i < end; i++) {
+      make(MB[i]);
+      if (!moverExposed()) out.push(MB[i]);
+      unmake();
+    }
+    msp = start;
+    return out;
+  }
+
+  function hasLegal() {
+    var start = msp, end = gen(start, G_POW), ok = false;
+    msp = end;
+    for (var i = start; i < end && !ok; i++) {
+      make(MB[i]);
+      if (!moverExposed()) ok = true;
+      unmake();
+    }
+    msp = start;
+    return ok;
+  }
+
+  // Cheap "the side to move has a legal action" test for search frontier nodes that are NOT in check
+  // (a stalemate loses since v2, and quiescence cannot see it). Not in check, no enemy line runs through
+  // the king, so attacked() with the king still in place is exact for its steps. Then a one-square
+  // pawn push, checked for pins with make/unmake; else the full test.
+  function mobile() {
+    var s = side, o = s ^ 1, lst = KG[ksq[s]], i, t, q, sq, m, ok;
+    for (i = 0; i < lst.length; i++) {
+      t = lst[i]; q = bd[t];
+      if ((q === 0 || ((q >> 3) === o && (q & 7) !== 6)) && !attacked(t, o)) return true;
+    }
+    var pawn = (s << 3) | 1, dir = s ? -8 : 8, promR = s ? 0 : 7;
+    for (sq = 0; sq < 64; sq++) {
+      if (bd[sq] !== pawn || bd[sq + dir] !== 0) continue;
+      m = sq | ((sq + dir) << 6);
+      if (((sq + dir) >> 3) === promR) m |= 5 << 18;
+      make(m); ok = !moverExposed(); unmake();
+      if (ok) return true;
+    }
+    return hasLegal();
+  }
+
+  // K v K, K+B v K, K+N v K (exits early on a normal board, so the search can call it at every node)
+  function insufficient() {
+    var n = 0;
+    for (var sq = 0; sq < 64; sq++) {
+      var t = bd[sq] & 7;
+      if (t === 0 || t === 6) continue;
+      if (t === 1 || t === 4 || t === 5 || ++n > 1) return false;
+    }
+    return true;
+  }
+
+  /* ---------------- state <-> internal ---------------- */
+  function clampP(v) { v = v | 0; return v < 0 ? 0 : v > MAXP ? MAXP : v; }
+  function csBits(str) {
+    var c = 0; str = str || '';
+    if (str.indexOf('K') >= 0) c |= 1;
+    if (str.indexOf('Q') >= 0) c |= 2;
+    if (str.indexOf('k') >= 0) c |= 4;
+    if (str.indexOf('q') >= 0) c |= 8;
+    return c;
+  }
+  function csStr(c) { return (c & 1 ? 'K' : '') + (c & 2 ? 'Q' : '') + (c & 4 ? 'k' : '') + (c & 8 ? 'q' : ''); }
+
+  function load(st) {
+    var b = st.b, sq, c;
+    ksq[0] = -1; ksq[1] = -1; hlo = 0; hhi = 0;
+    for (sq = 0; sq < 64; sq++) {
+      c = CODE[b.charAt(sq)] || 0;
+      bd[sq] = c;
+      if (c) {
+        hlo ^= ZL[c * 64 + sq]; hhi ^= ZH[c * 64 + sq];
+        if (c === 6) ksq[0] = sq; else if (c === 14) ksq[1] = sq;
+      }
+    }
+    if (ksq[0] < 0 || ksq[1] < 0) throw new Error('PowerChess: both kings are required');
+    side = st.turn === 'b' ? 1 : 0;
+    pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
+    cs = csBits(st.cs);
+    ep = (typeof st.ep === 'number' && st.ep >= 0 && st.ep < 64) ? st.ep : -1;
+    // st.frz / st.wd (v1 Freeze / Ward) are ignored: rules version 2 has no lasting effects
+    half = st.half | 0; ply = st.ply | 0;
+    usp = 0; msp = 0;
+  }
+
+  function boardStr() {
+    var a = new Array(64);
+    for (var sq = 0; sq < 64; sq++) a[sq] = PCH.charAt(bd[sq]);
+    return a.join('');
+  }
+
+  function exportState(caps, last, end) {
+    return {
+      b: boardStr(), turn: side ? 'b' : 'w', pw: { w: pw[0], b: pw[1] }, cs: csStr(cs), ep: ep,
+      frz: [], wd: [], half: half, ply: ply,
+      caps: { w: caps.w, b: caps.b }, last: last, end: end
+    };
+  }
+
+  // internal move -> public action (uses the board BEFORE the move)
+  function toAction(m) {
+    var from = m & 63, to = (m >> 6) & 63, kind = (m >> 21) & 7, promo = (m >> 18) & 7, a;
+    if (kind === K_MOVE) {
+      var flag = (m >> 24) & 3;
+      a = { t: 'move', from: from, to: to };
+      if (promo) a.promo = LET.charAt(promo);
+      if (flag === F_EP || bd[to] !== 0) a.cap = true;
+      if (flag === F_CASTLE) a.castle = to > from ? 'K' : 'Q';
+      if (flag === F_EP) a.ep = true;
+      return a;
+    }
+    if (kind === K_CHARGE) {
+      a = { t: 'charge', from: from, to: to };
+      if (promo) a.promo = LET.charAt(promo);
+      return a;
+    }
+    if (kind === K_LEAP) {
+      a = { t: 'leap', from: from, mid: (m >> 12) & 63, to: to };
+      if (bd[to] !== 0) a.cap = true;
+      return a;
+    }
+    if (kind === K_PIERCE) return { t: 'pierce', from: from, over: (m >> 12) & 63, to: to, cap: true };
+    return { t: KIND_NAME[kind], from: from, target: to };
+  }
+
+  // the screen square of a Pierce from `from` to `to`: the first piece strictly between them (-1 if none)
+  function pierceScreen(from, to) {
+    for (var d = 0; d < 8; d++) {
+      var ray = RAY[d][from], idx = ray.indexOf(to);
+      if (idx < 0) continue;
+      for (var i = 0; i < idx; i++) if (bd[ray[i]] !== 0) return ray[i];
+      return -1;
+    }
+    return -1;
+  }
+
+  // public action -> internal move (uses the loaded board to derive flags)
+  function fromAction(a) {
+    if (!a || typeof a !== 'object') throw new Error('PowerChess: bad action');
+    var kind = KIND_NAME.indexOf(a.t);
+    if (kind < 0) throw new Error('PowerChess: bad action type');
+    var from = a.from & 63;
+    if (kind === K_MOVE || kind === K_CHARGE) {
+      var to = a.to & 63, pc = bd[from], promo = 0, flag = 0;
+      var lastRank = (to >> 3) === 7 || (to >> 3) === 0;
+      if ((pc & 7) === 1 && lastRank) {
+        promo = a.promo ? LET.indexOf(String(a.promo).toUpperCase()) : 5;
+        if (promo < 2 || promo > 5) promo = 5;
+      }
+      if (kind === K_MOVE) {
+        if ((pc & 7) === 6 && (to - from === 2 || from - to === 2)) flag = F_CASTLE;
+        else if ((pc & 7) === 1 && (to & 7) !== (from & 7) && bd[to] === 0) flag = F_EP;
+      }
+      return from | (to << 6) | (promo << 18) | (kind << 21) | (flag << 24);
+    }
+    if (kind === K_LEAP) return from | ((a.to & 63) << 6) | ((a.mid & 63) << 12) | (K_LEAP << 21);
+    if (kind === K_PIERCE) {
+      // the screen follows from the board (so `over` may be omitted); fall back to a.over only off-line
+      var pto = a.to & 63, over = pierceScreen(from, pto);
+      if (over < 0) over = isInt(a.over, 0, 63) ? a.over : 0;
+      return from | (pto << 6) | (over << 12) | (K_PIERCE << 21);
+    }
+    return from | ((a.target & 63) << 6) | (kind << 21);
+  }
+
+  /* ---------------- evaluation ---------------- */
+  var VAL = [0, 100, 320, 330, 500, 900, 0];
+  var PV = [0, 28, 55, 81, 106, 130, 152, 172, 189, 203, 214]; // power value, worth less near the cap
+  // piece-square tables, written rank 8 first (white's view)
+  var T_P = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0];
+  var T_PE = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    90, 90, 90, 90, 90, 90, 90, 90,
+    55, 55, 55, 55, 55, 55, 55, 55,
+    32, 32, 32, 32, 32, 32, 32, 32,
+    18, 18, 18, 18, 18, 18, 18, 18,
+    8, 8, 8, 8, 8, 8, 8, 8,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0];
+  var T_N = [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 10, 15, 15, 10, 0, -30,
+    -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30,
+    -30, 5, 10, 15, 15, 10, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50];
+  var T_B = [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 10, 10, 5, 0, -10,
+    -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 5, 0, 0, 0, 0, 5, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20];
+  var T_R = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    5, 10, 10, 10, 10, 10, 10, 5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 0, 5, 5, 0, 0, 0];
+  var T_Q = [
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20];
+  var T_KM = [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20];
+  var T_KE = [
+    -50, -40, -30, -20, -20, -30, -40, -50,
+    -30, -20, -10, 0, 0, -10, -20, -30,
+    -30, -10, 20, 30, 30, 20, -10, -30,
+    -30, -10, 30, 40, 40, 30, -10, -30,
+    -30, -10, 30, 40, 40, 30, -10, -30,
+    -30, -10, 20, 30, 30, 20, -10, -30,
+    -30, -30, 0, 0, 0, 0, -30, -30,
+    -50, -30, -30, -30, -30, -30, -30, -50];
+  var PSM = new Int32Array(15 * 64), PSE = new Int32Array(15 * 64);
+  var PHW = new Int32Array(15);
+  (function () {
+    var tm = [null, T_P, T_N, T_B, T_R, T_Q, T_KM];
+    var te = [null, T_PE, T_N, T_B, T_R, T_Q, T_KE];
+    var ph = [0, 0, 1, 1, 2, 4, 0];
+    for (var ty = 1; ty <= 6; ty++) {
+      PHW[ty] = ph[ty]; PHW[8 + ty] = ph[ty];
+      for (var sq = 0; sq < 64; sq++) {
+        var r = sq >> 3, f = sq & 7, iw = (7 - r) * 8 + f, ib = r * 8 + f;
+        PSM[ty * 64 + sq] = VAL[ty] + tm[ty][iw];
+        PSE[ty * 64 + sq] = VAL[ty] + te[ty][iw];
+        PSM[(8 + ty) * 64 + sq] = -(VAL[ty] + tm[ty][ib]);
+        PSE[(8 + ty) * 64 + sq] = -(VAL[ty] + te[ty][ib]);
+      }
+    }
+  })();
+
+  // Manhattan distance from the centre (0 on d4/e4/d5/e5 .. 6 in a corner), for the mop-up term
+  var CMD = new Int8Array(64);
+  (function () {
+    for (var sq = 0; sq < 64; sq++) {
+      var f = sq & 7, r = sq >> 3;
+      CMD[sq] = (f < 4 ? 3 - f : f - 4) + (r < 4 ? 3 - r : r - 4);
+    }
+  })();
+  var MOPC = 24, MOPK = 10, MOPM = 10;   // per step of centre distance / king closeness / squares taken away
+
+  function shield(s) {
+    var k = ksq[s], f = k & 7, r = k >> 3, pawn = s ? 9 : 1, dir = s ? -8 : 8, sc = 0;
+    if (s === 0 ? r > 1 : r < 6) return -15;
+    for (var df = -1; df <= 1; df++) {
+      var ff = f + df;
+      if (ff < 0 || ff > 7) continue;
+      var s1 = k + dir + df;
+      if (bd[s1] === pawn) sc += 12;
+      else if (bd[s1 + dir] === pawn) sc += 6;
+      else sc -= 10;
+    }
+    return sc;
+  }
+
+  // Material + piece-square tables + power + king shield + endgame mop-up. Rules v2 has no lasting effects
+  // to score (v1's frozen / warded terms are gone); a Convert is scored by material itself (a pawn lost by
+  // one side and gained by the other: about 2 pawns) and is searched like a capture, as is a Pierce.
+  function evaluate() {
+    var mg = 0, eg = 0, ph = 0, n = 0, heavy = 0, b0 = 0, b1 = 0, sq, pc, z, t;
+    var m0 = 0, m1 = 0, q0 = 0, q1 = 0;   // material, and piece material without pawns, per side
+    for (sq = 0; sq < 64; sq++) {
+      pc = bd[sq];
+      if (pc === 0) continue;
+      z = pc * 64 + sq; mg += PSM[z]; eg += PSE[z]; ph += PHW[pc];
+      t = pc & 7;
+      if (t !== 6) {
+        n++;
+        if (pc < 8) { m0 += VAL[t]; if (t !== 1) q0 += VAL[t]; } else { m1 += VAL[t]; if (t !== 1) q1 += VAL[t]; }
+        if (t === 1 || t === 4 || t === 5) heavy++;
+        else if (t === 3) { if (pc === 3) b0++; else b1++; }
+      }
+    }
+    if (n === 0 || (n === 1 && heavy === 0)) return 0;
+    if (ph > 24) ph = 24;
+    var sc = ((mg * ph + eg * (24 - ph)) / 24) | 0;
+    if (b0 >= 2) sc += 30;
+    if (b1 >= 2) sc -= 30;
+    sc += PV[pw[0]] - PV[pw[1]];
+    if (ph > 6) sc += (((shield(0) - shield(1)) * ph) / 24) | 0;
+    // Mop-up: a side a rook or more ahead in pieces (not just pawns) in an endgame drives the losing king
+    // to the edge, brings its own king closer and takes squares away from the losing king, so the win
+    // (mate, or stalemate: also a win since v2) comes before the 50-move rule.
+    var dm = m0 - m1, dq = q0 - q1;
+    if (ph <= 14 && ((dm >= 400 && dq >= 400) || (dm <= -400 && dq <= -400))) {
+      var up = dm > 0 ? 0 : 1, wk = ksq[up ^ 1], sk = ksq[up], wpc = bd[wk], lst = KG[wk], free = 0, i, q;
+      var kd = Math.abs((wk & 7) - (sk & 7)) + Math.abs((wk >> 3) - (sk >> 3));
+      bd[wk] = 0;   // lift the losing king so a line through its square counts as covering the square behind
+      for (i = 0; i < lst.length; i++) {
+        q = bd[lst[i]];
+        if ((q === 0 || (q >> 3) === up) && !attacked(lst[i], up)) free++;
+      }
+      bd[wk] = wpc;
+      var mu = MOPC * CMD[wk] + MOPK * (14 - kd) + MOPM * (8 - free);
+      sc += up === 0 ? mu : -mu;
+    }
+    if (half > 0) sc = (sc * (200 - (half > 100 ? 100 : half)) / 200) | 0;  // progress matters as the 50-move draw nears
+    return side === 0 ? sc : -sc;
+  }
+
+  /* ---------------- search ---------------- */
+  var MATE = 100000, INF = 10000000;
+  var TTN = 1 << 18, TTM = TTN - 1;
+  var ttK1 = null, ttK2, ttMv, ttSc, ttDp, ttFl;
+  var KIL = new Int32Array(MAXPLY * 2);
+  var HIST = new Int32Array(8 * 4096);
+  var nodes = 0, deadline = 0, stopS = false;
+  var PK1 = new Int32Array(MAXPLY + 8), PK2 = new Int32Array(MAXPLY + 8);  // keys along the search path
+  // Positions this instance was asked to search before (the game history as the bot saw it).
+  // A search node equal to one of them, inside the current reversible window, is scored as a draw.
+  var MEMN = 512, memK1 = new Int32Array(MEMN), memK2 = new Int32Array(MEMN), memPly = new Int32Array(MEMN);
+  var memCount = 0, memPos = 0;
+  var repN = 0, repK1 = new Int32Array(MEMN), repK2 = new Int32Array(MEMN), repPly = new Int32Array(MEMN);
+
+  function ttReset() {
+    if (!ttK1) {
+      ttK1 = new Int32Array(TTN); ttK2 = new Int32Array(TTN); ttMv = new Int32Array(TTN);
+      ttSc = new Int32Array(TTN); ttDp = new Int8Array(TTN); ttFl = new Int8Array(TTN);
+    } else {
+      ttFl.fill(0);
+    }
+  }
+
+  function scoreMoves(start, end, ttm, pl) {
+    var k1 = KIL[pl * 2], k2 = KIL[pl * 2 + 1];
+    for (var i = start; i < end; i++) {
+      var m = MB[i];
+      if (m === ttm) { SB[i] = 30000000; continue; }
+      var kind = (m >> 21) & 7, to = (m >> 6) & 63, from = m & 63, promo = (m >> 18) & 7, sc, v;
+      if (kind === K_MOVE) {
+        v = ((m >> 24) & 3) === F_EP ? 1 : (bd[to] & 7);
+        if (v) sc = 20000000 + VAL[v] * 16 - (bd[from] & 7) + (promo === 5 ? 8000 : 0);
+        else if (promo) sc = promo === 5 ? 19000000 : -1000000 + promo;
+        else if (m === k1) sc = 18000000;
+        else if (m === k2) sc = 17900000;
+        else sc = HIST[m & 4095];
+      } else if (kind === K_CANNON) {
+        sc = 20000000 + VAL[bd[to] & 7] * 16 - 1;
+      } else if (kind === K_PIERCE) {
+        sc = 20000000 + VAL[bd[to] & 7] * 16 - 5;           // a capture by the queen (MVV-LVA)
+      } else if (kind === K_CONVERT) {
+        sc = 20000000 + VAL[1] * 32 - 3;                     // a pawn won twice over: theirs gone, ours gained
+      } else if (kind === K_LEAP && bd[to] !== 0) {
+        sc = 20000000 + VAL[bd[to] & 7] * 16 - 4;
+      } else if (kind === K_CHARGE && promo) {
+        sc = promo === 5 ? 18990000 : -1000000 + promo;
+      } else if (m === k1) sc = 18000000;
+      else if (m === k2) sc = 17900000;
+      else sc = HIST[(kind << 12) | (m & 4095)] - 1;
+      SB[i] = sc;
+    }
+  }
+
+  function pick(i, end) {
+    var bi = i, bs = SB[i];
+    for (var j = i + 1; j < end; j++) if (SB[j] > bs) { bs = SB[j]; bi = j; }
+    if (bi !== i) {
+      var tm = MB[i]; MB[i] = MB[bi]; MB[bi] = tm;
+      var ts = SB[i]; SB[i] = SB[bi]; SB[bi] = ts;
+    }
+    return MB[i];
+  }
+
+  function isQuiet(m) {
+    var kind = (m >> 21) & 7;
+    if (kind === K_CANNON || kind === K_PIERCE || kind === K_CONVERT) return false;
+    if (kind === K_MOVE) return bd[(m >> 6) & 63] === 0 && ((m >> 24) & 3) !== F_EP && ((m >> 18) & 7) === 0;
+    if (kind === K_LEAP) return bd[(m >> 6) & 63] === 0;
+    if (kind === K_CHARGE) return ((m >> 18) & 7) === 0;
+    return true;
+  }
+
+  function qsearch(alpha, beta, pl) {
+    if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
+    if (stopS) return 0;
+    var stand = evaluate();
+    if (stand >= beta || pl >= MAXPLY - 4) return stand;
+    if (stand > alpha) alpha = stand;
+    var us = side, start = msp, end = gen(start, G_POW | G_CAPS);
+    msp = end;
+    scoreMoves(start, end, 0, pl);
+    var best = stand;
+    for (var i = start; i < end; i++) {
+      var m = pick(i, end);
+      make(m);
+      if (attacked(ksq[us], side)) { unmake(); continue; }
+      var sc = -qsearch(-beta, -alpha, pl + 1);
+      unmake();
+      if (stopS) { msp = start; return 0; }
+      if (sc > best) {
+        best = sc;
+        if (sc > alpha) { alpha = sc; if (sc >= beta) break; }
+      }
+    }
+    msp = start;
+    return best;
+  }
+
+  function search(depth, alpha, beta, pl) {
+    if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
+    if (stopS) return 0;
+    var us = side, them = us ^ 1;
+    var inChk = attacked(ksq[us], them);
+    if (inChk && pl < MAXPLY - 8) depth++;
+    // repetition inside the search line: no rule ends the game, but such a cycle can only end in a
+    // 50-move draw, so score it as a draw (lets the side ahead avoid perpetual-check loops)
+    computeKey();
+    var k1 = KEYL, k2 = KEYH;
+    PK1[pl] = k1; PK2[pl] = k2;
+    for (var r = pl - 2; r >= 0 && r >= pl - half; r -= 2) if (PK1[r] === k1 && PK2[r] === k2) return 0;
+    for (r = 0; r < repN; r++) {
+      if (repK1[r] === k1 && repK2[r] === k2 && repPly[r] < ply && repPly[r] >= ply - half) return 0;
+    }
+    // status() order: no legal action (checkmate, or stalemate: both lose for the side to move) beats
+    // the 50-move and insufficient-material draws, so search scores those nodes the same way
+    if (half >= 100 || insufficient()) return hasLegal() ? 0 : -MATE + pl;
+    if (depth <= 0) {
+      // frontier: a node in check was extended above, so only stalemate needs a look before quiescence
+      if (!inChk && !mobile()) return -MATE + pl;
+      return qsearch(alpha, beta, pl);
+    }
+    if (pl >= MAXPLY - 4) return evaluate();
+
+    var ti = k1 & TTM, ttm = 0;
+    if (ttFl[ti] !== 0 && ttK1[ti] === k1 && ttK2[ti] === k2) {
+      ttm = ttMv[ti];
+      if (ttDp[ti] >= depth) {
+        var ts = ttSc[ti], fl = ttFl[ti];
+        if (ts > MATE - 1000) ts -= pl; else if (ts < -MATE + 1000) ts += pl;
+        if (fl === 1) return ts;
+        if (fl === 2 && ts >= beta) return ts;
+        if (fl === 3 && ts <= alpha) return ts;
+      }
+    }
+
+    var start = msp, end = gen(start, G_POW);
+    msp = end;
+    scoreMoves(start, end, ttm, pl);
+    var best = -INF, bestM = 0, legal = 0, a0 = alpha;
+    for (var i = start; i < end; i++) {
+      var m = pick(i, end);
+      var quiet = isQuiet(m);
+      make(m);
+      if (attacked(ksq[us], side)) { unmake(); continue; }
+      legal++;
+      var sc;
+      if (legal === 1) sc = -search(depth - 1, -beta, -alpha, pl + 1);
+      else {
+        sc = -search(depth - 1, -alpha - 1, -alpha, pl + 1);
+        if (sc > alpha && sc < beta && !stopS) sc = -search(depth - 1, -beta, -alpha, pl + 1);
+      }
+      unmake();
+      if (stopS) { msp = start; return 0; }
+      if (sc > best) {
+        best = sc; bestM = m;
+        if (sc > alpha) {
+          alpha = sc;
+          if (sc >= beta) {
+            if (quiet) {
+              if (KIL[pl * 2] !== m) { KIL[pl * 2 + 1] = KIL[pl * 2]; KIL[pl * 2] = m; }
+              var hi = (((m >> 21) & 7) << 12) | (m & 4095);
+              HIST[hi] += depth * depth;
+              if (HIST[hi] > 1000000) for (var h = 0; h < HIST.length; h++) HIST[h] >>= 1;
+            }
+            break;
+          }
+        }
+      }
+    }
+    msp = start;
+    // no legal action: checkmate AND stalemate both lose for the side to move (rules version 2)
+    if (legal === 0) return -MATE + pl;
+    var flag = best >= beta ? 2 : (best > a0 ? 1 : 3);
+    var ss = best;
+    if (ss > MATE - 1000) ss += pl; else if (ss < -MATE + 1000) ss -= pl;
+    ttK1[ti] = k1; ttK2[ti] = k2; ttMv[ti] = bestM; ttSc[ti] = ss;
+    ttDp[ti] = depth > 127 ? 127 : depth; ttFl[ti] = flag;
+    return best;
+  }
+
+  function makeRng(seed) {
+    if (seed === undefined || seed === null) return Math.random;
+    var a;
+    if (typeof seed === 'number') a = Math.floor(seed) >>> 0;
+    else {
+      var str = String(seed); a = 2166136261;
+      for (var i = 0; i < str.length; i++) a = Math.imul(a ^ str.charCodeAt(i), 16777619);
+      a >>>= 0;
+    }
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var lastInfo = null;
+
+  function bestAction(st, opts) {
+    opts = opts || {};
+    if (!st || st.end) return null;
+    var t0 = Date.now();
+    var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
+    var tms = +opts.timeMs > 0 ? +opts.timeMs : 1000;
+    var noise = +opts.noise > 0 ? +opts.noise : 0;
+    load(st);
+    computeKey(); PK1[0] = KEYL; PK2[0] = KEYH;
+    // remember this root; collect earlier roots that lie inside the reversible window
+    memK1[memPos] = KEYL; memK2[memPos] = KEYH; memPly[memPos] = ply;
+    memPos = (memPos + 1) % MEMN; if (memCount < MEMN) memCount++;
+    repN = 0;
+    for (i = 0; i < memCount; i++) {
+      if (memPly[i] < ply && memPly[i] >= ply - half) {
+        repK1[repN] = memK1[i]; repK2[repN] = memK2[i]; repPly[repN] = memPly[i]; repN++;
+      }
+    }
+    var rm = legalList(G_POW), n = rm.length, i, j;
+    if (n === 0) return null;
+    if (n === 1) { lastInfo = { depth: 0, score: 0, nodes: 0, ms: Date.now() - t0 }; return toAction(rm[0]); }
+    var rng = makeRng(opts.seed);
+    var jit = new Array(n), order = new Array(n), rsc = new Array(n);
+    for (i = 0; i < n; i++) jit[i] = noise ? Math.round((rng() * 2 - 1) * noise) : 0;
+    ttReset(); KIL.fill(0); HIST.fill(0);
+    for (i = 0; i < n; i++) MB[i] = rm[i];
+    scoreMoves(0, n, 0, 0);
+    for (i = 0; i < n; i++) { order[i] = i; rsc[i] = SB[i]; }
+    order.sort(function (x, y) { return rsc[y] - rsc[x]; });
+    msp = 0;
+    deadline = t0 + tms; stopS = false; nodes = 0;
+    var bestIdx = order[0], bestScore = 0, doneDepth = 0;
+    for (var d = 1; d <= maxD; d++) {
+      var alpha = -INF, iterBest = -1;
+      for (j = 0; j < n; j++) {
+        i = order[j];
+        var jt = jit[i], a0 = alpha - jt, sc;
+        make(rm[i]);
+        if (j === 0) sc = -search(d - 1, -INF, -a0, 1);
+        else {
+          sc = -search(d - 1, -a0 - 1, -a0, 1);
+          if (!stopS && sc > a0) sc = -search(d - 1, -INF, -a0, 1);
+        }
+        unmake();
+        if (stopS) break;
+        sc += jt;
+        rsc[i] = sc;
+        if (sc > alpha) { alpha = sc; iterBest = i; }
+      }
+      if (iterBest >= 0) { bestIdx = iterBest; bestScore = alpha; }
+      if (stopS) break;
+      doneDepth = d;
+      if (alpha - jit[bestIdx] >= MATE - 1000) break;   // forced mate found: shortest one is final
+      if (Date.now() - t0 > tms * 0.45) break;          // next iteration would not finish
+      var bI = bestIdx;
+      order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
+    }
+    load(st);
+    lastInfo = { depth: doneDepth, score: bestScore, nodes: nodes, ms: Date.now() - t0 };
+    return toAction(rm[bestIdx]);
+  }
+
+  /* ---------------- public API ---------------- */
+  function name(sq) { return FILES.charAt(sq & 7) + ((sq >> 3) + 1); }
+  function sqOf(s) {
+    s = String(s || '').toLowerCase();
+    var f = FILES.indexOf(s.charAt(0)), r = parseInt(s.charAt(1), 10) - 1;
+    if (f < 0 || !(r >= 0 && r < 8) || s.length !== 2) return -1;
+    return r * 8 + f;
+  }
+
+  function newGame() {
+    return {
+      b: 'RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr',
+      turn: 'w', pw: { w: 1, b: 0 }, cs: 'KQkq', ep: -1, frz: [], wd: [], half: 0, ply: 0,
+      caps: { w: '', b: '' }, last: null, end: null
+    };
+  }
+
+  function legalActions(st, opts) {
+    if (st.end) return [];
+    load(st);
+    var lst = legalList(opts && opts.powers === false ? 0 : G_POW);
+    var out = new Array(lst.length);
+    for (var i = 0; i < lst.length; i++) out[i] = toAction(lst[i]);
+    return out;
+  }
+
+  function actionsFrom(st, sq) {
+    return legalActions(st).filter(function (a) { return a.from === sq; });
+  }
+
+  function nz(v) { return v === undefined || v === null ? null : v; }
+  // a = a legal action, b = the query. A Pierce's screen follows from its from/to, so `over` may be left
+  // out of the query; when given it must match.
+  function sameAction(a, b) {
+    return a.t === b.t && nz(a.from) === nz(b.from) && nz(a.to) === nz(b.to) && nz(a.mid) === nz(b.mid) &&
+      nz(a.target) === nz(b.target) && nz(a.promo) === nz(b.promo) &&
+      (nz(b.over) === null || nz(a.over) === nz(b.over));
+  }
+
+  function isLegal(st, a) {
+    if (!a || typeof a !== 'object') return false;
+    var lst = legalActions(st);
+    for (var i = 0; i < lst.length; i++) if (sameAction(lst[i], a)) return true;
+    return false;
+  }
+
+  function apply(st, a) {
+    load(st);
+    var m = fromAction(a);
+    var act = toAction(m);
+    var mover = side;
+    make(m);
+    var cap = U_CAP[usp - 1];
+    var caps = { w: (st.caps && st.caps.w) || '', b: (st.caps && st.caps.b) || '' };
+    if (cap) { if (mover === 0) caps.w += PCH.charAt(cap); else caps.b += PCH.charAt(cap); }
+    return exportState(caps, act, null);
+  }
+
+  function inCheck(st, s) {
+    load(st);
+    var who = s === undefined || s === null ? side : (s === 'b' || s === 1 ? 1 : 0);
+    return attacked(ksq[who], who ^ 1);
+  }
+
+  function status(st) {
+    load(st);
+    var check = attacked(ksq[side], side ^ 1);
+    if (st.end) return { over: true, result: st.end.result, reason: 'resign', check: check };
+    if (!hasLegal()) {
+      // the side to move loses: checkmate, or stalemate (a win for the side that delivered it since v2)
+      return { over: true, result: side ? '1-0' : '0-1', reason: check ? 'checkmate' : 'stalemate', check: check };
+    }
+    if (half >= 100) return { over: true, result: '1/2-1/2', reason: 'fifty', check: check };
+    if (insufficient()) return { over: true, result: '1/2-1/2', reason: 'material', check: check };
+    return { over: false, result: null, reason: null, check: check };
+  }
+
+  function cloneState(st) {
+    return {
+      b: st.b, turn: st.turn, pw: { w: st.pw.w, b: st.pw.b }, cs: st.cs, ep: st.ep,
+      frz: [], wd: [], half: st.half, ply: st.ply,   // always empty since rules version 2
+      caps: { w: st.caps.w, b: st.caps.b },
+      last: st.last ? normAction(st.last) : null,
+      end: st.end ? { result: st.end.result, reason: st.end.reason } : null
+    };
+  }
+
+  function resign(st, s) {
+    var who = s === undefined || s === null ? st.turn : (s === 'b' || s === 1 ? 'b' : 'w');
+    var n = cloneState(st);
+    n.ply = st.ply + 1;
+    n.end = { result: who === 'w' ? '0-1' : '1-0', reason: 'resign' };
+    return n;
+  }
+
+  function notation(st, a) {
+    // v1 actions (in a saved game's history) are only named, never applied
+    if (a && a.t === 'ward') return 'Ward B' + name(a.from & 63) + '\u2192' + name(a.target & 63);
+    if (a && a.t === 'freeze') return 'Freeze Q' + name(a.from & 63) + '\u2192' + name(a.target & 63);
+    load(st);
+    var m = fromAction(a);
+    var kind = (m >> 21) & 7, from = m & 63, to = (m >> 6) & 63, promo = (m >> 18) & 7;
+    var pc = bd[from], ty = pc & 7, txt;
+    var DASH = '\u2013', TIMES = '\u00d7', ARROW = '\u2192', BOTH = '\u2194';
+    if (kind === K_MOVE) {
+      var flag = (m >> 24) & 3, capt = flag === F_EP || bd[to] !== 0;
+      if (flag === F_CASTLE) txt = to > from ? 'O-O' : 'O-O-O';
+      else if (ty === 1) {
+        txt = (capt ? FILES.charAt(from & 7) + 'x' : '') + name(to) + (promo ? '=' + LET.charAt(promo) : '');
+      } else {
+        var lst = legalList(0), amb = false, sameF = false, sameR = false;
+        for (var i = 0; i < lst.length; i++) {
+          var om = lst[i], of = om & 63;
+          if (of !== from && ((om >> 6) & 63) === to && bd[of] === pc) {
+            amb = true;
+            if ((of & 7) === (from & 7)) sameF = true;
+            if ((of >> 3) === (from >> 3)) sameR = true;
+          }
+        }
+        var dis = '';
+        if (amb) dis = !sameF ? FILES.charAt(from & 7) : (!sameR ? String((from >> 3) + 1) : name(from));
+        txt = LET.charAt(ty) + dis + (capt ? 'x' : '') + name(to);
+      }
+    } else if (kind === K_CHARGE) {
+      txt = 'Charge ' + name(from) + DASH + name(to) + (promo ? '=' + LET.charAt(promo) : '');
+    } else if (kind === K_LEAP) {
+      txt = 'Leap N' + name(from) + DASH + name((m >> 12) & 63) + (bd[to] !== 0 ? TIMES : DASH) + name(to);
+    } else if (kind === K_CONVERT) txt = 'Convert B' + name(from) + ARROW + name(to);
+    else if (kind === K_CANNON) txt = 'Cannon R' + name(from) + TIMES + name(to);
+    else if (kind === K_PIERCE) txt = 'Pierce Q' + name(from) + TIMES + name(to);
+    else txt = 'Swap K' + name(from) + BOTH + name(to);
+    var after = apply(st, a);
+    var s2 = status(after);
+    if (s2.reason === 'checkmate') txt += '#';
+    else if (s2.check) txt += '+';
+    return txt;
+  }
+
+  function normAction(a) {
+    var o = { t: a.t, from: a.from };
+    if (a.mid !== undefined && a.mid !== null) o.mid = a.mid;
+    if (a.over !== undefined && a.over !== null) o.over = a.over;
+    if (a.to !== undefined && a.to !== null) o.to = a.to;
+    if (a.target !== undefined && a.target !== null) o.target = a.target;
+    if (a.promo) o.promo = a.promo;
+    if (a.cap) o.cap = true;
+    if (a.castle) o.castle = a.castle;
+    if (a.ep) o.ep = true;
+    return o;
+  }
+
+  function encode(st) { return JSON.stringify(cloneState(st)); }
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+  // `last` of a saved state; v1 'ward' / 'freeze' actions are still accepted there
+  function validAction(a) {
+    if (!a || typeof a !== 'object' || !isInt(a.from, 0, 63)) return false;
+    if (KIND_NAME.indexOf(a.t) < 0 && LEGACY.indexOf(a.t) < 0) return false;
+    if (a.t === 'move' || a.t === 'charge') {
+      if (!isInt(a.to, 0, 63)) return false;
+      if (a.promo !== undefined && 'QRBN'.indexOf(a.promo) < 0) return false;
+      if (a.castle !== undefined && a.castle !== 'K' && a.castle !== 'Q') return false;
+    } else if (a.t === 'leap') {
+      if (!isInt(a.to, 0, 63) || !isInt(a.mid, 0, 63)) return false;
+    } else if (a.t === 'pierce') {
+      if (!isInt(a.to, 0, 63) || !isInt(a.over, 0, 63)) return false;
+    } else if (!isInt(a.target, 0, 63)) return false;
+    return true;
+  }
+  function validState(o) {
+    if (!o || typeof o !== 'object') return false;
+    if (typeof o.b !== 'string' || o.b.length !== 64 || !/^[.PNBRQKpnbrqk]{64}$/.test(o.b)) return false;
+    var wk = o.b.split('K').length - 1, bk = o.b.split('k').length - 1;
+    if (wk !== 1 || bk !== 1) return false;
+    if (/[Pp]/.test(o.b.slice(0, 8)) || /[Pp]/.test(o.b.slice(56))) return false;
+    if (o.turn !== 'w' && o.turn !== 'b') return false;
+    if (!o.pw || !isInt(o.pw.w, 0, MAXP) || !isInt(o.pw.b, 0, MAXP)) return false;
+    if (typeof o.cs !== 'string' || !/^K?Q?k?q?$/.test(o.cs)) return false;
+    if (!isInt(o.ep, -1, 63)) return false;
+    // frz / wd: always [] since rules version 2. A v1 save may hold frozen / warded squares: they are
+    // checked for shape like before (garbage is still rejected) and then cleared by cloneState().
+    var frz = o.frz === undefined ? [] : o.frz, wd = o.wd === undefined ? [] : o.wd, i;
+    if (!Array.isArray(frz) || !Array.isArray(wd) || frz.length > 8 || wd.length > 8) return false;
+    for (i = 0; i < frz.length; i++) if (!isInt(frz[i], 0, 63) || 'Kk'.indexOf(o.b.charAt(frz[i])) >= 0) return false;
+    for (i = 0; i < wd.length; i++) if (!isInt(wd[i], 0, 63) || 'Kk'.indexOf(o.b.charAt(wd[i])) >= 0) return false;
+    if (!isInt(o.half, 0, 100000) || !isInt(o.ply, 0, 1000000)) return false;
+    if (!o.caps || typeof o.caps.w !== 'string' || typeof o.caps.b !== 'string') return false;
+    if (!/^[PNBRQpnbrq]{0,40}$/.test(o.caps.w) || !/^[PNBRQpnbrq]{0,40}$/.test(o.caps.b)) return false;
+    if (o.last !== null && o.last !== undefined && !validAction(o.last)) return false;
+    if (o.end !== null && o.end !== undefined) {
+      if (typeof o.end !== 'object' || ['1-0', '0-1', '1/2-1/2'].indexOf(o.end.result) < 0 || o.end.reason !== 'resign') return false;
+    }
+    return true;
+  }
+
+  function decode(str) {
+    var o = typeof str === 'string' ? JSON.parse(str) : str;
+    if (!validState(o)) throw new Error('PowerChess: invalid state');
+    if (o.last === undefined) o.last = null;
+    if (o.end === undefined) o.end = null;
+    return cloneState(o);
+  }
+
+  function perftRec(depth, mode) {
+    var start = msp, end = gen(start, mode), cnt = 0;
+    msp = end;
+    for (var i = start; i < end; i++) {
+      make(MB[i]);
+      if (!moverExposed()) cnt += depth <= 1 ? 1 : perftRec(depth - 1, mode);
+      unmake();
+    }
+    msp = start;
+    return cnt;
+  }
+
+  function perft(st, depth, opts) {
+    load(st);
+    if (depth <= 0) return 1;
+    return perftRec(depth, opts && opts.powers === false ? 0 : G_POW);
+  }
+
+  function evaluateState(st) { load(st); return evaluate(); }
+
+  function fromFEN(fen, p) {
+    var parts = String(fen).trim().split(/\s+/);
+    var rows = parts[0].split('/');
+    if (rows.length !== 8) throw new Error('PowerChess: bad FEN');
+    var b = new Array(64);
+    for (var i = 0; i < 64; i++) b[i] = '.';
+    for (var r = 0; r < 8; r++) {
+      var rank = 7 - r, f = 0, row = rows[r];
+      for (var j = 0; j < row.length; j++) {
+        var ch = row.charAt(j);
+        if (ch >= '1' && ch <= '8') f += ch.charCodeAt(0) - 48;
+        else { if (f < 8) b[rank * 8 + f] = ch; f++; }
+      }
+    }
+    var turn = parts[1] === 'b' ? 'b' : 'w';
+    var c = parts[2] && parts[2] !== '-' ? csStr(csBits(parts[2])) : '';
+    var e = parts[3] && parts[3] !== '-' ? sqOf(parts[3]) : -1;
+    var hm = parseInt(parts[4], 10) || 0, fm = parseInt(parts[5], 10) || 1;
+    p = p || {};
+    return {
+      b: b.join(''), turn: turn, pw: { w: clampP(p.w), b: clampP(p.b) }, cs: c, ep: e, frz: [], wd: [],
+      half: hm, ply: (fm - 1) * 2 + (turn === 'b' ? 1 : 0), caps: { w: '', b: '' }, last: null, end: null
+    };
+  }
+
+  function toFEN(st) {
+    var rows = [];
+    for (var r = 7; r >= 0; r--) {
+      var row = '', e = 0;
+      for (var f = 0; f < 8; f++) {
+        var ch = st.b.charAt(r * 8 + f);
+        if (ch === '.') e++;
+        else { if (e) { row += e; e = 0; } row += ch; }
+      }
+      if (e) row += e;
+      rows.push(row);
+    }
+    return rows.join('/') + ' ' + st.turn + ' ' + (st.cs || '-') + ' ' + (st.ep >= 0 ? name(st.ep) : '-') +
+      ' ' + st.half + ' ' + (Math.floor(st.ply / 2) + 1);
+  }
+
+  var api = {
+    COST: COST, MAXP: MAXP, POWERS: POWERS,
+    name: name, sq: sqOf,
+    newGame: newGame,
+    legalActions: legalActions,
+    actionsFrom: actionsFrom,
+    apply: apply,
+    isLegal: isLegal,
+    inCheck: inCheck,
+    status: status,
+    resign: resign,
+    notation: notation,
+    encode: encode,
+    decode: decode,
+    perft: perft,
+    evaluate: evaluateState,
+    bestAction: bestAction,
+    fromFEN: fromFEN,
+    toFEN: toFEN,
+    searchInfo: function () { return lastInfo; }
+  };
+  return api;
+}
+if (typeof module !== 'undefined') module.exports = PowerChess;

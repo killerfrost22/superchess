@@ -1,2 +1,54 @@
-# superchess
-A super gamemode for a regular chess game
+# Power Chess
+
+An original chess variant: normal chess, plus every piece type has one special power.
+Each side fills a power meter (0–10) and spends it on powers. Play against a bot
+(Easy, Medium or Hard), two players on one device, or online with a friend.
+
+## Play
+
+Open `index.html` in any modern browser. It is a single self-contained file: the bot and
+two players on one device work anywhere. Online play with a friend uses the claude.ai
+artifact runtime, so it only works on the published claude.ai page.
+
+## Rules in short
+
+Standard chess, with one change: on your turn you take exactly one action, either a normal
+move or one power you can afford. You gain +1 power at the start of each of your turns and
++1 for every capture.
+
+| Piece  | Power      | Cost | Effect |
+|--------|------------|------|--------|
+| Pawn   | Charge     | 1 | Move straight forward two squares from any rank other than its starting rank. |
+| Knight | Leap       | 2 | Make two knight jumps in one turn; the second may capture. |
+| Bishop | Convert    | 4 | A diagonally touching enemy pawn switches to your side. |
+| Rook   | Cannon     | 4 | Destroy the first piece along a rank or file if it is an enemy within 4 squares. |
+| Queen  | Pierce     | 3 | Jump over exactly one piece and capture the enemy piece behind it. |
+| King   | Royal swap | 3 | Swap places with a friendly non-pawn piece within 2 squares. |
+
+Powers never capture a king. Stalemating your opponent wins the game. The full rules,
+including exact edge cases, are in [SPEC.md](SPEC.md).
+
+## Project layout
+
+| File | What it is |
+|------|------------|
+| `engine.js` | Rules and bot: one self-contained `PowerChess()` function (also runs in a Web Worker). |
+| `ui.html` | The page template; `build.js` inlines the engine at its `/*__ENGINE__*/` marker. |
+| `index.html` | The built, playable page. |
+| `build.js` | `node build.js` rebuilds `index.html` from `engine.js` and `ui.html`. |
+| `test-engine.js` | Engine tests, including perft counts for standard chess positions. |
+| `tests/` | Edge-case, fuzz, bot and browser tests (the browser tests need Playwright). |
+| `AGENTS.md` | How the code fits together, how to test, and the rules for changes. |
+| `SPEC.md`, `MODES.md`, `ONLINE-FIX.md` | Rules and design notes. |
+
+## Develop
+
+Requires Node.js. Coding agents: start with [AGENTS.md](AGENTS.md).
+
+```sh
+npm install                       # Playwright, for the browser tests
+npx playwright install chromium
+npm run build                     # rebuild index.html after editing engine.js or ui.html
+npm run test:engine               # fast engine tests, no browser
+npm test                          # everything (about 8–10 minutes)
+```

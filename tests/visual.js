@@ -1,0 +1,1171 @@
+// Visual / layout / UX / accessibility review of the built index.html.
+// Run: node tests/visual.js            (exits non-zero if any check fails)
+//      ONLY=contrast node tests/visual.js  (only steps whose name matches the regex)
+//      node tests/visual.js --quick    (skips the full-page screenshots)
+// Screenshots go to shots/review-*.png. Every check prints "ok" or "FAIL"; "note" lines are measurements only.
+'use strict';
+const { chromium } = require('playwright');
+const path = require('path');
+const fs = require('fs');
+const E = require('../engine.js')();
+
+const URL = 'file://' + path.resolve(__dirname, '../index.html');
+const SHOTS = path.resolve(__dirname, '../shots');
+fs.mkdirSync(SHOTS, { recursive: true });
+const KEY = 'powerchess.v1';
+const QUICK = process.argv.includes('--quick');
+
+const VIEWPORTS = [[360, 740], [390, 844], [720, 900], [1280, 800], [1600, 1000]];
+const THEMES = ['light', 'dark', 'auto-dark']; // auto-dark = no data-theme, prefers-color-scheme: dark
+
+let failures = 0, passes = 0;
+const failList = [];
+function check(name, cond, detail) {
+  if (cond) { passes++; console.log('  ok    ' + name); }
+  else {
+    failures++;
+    const d = detail !== undefined ? '  -> ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : '';
+    failList.push(name + d);
+    console.log('  FAIL  ' + name + d);
+  }
+}
+function note(msg) { console.log('  note  ' + msg); }
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null; // ONLY=contrast node tests/visual.js runs matching steps
+async function step(name, fn) {
+  if (ONLY && !ONLY.test(name)) return;
+  console.log('\n# ' + name);
+  try { await fn(); } catch (e) { failures++; failList.push(name + ' (exception) ' + (e && e.message)); console.log('  FAIL (exception) ' + name + ': ' + (e && e.stack || e)); }
+}
+
+/* ---------- positions ---------- */
+function boardFromRows(rows) { let out = ''; for (let r = 0; r < 8; r++) out += rows[7 - r]; return out; }
+function mk(rows, extra) { return Object.assign(E.newGame(), { b: boardFromRows(rows), cs: '', ply: 20 }, extra); }
+const sq = (n) => E.sq(n);
+function saveData(mode, states, settings) {
+  return JSON.stringify({ v: 2, mode, settings: Object.assign({ diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, flipped: false, name: '', hostSide: 'w' }, settings || {}), history: states.map((s) => E.encode(s)), online: null });
+}
+// White can use every power here.
+const RICH = mk([
+  'r..qk..r',
+  'ppp..ppp',
+  '...n....',
+  '........',
+  'n.B.....',
+  '....P...',
+  '.PP..PPP',
+  'RN.QK.NR'
+], { pw: { w: 10, b: 10 }, cs: 'Kkq' });
+// White's queen can Pierce from d1: d8 over the d6 knight, a4 over the c2 pawn.
+const PIERCE_A4 = { t: 'pierce', from: sq('d1'), over: sq('c2'), to: sq('a4'), cap: true };
+// White's c4 bishop can Convert the black d5 pawn.
+const CONV = mk([
+  'r...k..r',
+  'pp...ppp',
+  '..n.....',
+  '...p....',
+  '..B.....',
+  '........',
+  'PPPP.PPP',
+  'RN.QK.NR'
+], { pw: { w: 8, b: 4 } });
+// Three white pawns ready to promote.
+const PROMO = mk([
+  '........',
+  'P...P..P',
+  '...k....',
+  '........',
+  '........',
+  '........',
+  '........',
+  'K.......'
+], { pw: { w: 0, b: 0 } });
+// Black promotes on rank 1 (board shown from Black's side).
+const PROMO_B = mk([
+  'k.......',
+  '........',
+  '........',
+  '........',
+  '........',
+  '...K....',
+  'p...p..p',
+  '........'
+], { pw: { w: 0, b: 0 }, turn: 'b' });
+// Mate in one for White: Ra1-a8#.
+const MATE1 = mk(['......k.', '.....ppp', '........', '........', '........', '........', '.....PPP', 'R.....K.'], { pw: { w: 1, b: 0 } });
+
+/* ---------- page helpers ---------- */
+const pageErrors = [];
+async function newPage(browser, o) {
+  o = o || {};
+  const ctx = await browser.newContext({
+    viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1,
+    colorScheme: o.colorScheme || 'light', reducedMotion: o.reducedMotion || 'no-preference'
+  });
+  await ctx.addInitScript(() => { window.claude = { use: async () => null }; });
+  if (o.theme === 'light' || o.theme === 'dark') {
+    await ctx.addInitScript((t) => {
+      const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
+      if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
+    }, o.theme);
+  }
+  if (o.seed) await ctx.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [KEY, o.seed]);
+  const page = await ctx.newPage();
+  const tag = o.tag || 'page';
+  page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(tag + ' console: ' + m.text()); });
+  page.on('pageerror', (e) => pageErrors.push(tag + ' pageerror: ' + e.message));
+  await page.goto(URL);
+  await page.waitForSelector('#sq-e2');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(250);
+  return { ctx, page };
+}
+function themeOpts(theme) { return theme === 'auto-dark' ? { colorScheme: 'dark' } : { theme, colorScheme: 'light' }; }
+async function readSave(page) { return page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, KEY); }
+async function histLen(page) { const d = await readSave(page); return d && d.history ? d.history.length : 0; }
+async function curState(page) { const d = await readSave(page); return E.decode(d.history[d.history.length - 1]); }
+async function waitHist(page, n, timeout) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (timeout || 8000)) { if (await histLen(page) >= n) return true; await page.waitForTimeout(50); }
+  return false;
+}
+async function clickSq(page, name) { await page.click('#sq-' + name); }
+async function txt(page, sel) { return ((await page.textContent(sel)) || '').replace(/\s+/g, ' ').trim(); }
+async function shot(page, name, full) {
+  const file = path.join(SHOTS, 'review-' + name + '.png');
+  await page.screenshot({ path: file, fullPage: !!full });
+  return file;
+}
+
+/* ---------- in-page audit helpers (installed once per page) ---------- */
+async function installAudit(page) {
+  await page.evaluate(() => {
+    if (window.__au) return;
+    const A = {};
+    A.parse = (c) => {
+      if (!c) return null;
+      let m = c.match(/rgba?\(([^)]+)\)/);
+      if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+      m = c.match(/color\(srgb ([^)]+)\)/);
+      if (m) { const p = m[1].split(/[\s/]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+      return null;
+    };
+    A.gradAvg = (img) => {
+      // average of the colour stops in gradient layers (ignores url() layers)
+      const cols = (img.match(/(rgba?\([^)]+\)|color\(srgb [^)]+\))/g) || []).map(A.parse).filter(Boolean);
+      if (!cols.length) return null;
+      const s = cols.reduce((o, c) => ({ r: o.r + c.r, g: o.g + c.g, b: o.b + c.b, a: o.a + c.a }), { r: 0, g: 0, b: 0, a: 0 });
+      const n = cols.length; return { r: s.r / n, g: s.g / n, b: s.b / n, a: s.a / n };
+    };
+    A.over = (top, bot) => { const a = top.a + bot.a * (1 - top.a); if (a === 0) return { r: 0, g: 0, b: 0, a: 0 }; return { r: (top.r * top.a + bot.r * bot.a * (1 - top.a)) / a, g: (top.g * top.a + bot.g * bot.a * (1 - top.a)) / a, b: (top.b * top.a + bot.b * bot.a * (1 - top.a)) / a, a }; };
+    A.bgOf = (el) => {
+      const layers = [];
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.backgroundImage && cs.backgroundImage !== 'none') { const g = A.gradAvg(cs.backgroundImage); if (g && g.a > 0) layers.push(g); }
+        const c = A.parse(cs.backgroundColor);
+        if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
+      }
+      let base = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 1; i >= 0; i--) base = A.over(layers[i], base);
+      return base;
+    };
+    A.opacity = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+    A.lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    A.ratio = (a, b) => { const x = A.lum(a), y = A.lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    A.contrast = (el) => {
+      const cs = getComputedStyle(el);
+      const bg = A.bgOf(el);
+      const fg0 = A.parse(cs.color);
+      const fg = Object.assign({}, fg0, { a: fg0.a * A.opacity(el) });
+      const fgOn = A.over(fg, bg);
+      const fs = parseFloat(cs.fontSize), fw = Number(cs.fontWeight) || 400;
+      const large = fs >= 24 || (fs >= 18.66 && fw >= 700);
+      const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+      return { ratio: Math.round(A.ratio(fgOn, bg) * 100) / 100, need: large ? 3 : 4.5, fg: hex(fgOn), bg: hex(bg), fs, fw };
+    };
+    A.vis = (el) => {
+      if (!el || !el.isConnected) return false;
+      if (el.closest('[hidden]')) return false;
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false; }
+      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+    };
+    A.path = (el) => {
+      const parts = [];
+      for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
+        let s = e.tagName.toLowerCase();
+        if (e.id) { s += '#' + e.id; parts.unshift(s); break; }
+        if (e.classList.length) s += '.' + [...e.classList].slice(0, 2).join('.');
+        parts.unshift(s);
+      }
+      return parts.join(' > ');
+    };
+    A.textNodes = () => {
+      const out = [];
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) {
+        const n = w.currentNode;
+        if (!n.nodeValue.trim()) continue;
+        const el = n.parentElement;
+        if (!el || el.closest('script,style,svg.sprites')) continue;
+        if (!A.vis(el)) continue;
+        const rg = document.createRange(); rg.selectNodeContents(n);
+        const rects = [...rg.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
+        if (!rects.length) continue;
+        out.push({ n, el, rects, text: n.nodeValue.trim() });
+      }
+      return out;
+    };
+    window.__au = A;
+  });
+}
+
+// Layout audit for the current page state.
+async function layoutAudit(page) {
+  await installAudit(page);
+  return page.evaluate(() => {
+    const A = window.__au;
+    const vw = innerWidth, vh = innerHeight;
+    const out = {};
+    out.hscroll = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - vw;
+    const bd = document.getElementById('board').getBoundingClientRect();
+    const fr = document.getElementById('frame').getBoundingClientRect();
+    const inView = (r) => Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    out.board = {
+      w: Math.round(bd.width), top: Math.round(bd.top), bottom: Math.round(bd.bottom),
+      squares: Math.round(inView(bd) / (vw * vh) * 100), housing: Math.round(inView(fr) / (vw * vh) * 100),
+      widthPct: Math.round(fr.width / vw * 100), heightPct: Math.round(fr.height / vh * 100),
+      fullyVisible: bd.top >= 0 && bd.bottom <= vh, sq: Math.round(bd.width / 8 * 10) / 10
+    };
+    const pb = document.getElementById('panel-bottom').getBoundingClientRect();
+    out.bottomPanelVisible = pb.bottom <= vh + 0.5;
+    const h1 = document.querySelector('claude-header h1');
+    out.h1 = { fs: parseFloat(getComputedStyle(h1).fontSize), family: getComputedStyle(h1).fontFamily };
+    out.headerDisplay = getComputedStyle(document.querySelector('claude-header')).display;
+    // text audit
+    const tn = A.textNodes();
+    const small = [], clipped = [], tracked = [], upper = [];
+    const seenEl = new Set();
+    for (const t of tn) {
+      const cs = getComputedStyle(t.el);
+      const fs = parseFloat(cs.fontSize);
+      if (fs < 13 && !seenEl.has(t.el)) small.push(A.path(t.el) + ' "' + t.text.slice(0, 24) + '" ' + fs + 'px');
+      if (cs.letterSpacing !== 'normal' && parseFloat(cs.letterSpacing) > 0.2 && !seenEl.has(t.el)) tracked.push(A.path(t.el) + ' ' + cs.letterSpacing);
+      if (cs.textTransform === 'uppercase' && !seenEl.has(t.el)) upper.push(A.path(t.el));
+      seenEl.add(t.el);
+      // clipped: text extends past an ancestor that clips, or the element itself shows an ellipsis
+      if (t.el.scrollWidth > t.el.clientWidth + 1 && /hidden|clip/.test(cs.overflowX)) clipped.push(A.path(t.el) + ' "' + t.text.slice(0, 30) + '" (' + t.el.scrollWidth + '>' + t.el.clientWidth + ')');
+      else {
+        for (let e = t.el.parentElement; e && e !== document.body; e = e.parentElement) {
+          const ec = getComputedStyle(e);
+          if (!/hidden|clip|auto|scroll/.test(ec.overflowX + ec.overflowY)) continue;
+          if (/auto|scroll/.test(ec.overflowX + ec.overflowY)) break; // scroll containers are allowed to scroll
+          const er = e.getBoundingClientRect();
+          const bad = t.rects.some((r) => r.right > er.right + 1 || r.left < er.left - 1 || r.bottom > er.bottom + 2 || r.top < er.top - 2);
+          if (bad) { clipped.push(A.path(t.el) + ' "' + t.text.slice(0, 30) + '" clipped by ' + A.path(e)); break; }
+        }
+      }
+    }
+    out.small = small; out.clipped = clipped; out.tracked = tracked; out.upper = upper;
+    // overlapping text (different text nodes whose boxes intersect)
+    const overlaps = [];
+    for (let i = 0; i < tn.length; i++) for (let j = i + 1; j < tn.length; j++) {
+      const a = tn[i], b = tn[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      for (const ra of a.rects) for (const rb of b.rects) {
+        const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+        const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (w > 2 && h > 3) overlaps.push('"' + a.text.slice(0, 18) + '" x "' + b.text.slice(0, 18) + '"');
+      }
+    }
+    out.overlaps = [...new Set(overlaps)].slice(0, 10);
+    // emoji
+    out.emoji = (document.body.innerText.match(/\p{Extended_Pictographic}/gu) || []).filter((c) => !/[©®™]/.test(c));
+    // columns end together (wide layout)
+    const col = document.querySelector('.board-col').getBoundingClientRect();
+    const log = document.querySelector('.log').getBoundingClientRect();
+    const stt = document.getElementById('status').getBoundingClientRect();
+    out.cols = { boardTop: Math.round(col.top), boardBottom: Math.round(col.bottom), statusTop: Math.round(stt.top), logBottom: Math.round(log.bottom), side: stt.left > col.right };
+    // guide section
+    const g = document.getElementById('guide').getBoundingClientRect();
+    out.guide = { w: Math.round(g.width), cards: document.querySelectorAll('#pgrid > *').length, left: Math.round(g.left) };
+    // promo etc not here
+    return out;
+  });
+}
+
+// Contrast: text colour from computed style; background sampled from a screenshot of the element with its text hidden
+// (handles gradients, velvet noise and translucent layers).
+async function contrastOf(page, selectors) {
+  await installAudit(page);
+  const out = [];
+  for (const s of selectors) {
+    const info = await page.evaluate((sel) => {
+      const A = window.__au;
+      document.querySelectorAll('[data-cx]').forEach((e) => e.removeAttribute('data-cx'));
+      const el = [...document.querySelectorAll(sel)].find((e) => A.vis(e) && e.textContent.trim());
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const fg = A.parse(cs.color); fg.a *= A.opacity(el);
+      const fs = parseFloat(cs.fontSize), fw = Number(cs.fontWeight) || 400;
+      el.setAttribute('data-cx', '1');
+      el.__saved = [el.style.color, el.style.textShadow, el.style.webkitTextFillColor];
+      el.style.setProperty('color', 'transparent', 'important');
+      el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+      el.style.setProperty('text-shadow', 'none', 'important');
+      for (const k of el.querySelectorAll('*')) { k.style.setProperty('color', 'transparent', 'important'); k.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); }
+      return { fg, fs, fw, text: el.textContent.trim().slice(0, 30) };
+    }, s);
+    if (!info) { out.push({ sel: s, missing: true }); continue; }
+    let buf = null;
+    try { buf = await page.locator('[data-cx="1"]').screenshot({ animations: 'disabled', timeout: 5000 }); } catch (e) { buf = null; }
+    const bg = await page.evaluate(async (b64) => {
+      const el = document.querySelector('[data-cx="1"]');
+      if (el) {
+        el.style.removeProperty('color'); el.style.removeProperty('-webkit-text-fill-color'); el.style.removeProperty('text-shadow');
+        for (const k of el.querySelectorAll('*')) { k.style.removeProperty('color'); k.style.removeProperty('-webkit-text-fill-color'); }
+        el.removeAttribute('data-cx');
+      }
+      if (!b64) return null;
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      const px = [];
+      for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
+      const L = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+      px.sort((a, b) => L(a) - L(b));
+      const med = px[Math.floor(px.length / 2)];
+      return { r: med[0], g: med[1], b: med[2], a: 1 };
+    }, buf ? buf.toString('base64') : null);
+    if (!bg) { out.push({ sel: s, missing: true }); continue; }
+    const r = await page.evaluate(([fg, bg]) => { const A = window.__au; const on = A.over(fg, bg); const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); return { ratio: Math.round(A.ratio(on, bg) * 100) / 100, fg: hex(on), bg: hex(bg) }; }, [info.fg, bg]);
+    const large = info.fs >= 24 || (info.fs >= 18.66 && info.fw >= 700);
+    out.push({ sel: s, text: info.text, ratio: r.ratio, need: large ? 3 : 4.5, fg: r.fg, bg: r.bg, fs: info.fs, fw: info.fw });
+  }
+  return out;
+}
+function reportContrast(label, rows) {
+  for (const r of rows) {
+    if (r.missing) { note(label + ' contrast: ' + r.sel + ' not visible in this state'); continue; }
+    check(label + ' contrast ' + r.sel + ' ' + r.ratio + ':1 (' + r.fg + ' on ' + r.bg + ', ' + r.fs + 'px) >= ' + r.need, r.ratio >= r.need, '"' + r.text + '"');
+  }
+}
+
+/* ======================================================================= */
+(async () => {
+  const browser = await chromium.launch();
+  const t0 = Date.now();
+
+  /* ---------- 1. screenshots + layout audit at every size and theme ---------- */
+  const layoutRows = [];
+  for (const [w, h] of VIEWPORTS) {
+    for (const theme of THEMES) {
+      await step('Layout ' + w + 'x' + h + ' ' + theme, async () => {
+        const { ctx, page } = await newPage(browser, Object.assign({ viewport: { width: w, height: h }, tag: w + theme }, themeOpts(theme)));
+        const name = w + 'x' + h + '-' + theme;
+        await shot(page, name);
+        if (!QUICK) await shot(page, name + '-full', true);
+        const L = await layoutAudit(page);
+        layoutRows.push([name, L]);
+        check(name + ': no sideways scroll', L.hscroll <= 0, L.hscroll + 'px');
+        check(name + ': header is flex', L.headerDisplay === 'flex', L.headerDisplay);
+        check(name + ': title 32-44px', L.h1.fs >= 32 && L.h1.fs <= 44, L.h1.fs);
+        check(name + ': title uses Cinzel', /Cinzel/.test(L.h1.family), L.h1.family);
+        check(name + ': no visible text below 13px', L.small.length === 0, L.small.slice(0, 8).join(' | '));
+        check(name + ': no clipped text', L.clipped.length === 0, L.clipped.slice(0, 6).join(' | '));
+        check(name + ': no overlapping text', L.overlaps.length === 0, L.overlaps.join(' | '));
+        check(name + ': no tracked capitals', L.tracked.length === 0, L.tracked.join(' | '));
+        check(name + ': no emoji', L.emoji.length === 0, L.emoji.join(' '));
+        check(name + ': whole board on the first screen', L.board.fullyVisible, L.board);
+        check(name + ': your panel on the first screen', L.bottomPanelVisible);
+        if (w >= 960) {
+          check(name + ': side column top aligns with board column', Math.abs(L.cols.statusTop - L.cols.boardTop) <= 2, L.cols);
+          check(name + ': side column ends with the board column', Math.abs(L.cols.logBottom - L.cols.boardBottom) <= 2, L.cols);
+          check(name + ': board housing is the hero (>= 35% of first screen)', L.board.housing >= 35, L.board);
+        } else {
+          check(name + ': board fills the width on narrow screens (>= 88%)', L.board.widthPct >= 88 || w > 640, L.board);
+        }
+        check(name + ': guide section full width', Math.abs(L.guide.w - w) <= 1 && L.guide.left === 0, L.guide);
+        check(name + ': six power cards', L.guide.cards === 6, L.guide.cards);
+        note(name + ' board ' + JSON.stringify(L.board));
+        await ctx.close();
+      });
+    }
+  }
+
+  /* ---------- 2. sprites: every <use> resolves and pieces have shading + cast shadow ---------- */
+  await step('Piece sprites', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'sprites' });
+    const r = await page.evaluate(() => {
+      const ids = new Set([...document.querySelectorAll('[id]')].map((s) => s.id));
+      const bad = [...document.querySelectorAll('use')].map((u) => (u.getAttribute('href') || '').slice(1)).filter((h) => h && !ids.has(h));
+      const pieces = {};
+      for (const c of ['w', 'b']) for (const P of 'PNBRQK') {
+        const s = document.getElementById('p-' + c + P);
+        pieces[c + P] = s ? { kids: s.querySelectorAll('*').length, grads: (s.innerHTML.match(/url\(#/g) || []).length, opac: (s.innerHTML.match(/opacity/g) || []).length } : null;
+      }
+      return { bad: [...new Set(bad)], pieces };
+    });
+    check('every sprite reference resolves', r.bad.length === 0, r.bad.join(','));
+    for (const [k, v] of Object.entries(r.pieces)) check('sprite p-' + k + ' exists with shading layers', v && v.kids >= 4 && v.grads >= 1, v);
+    // zoomed sprite sheet for a visual look
+    await page.setContent('<html><body style="margin:0;background:#efe2c6;display:flex;flex-wrap:wrap;width:600px">' +
+      '<div style="position:absolute;width:0;height:0;overflow:hidden">' + (await page.evaluate(() => [...document.querySelectorAll('svg')].filter((s) => s.querySelector('symbol[id^="p-"]')).map((s) => s.outerHTML).join(''))) + '</div>' +
+      ['w', 'b'].map((c) => 'PNBRQK'.split('').map((P) => '<svg viewBox="0 0 100 100" width="100" height="100" style="background:' + (c === 'w' ? '#8a5a3c' : '#efe2c6') + '"><use href="#p-' + c + P + '"/></svg>').join('')).join('') + '</body></html>');
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: path.join(SHOTS, 'review-sprites.png') });
+    await ctx.close();
+  });
+
+  /* ---------- 3. contrast of key text in light, dark and system-dark ---------- */
+  const IDLE_SELS = ['.brand h1', '#panel-top .pn', '#panel-top .ps', '#panel-bottom .caps .none', '#st-msg', '#st-sub', '#powers-meta', '#pc-hint',
+    '#pc-lbl', '#pc-list li:not(.ready) .nm', '#pc-list li.ready .nm', '#log-empty', '#files span', '#ranks span', '.guide-head h2', '.guide-head p', '.pc-kind',
+    '.pcard p', '.pcard h3', '.ex h3', '.ex li', '.foot', '#mode-label'];
+  for (const theme of THEMES) {
+    await step('Contrast ' + theme, async () => {
+      let { ctx, page } = await newPage(browser, Object.assign({ tag: 'c' + theme, seed: saveData('local', [RICH, E.apply(RICH, { t: 'cannon', from: sq('a1'), target: sq('a4') })]) }, themeOpts(theme)));
+      // log has a power entry (Cannon), Black to move in two-player mode (not in check, so the d6 knight can Leap)
+      reportContrast(theme + ' idle', await contrastOf(page, IDLE_SELS.concat(['#moves .pw', '#moves .n', '#moves .mv:not(.pw)'])));
+      // Black to move with 10 power: select the d6 knight -> Leap ready
+      await clickSq(page, 'd6');
+      reportContrast(theme + ' card', await contrastOf(page, ['#pp-kicker', '#pp-name', '#pp-text', '#pp-why', '#btn-use-lbl']));
+      await page.click('#btn-use');
+      reportContrast(theme + ' targeting', await contrastOf(page, ['#pp-why', '#btn-cancel']));
+      await page.keyboard.press('Escape');
+      // not enough power: start position vs the bot, select a knight (fresh page so the seed cannot be overwritten)
+      await ctx.close();
+      ({ ctx, page } = await newPage(browser, Object.assign({ tag: 'c2' + theme, seed: saveData('bot', [E.newGame()]) }, themeOpts(theme))));
+      reportContrast(theme + ' bot start', await contrastOf(page, ['#panel-top .ps', '#pc-list li:not(.ready) .nm', '#log-empty']));
+      await clickSq(page, 'b1');
+      reportContrast(theme + ' unaffordable', await contrastOf(page, ['#pp-why', '#btn-use-lbl']));
+      // bot thinking
+      await clickSq(page, 'e2'); await clickSq(page, 'e4');
+      await page.waitForTimeout(60);
+      reportContrast(theme + ' thinking', await contrastOf(page, ['#panel-top .thinking', '#st-msg']));
+      await waitHist(page, 3);
+      // dialog
+      await page.click('#btn-mode');
+      reportContrast(theme + ' dialog', await contrastOf(page, ['#dm-title', '.mo-t', '.mo-d', '#pane-bot legend', '.seg-row input:checked + span', '#start-bot']));
+      await page.click('#mo-online');
+      await page.waitForTimeout(150);
+      reportContrast(theme + ' online pane', await contrastOf(page, ['#on-unavail', '.field > span', '.on-box h3', '#pane-online > .note:last-child']));
+      await page.keyboard.press('Escape');
+      // game over
+      await page.click('#btn-resign'); await page.click('#dc-ok');
+      await page.waitForTimeout(200);
+      reportContrast(theme + ' game over', await contrastOf(page, ['#st-msg', '#st-sub', '#btn-again', '#moves li.res']));
+      await shot(page, 'state-over-1280-' + theme);
+      await ctx.close();
+    });
+  }
+
+  /* ---------- 4. interaction UX at phone and desktop sizes ---------- */
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    await step('Select, dots, powers card states ' + w, async () => {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'ux' + w });
+      await clickSq(page, 'e2');
+      const st1 = await page.evaluate(() => ({
+        sel: document.querySelectorAll('#bg i.sel').length,
+        dots: [...document.querySelectorAll('#hit .sq.mv')].map((e) => e.id.slice(3)).sort(),
+        label: document.getElementById('sq-e2').getAttribute('aria-label'),
+        label4: document.getElementById('sq-e4').getAttribute('aria-label'),
+        card: !document.getElementById('pc-piece').hidden,
+        why: document.getElementById('pp-why').textContent, use: document.getElementById('btn-use').disabled
+      }));
+      check(w + ': selected square highlighted', st1.sel === 1);
+      check(w + ': legal-move dots on e3 and e4', JSON.stringify(st1.dots) === '["e3","e4"]', st1.dots);
+      check(w + ': square label says selected', /^e2, white pawn, selected/.test(st1.label), st1.label);
+      check(w + ': target square label says legal move', /^e4, empty, legal move/.test(st1.label4), st1.label4);
+      check(w + ': powers card shows the pawn', st1.card);
+      check(w + ': Charge disabled with a reason (no targets)', st1.use && /No legal targets/.test(st1.why), st1.why);
+      await shot(page, 'ux-select-' + w);
+      await clickSq(page, 'b1');
+      const st2 = await page.evaluate(() => ({ why: document.getElementById('pp-why').textContent, cls: document.getElementById('pp-why').className, use: document.getElementById('btn-use').disabled, lbl: document.getElementById('btn-use-lbl').textContent }));
+      check(w + ': Leap unaffordable shows the reason', st2.use && /Not enough power/.test(st2.why), st2);
+      check(w + ': button label "Use Leap (2)"', st2.lbl === 'Use Leap (2)', st2.lbl);
+      await shot(page, 'ux-unaffordable-' + w);
+      // is the reason visible on the first screen together with the selected piece?
+      const vis = await page.evaluate(() => { const r = document.getElementById('pp-why').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight }; });
+      note(w + ': power card reason at y=' + vis.top + '..' + vis.bottom + ' of ' + vis.vh);
+      await ctx.close();
+    });
+
+    await step('Targeting mode, Esc, Pierce screen, Convert ' + w, async () => {
+      let { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'tg' + w, seed: saveData('local', [RICH]) });
+      await clickSq(page, 'a1');
+      check(w + ': Cannon affordable', !(await page.isDisabled('#btn-use')) && /Use Cannon \(4\)/.test(await txt(page, '#btn-use')));
+      const beforeDots = await page.$$eval('#hit .sq.mv', (e) => e.length);
+      await page.click('#btn-use');
+      await page.waitForTimeout(400);
+      const tg = await page.evaluate(() => ({
+        pt: [...document.querySelectorAll('#hit .sq.pt')].map((e) => e.id.slice(3)), mv: document.querySelectorAll('#hit .sq.mv,#hit .sq.cap').length,
+        psel: document.querySelectorAll('#bg i.psel').length, why: document.getElementById('pp-why').textContent,
+        cancel: !document.getElementById('btn-cancel').hidden, active: document.activeElement && document.activeElement.id,
+        boardTop: Math.round(document.getElementById('board').getBoundingClientRect().top), boardBottom: Math.round(document.getElementById('board').getBoundingClientRect().bottom), vh: innerHeight,
+        label: (document.querySelector('#hit .sq.pt') || {}).getAttribute ? document.querySelector('#hit .sq.pt').getAttribute('aria-label') : ''
+      }));
+      note(w + ': normal moves from a1 before targeting: ' + beforeDots);
+      check(w + ': targeting shows only cyan targets', tg.pt.length > 0 && tg.mv === 0, tg);
+      check(w + ': rook square switches to power selection', tg.psel === 1);
+      check(w + ': target label names the power', /Cannon target/.test(tg.label), tg.label);
+      check(w + ': Cancel button shown and focused', tg.cancel && tg.active === 'btn-cancel', tg.active);
+      check(w + ': board in view while targeting', tg.boardTop >= -1 && tg.boardBottom <= tg.vh + 1, tg);
+      await shot(page, 'ux-targeting-' + w);
+      await page.keyboard.press('Escape');
+      const esc = await page.evaluate(() => ({ pt: document.querySelectorAll('#hit .sq.pt').length, sel: document.querySelectorAll('#bg i.sel').length, use: !document.getElementById('btn-use').hidden }));
+      check(w + ': Esc leaves targeting and keeps the selection', esc.pt === 0 && esc.sel === 1 && esc.use, esc);
+      await page.click('#btn-use');
+      await clickSq(page, 'a1');
+      check(w + ': tapping the rook again leaves targeting', (await page.$$eval('#hit .sq.pt', (e) => e.length)) === 0);
+      // Pierce: aiming at a target marks its screen (fresh page so nothing can overwrite the seeded game)
+      await ctx.close();
+      ({ ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'pz' + w, seed: saveData('local', [RICH]) }));
+      await clickSq(page, 'd1');
+      await page.locator('#btn-use').scrollIntoViewIfNeeded();
+      await page.click('#btn-use');
+      await page.waitForTimeout(500);
+      const scr = () => page.evaluate(() => {
+        const cells = [...document.querySelectorAll('#hit .sq')];
+        return [...document.querySelectorAll('#bg i')].map((b, i) => (b.classList.contains('scr') ? cells[i].id.slice(3) : '')).filter(Boolean);
+      });
+      const pz = await page.evaluate(() => ({ pt: [...document.querySelectorAll('#hit .sq.pt')].map((e) => e.id.slice(3)).sort(), d8: document.getElementById('sq-d8').getAttribute('aria-label'), msg: document.getElementById('st-msg').textContent }));
+      check(w + ': Pierce targets a4 and d8 in cyan', JSON.stringify(pz.pt) === '["a4","d8"]', pz.pt);
+      check(w + ': Pierce target label names the screen', /Pierce target, jumping over d6/.test(pz.d8), pz.d8);
+      check(w + ': status asks for a Pierce target', pz.msg === 'Choose a Pierce target', pz.msg);
+      await page.hover('#sq-d8');
+      check(w + ': pointing at d8 marks the screen d6', JSON.stringify(await scr()) === '["d6"]', await scr());
+      const look = await page.evaluate(() => { const cells = [...document.querySelectorAll('#hit .sq')]; const i = cells.findIndex((c) => c.id === 'sq-d6'); const cs = getComputedStyle(document.querySelectorAll('#bg i')[i]); return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) }; });
+      check(w + ': the screen mark is a dashed outline (subtle, not a target ring)', look.style === 'dashed' && look.width >= 2 && look.width <= 4, look);
+      await shot(page, 'ux-pierce-aim-' + w);
+      await page.keyboard.press('Escape');
+      check(w + ': Esc clears the screen mark', (await scr()).length === 0, await scr());
+      // Convert: one cyan pawn, and the result is a pawn in your colours
+      await ctx.close();
+      ({ ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'cv' + w, seed: saveData('local', [CONV]) }));
+      await clickSq(page, 'c4');
+      await page.locator('#btn-use').scrollIntoViewIfNeeded();
+      await page.click('#btn-use');
+      const cv = await page.evaluate(() => ({ pt: [...document.querySelectorAll('#hit .sq.pt')].map((e) => e.id.slice(3)), cls: document.getElementById('sq-d5').className }));
+      check(w + ': Convert target d5 in cyan', JSON.stringify(cv.pt) === '["d5"]' && /\bpto\b/.test(cv.cls), cv);
+      await clickSq(page, 'd5');
+      await page.waitForTimeout(800);
+      const after = await page.evaluate(() => {
+        const cells = [...document.querySelectorAll('#hit .sq')], r = document.getElementById('sq-d5').getBoundingClientRect();
+        const pcs = [...document.querySelectorAll('#pieces .pc')].filter((p) => { const q = p.getBoundingClientRect(); return Math.abs(q.left - r.left) < 2 && Math.abs(q.top - r.top) < 2; });
+        return { label: document.getElementById('sq-d5').getAttribute('aria-label'), sprites: pcs.map((p) => p.querySelector('.art use').getAttribute('href')), opacity: pcs.map((p) => getComputedStyle(p).opacity), n: cells.length };
+      });
+      check(w + ': converted d5 shows one white pawn sprite, fully opaque', after.label.startsWith('d5, white pawn') && JSON.stringify(after.sprites) === '["#p-wP"]' && after.opacity[0] === '1', after);
+      await shot(page, 'ux-convert-' + w);
+      await ctx.close();
+    });
+  }
+
+  await step('Bot thinking indicator, Undo, game-over banner (390x844)', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 390, height: 844 }, tag: 'bot' });
+    await clickSq(page, 'e2'); await clickSq(page, 'e4');
+    await page.waitForTimeout(40);
+    const th = await page.evaluate(() => {
+      const t = document.querySelector('#panel-top .thinking');
+      const r = t.getBoundingClientRect();
+      return { shown: !t.hidden && r.width > 0, locked: document.getElementById('board').classList.contains('locked'), msg: document.getElementById('st-msg').textContent, inView: r.top >= 0 && r.bottom <= innerHeight };
+    });
+    check('thinking indicator shown on the bot panel', th.shown, th);
+    check('thinking indicator on the first screen', th.inView, th);
+    check('board locked while the bot thinks', th.locked);
+    await shot(page, 'ux-thinking-390');
+    await clickSq(page, 'd2');
+    const fl = await txt(page, '#st-msg');
+    check('clicking during the bot turn explains why', /bot is thinking/i.test(fl), fl);
+    check('bot replies', await waitHist(page, 3, 6000));
+    await page.waitForTimeout(300);
+    check('thinking indicator hidden after the reply', await page.evaluate(() => document.querySelector('#panel-top .thinking').hidden));
+    {
+      const d = await readSave(page); const b4 = E.decode(d.history[1]), af = E.decode(d.history[2]);
+      const san = E.notation(b4, af.last);
+      const live = await page.evaluate(() => [...document.querySelectorAll('[aria-live], [role=status], [role=alert], [role=log]')].filter((e) => !e.closest('[hidden]')).map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+      check('the bot\'s move (' + san + ') is announced in a live region', live.includes(san), live);
+    }
+    await page.click('#btn-undo');
+    await page.waitForTimeout(300);
+    check('Undo vs bot goes back to your previous turn', (await histLen(page)) === 1, await histLen(page));
+    // resign -> banner
+    await page.click('#btn-resign');
+    await page.waitForSelector('#dlg-confirm:not([hidden])');
+    check('resign confirm focuses Keep playing', await page.evaluate(() => document.activeElement.id === 'dc-cancel'));
+    await page.click('#dc-ok');
+    await page.waitForTimeout(250);
+    const ov = await page.evaluate(() => {
+      const s = document.getElementById('status').getBoundingClientRect(), b = document.getElementById('btn-again').getBoundingClientRect();
+      return { over: document.getElementById('status').classList.contains('over'), msg: document.getElementById('st-msg').textContent, again: !document.getElementById('btn-again').hidden, statusTop: Math.round(s.top), statusBottom: Math.round(s.bottom), againBottom: Math.round(b.bottom), vh: innerHeight, scrollY };
+    });
+    check('game-over banner styled', ov.over && /resigned/.test(ov.msg), ov);
+    check('Play again shown', ov.again);
+    check('game-over banner on the first screen at 390x844', ov.statusBottom <= ov.vh, ov);
+    await shot(page, 'ux-over-390');
+    await ctx.close();
+    // smallest phone: checkmate banner visibility
+    const m = await newPage(browser, { viewport: { width: 360, height: 740 }, tag: 'mate', seed: saveData('bot', [MATE1]) });
+    await clickSq(m.page, 'a1'); await clickSq(m.page, 'a8');
+    await m.page.waitForTimeout(600);
+    const ov2 = await m.page.evaluate(() => { const s = document.getElementById('status').getBoundingClientRect(); return { msg: document.getElementById('st-msg').textContent, top: Math.round(s.top), bottom: Math.round(s.bottom), vh: innerHeight }; });
+    check('checkmate banner text', /Checkmate/.test(ov2.msg), ov2.msg);
+    check('checkmate banner visible on the first screen at 360x740', ov2.bottom <= ov2.vh, ov2);
+    await shot(m.page, 'ux-mate-360');
+    await m.ctx.close();
+  });
+
+  await step('Promotion picker placement on phones', async () => {
+    for (const [w, h] of [[360, 740], [390, 844]]) {
+      for (const [from, to] of [['a7', 'a8'], ['e7', 'e8'], ['h7', 'h8']]) {
+        const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'promo', seed: saveData('local', [PROMO]) });
+        await clickSq(page, from); await clickSq(page, to);
+        await page.waitForSelector('#promo:not([hidden])');
+        const r = await page.evaluate((to) => {
+          const c = document.getElementById('promo-card').getBoundingClientRect(), b = document.getElementById('board').getBoundingClientRect();
+          const t = document.getElementById('sq-' + to).getBoundingClientRect();
+          const btns = [...document.querySelectorAll('#promo-row button')].map((x) => { const q = x.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; });
+          const coversTarget = !(c.right <= t.left || c.left >= t.right || c.bottom <= t.top || c.top >= t.bottom);
+          return { card: [Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom)], board: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)], btns, vw: innerWidth, coversTarget, focus: document.activeElement.id };
+        }, to);
+        const inBoard = r.card[0] >= r.board[0] - 1 && r.card[2] <= r.board[2] + 1 && r.card[1] >= r.board[1] - 1 && r.card[3] <= r.board[3] + 1;
+        check(w + ' ' + from + '-' + to + ': picker inside the board', inBoard, r);
+        check(w + ' ' + from + '-' + to + ': picker does not cover the promotion square', !r.coversTarget, r);
+        check(w + ' ' + from + '-' + to + ': picker buttons >= 44px', r.btns.every(([a, b]) => a >= 44 && b >= 44), r.btns);
+        check(w + ' ' + from + '-' + to + ': focus on the first choice', r.focus === 'promo-Q', r.focus);
+        if (from === 'e7') await shot(page, 'ux-promo-' + w);
+        await ctx.close();
+      }
+    }
+    const { ctx, page } = await newPage(browser, { viewport: { width: 360, height: 740 }, tag: 'promoB', seed: saveData('bot', [PROMO_B], { human: 'b', sideChoice: 'b' }) });
+    await clickSq(page, 'e2'); await clickSq(page, 'e1');
+    await page.waitForSelector('#promo:not([hidden])');
+    const r = await page.evaluate(() => { const c = document.getElementById('promo-card').getBoundingClientRect(), t = document.getElementById('sq-e1').getBoundingClientRect(), b = document.getElementById('board').getBoundingClientRect(); return { cover: !(c.right <= t.left || c.left >= t.right || c.bottom <= t.top || c.top >= t.bottom), inBoard: c.left >= b.left - 1 && c.right <= b.right + 1 && c.top >= b.top - 1 && c.bottom <= b.bottom + 1 }; });
+    check('360 Black e2-e1 (board flipped): picker inside board and clear of the square', r.inBoard && !r.cover, r);
+    // Flip while the picker is open: it should close or follow its square
+    await page.click('#btn-flip');
+    await page.waitForTimeout(250);
+    const f = await page.evaluate(() => {
+      const pr = document.getElementById('promo'); if (pr.hidden) return { open: false };
+      const c = document.getElementById('promo-card').getBoundingClientRect(), t = document.getElementById('sq-e1').getBoundingClientRect();
+      const gap = Math.max(0, c.top - t.bottom, t.top - c.bottom);
+      return { open: true, gap: Math.round(gap), sq: Math.round(t.height) };
+    });
+    check('Flip with the picker open closes it or keeps it next to the promotion square', !f.open || f.gap <= f.sq, f);
+    if (f.open) await shot(page, 'ux-promo-after-flip-360');
+    await page.click('#btn-flip');
+    await page.waitForTimeout(150);
+    if (await page.isHidden('#promo')) { await clickSq(page, 'e2'); await clickSq(page, 'e1'); await page.waitForSelector('#promo:not([hidden])'); }
+    await page.focus('#promo-Q');
+    await shot(page, 'ux-promo-black-360');
+    // Tab should stay in the picker (it is labelled a dialog)
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    const inPicker = await page.evaluate(() => !!document.activeElement.closest('#promo'));
+    check('Tab stays inside the promotion picker', inPicker, await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+    await ctx.close();
+  });
+
+  await step('Mode dialog: focus trap, Esc, labels', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 390, height: 844 }, tag: 'dlg' });
+    await page.focus('#btn-mode');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#dlg-mode:not([hidden])');
+    check('dialog opens with focus inside', await page.evaluate(() => !!document.activeElement.closest('#dlg-mode')));
+    let escaped = 0;
+    const seen = new Set();
+    for (let i = 0; i < 24; i++) {
+      await page.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab');
+      const id = await page.evaluate(() => { const a = document.activeElement; return { inside: !!a.closest('#dlg-mode'), id: a.id || (a.name ? a.name + '=' + a.value : a.tagName), ring: (() => { const t = a.type === 'radio' ? a.nextElementSibling : a; const cs = getComputedStyle(t); return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2; })() }; });
+      if (!id.inside) escaped++;
+      seen.add(id.id + (id.ring ? '' : ' (no ring)'));
+    }
+    check('Tab / Shift+Tab stay inside the dialog', escaped === 0, escaped);
+    const noRing = [...seen].filter((s) => /no ring/.test(s));
+    check('every control in the dialog shows a focus ring', noRing.length === 0, noRing.join(', '));
+    note('dialog tab stops: ' + [...seen].join(', '));
+    // labels
+    const names = await page.evaluate(() => {
+      const bad = [];
+      for (const el of document.querySelectorAll('#dlg-mode button, #dlg-mode input')) {
+        const lab = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent.trim()) || el.textContent.trim();
+        if (!lab) bad.push(el.id || el.name);
+      }
+      const dlg = document.querySelector('#dlg-mode [role=dialog]');
+      return { bad, modal: dlg.getAttribute('aria-modal'), labelled: !!document.getElementById(dlg.getAttribute('aria-labelledby')) };
+    });
+    check('dialog controls all have names', names.bad.length === 0, names.bad);
+    check('dialog is aria-modal and labelled', names.modal === 'true' && names.labelled);
+    // 44px targets in the dialog
+    const small = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('#dlg-mode button, #dlg-mode input')) {
+        const t = (el.type === 'radio' || el.type === 'checkbox') ? (el.closest('label') || el) : el;
+        const r = t.getBoundingClientRect(); if (!r.width) continue;
+        if (r.width < 44 || r.height < 44) out.push((el.id || el.name + '=' + el.value) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+      }
+      return out;
+    });
+    check('dialog targets >= 44px', small.length === 0, small.join(', '));
+    await shot(page, 'ux-dialog-390');
+    await page.keyboard.press('Escape');
+    const after = await page.evaluate(() => ({ hidden: document.getElementById('dlg-mode').hidden, focus: document.activeElement.id }));
+    check('Esc closes the dialog and returns focus to the mode button', after.hidden && after.focus === 'btn-mode', after);
+    await ctx.close();
+  });
+
+  await step('Keyboard play end to end (1280x800)', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'kb' });
+    let landed = '';
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      landed = await page.evaluate(() => document.activeElement.id);
+      if (/^sq-/.test(landed)) break;
+    }
+    check('Tab reaches the board on e2', landed === 'sq-e2', landed);
+    const ring = await page.evaluate(() => { const cs = getComputedStyle(document.activeElement); return { o: cs.outlineStyle, w: cs.outlineWidth, c: cs.outlineColor }; });
+    check('focused square shows a ring', ring.o !== 'none' && parseFloat(ring.w) >= 2, ring);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    check('e2-e4 played by keyboard', await waitHist(page, 2, 2000));
+    check('bot replies', await waitHist(page, 3, 6000));
+    await page.waitForTimeout(300);
+    // Nf3 by keyboard: focus is on e4 -> go to g1
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+    const g1 = await page.evaluate(() => document.activeElement.id);
+    check('arrows move focus to g1', g1 === 'sq-g1', g1);
+    await page.keyboard.press('Enter');
+    // Tab to the Use button
+    let onUse = false;
+    for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); if (await page.evaluate(() => document.activeElement.id === 'btn-use')) { onUse = true; break; } }
+    check('Tab from the board reaches "Use Leap"', onUse);
+    const dis = await page.isDisabled('#btn-use');
+    note('Use Leap disabled now: ' + dis + ' (' + await txt(page, '#pp-why') + ')');
+    // with 2 power after two turns White can Leap
+    if (!dis) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      check('focus moves to Cancel in targeting mode', await page.evaluate(() => document.activeElement.id === 'btn-cancel'));
+      await page.keyboard.press('Shift+Tab');
+      let back = await page.evaluate(() => document.activeElement.id);
+      for (let i = 0; i < 4 && !/^sq-/.test(back); i++) { await page.keyboard.press('Shift+Tab'); back = await page.evaluate(() => document.activeElement.id); }
+      check('Shift+Tab returns to the board (on the selected knight)', back === 'sq-g1', back);
+      const tgts = await page.$$eval('#hit .sq.pt', (e) => e.map((x) => x.id.slice(3)));
+      note('leap targets: ' + tgts.join(' '));
+      // walk to the first target with arrows
+      const goal = tgts.find((t) => t === 'e5' || t === 'g5' || t === 'h4' || t === 'd4' || t === 'f5' || t === 'h6') || tgts[0];
+      const from = 'g1';
+      const df = goal.charCodeAt(0) - from.charCodeAt(0), dr = Number(goal[1]) - Number(from[1]);
+      for (let i = 0; i < Math.abs(df); i++) await page.keyboard.press(df > 0 ? 'ArrowRight' : 'ArrowLeft');
+      for (let i = 0; i < Math.abs(dr); i++) await page.keyboard.press(dr > 0 ? 'ArrowUp' : 'ArrowDown');
+      const lbl = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
+      check('focused target is announced as a Leap target', /Leap target/.test(lbl), lbl);
+      await shot(page, 'ux-kb-target-1280');
+      await page.keyboard.press('Enter');
+      const ok = await waitHist(page, 4, 2000);
+      const s = await curState(page);
+      check('Leap played by keyboard', ok && (s.last && s.last.t === 'leap' || (await histLen(page)) >= 4), s.last);
+    }
+    await ctx.close();
+  });
+
+  await step('Touch targets and focus rings on the main page (360x740)', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 360, height: 740 }, tag: 'tt' });
+    await clickSq(page, 'e2');
+    const r = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('button, input, a[href]')) {
+        if (el.closest('[hidden]') || el.closest('#hit')) continue;
+        const q = el.getBoundingClientRect(); if (!q.width) continue;
+        if (q.width < 44 || q.height < 44) out.push((el.id || el.className) + ' ' + Math.round(q.width) + 'x' + Math.round(q.height));
+      }
+      const s = document.getElementById('sq-e4').getBoundingClientRect();
+      return { small: out, square: Math.round(s.width * 10) / 10 };
+    });
+    check('controls outside the board >= 44px', r.small.length === 0, r.small.join(', '));
+    // 44px squares at 360 wide would need a 352px board, leaving 8px for the page margin plus the crimson housing,
+    // bevel and rank/file labels that SPEC §3 requires around the board. So at 360 the board must use all the width a
+    // slim housing leaves (>= 39px squares); at 390 the squares must come within a pixel of 44 (checked below).
+    check('board squares >= 39px at 360 wide (the most a framed board allows)', r.square >= 39, r.square + 'px');
+    {
+      const p390 = await newPage(browser, { viewport: { width: 390, height: 844 }, tag: 'tt390' });
+      const q = await p390.page.evaluate(() => Math.round(document.getElementById('sq-e4').getBoundingClientRect().width * 10) / 10);
+      check('board squares >= 43px at 390 wide', q >= 43, q + 'px');
+      await p390.ctx.close();
+    }
+    // focus rings by Tab traversal through the page
+    const ringless = [];
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Tab');
+      const f = await page.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return null; const cs = getComputedStyle(a); return { id: a.id || a.className, ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; });
+      if (f && !f.ring) ringless.push(f.id);
+    }
+    check('every main-page Tab stop shows a focus ring', ringless.length === 0, ringless.join(', '));
+    await ctx.close();
+  });
+
+  await step('Reduced motion respected', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'rm', reducedMotion: 'reduce', seed: saveData('local', [RICH]) });
+    const a0 = await page.evaluate(() => document.getAnimations().length);
+    check('no running animations with reduced motion at rest', a0 === 0, a0);
+    await clickSq(page, 'a1'); await page.click('#btn-use');
+    const tgt = await page.$$eval('#hit .sq.pt', (e) => e.map((x) => x.id.slice(3)));
+    if (tgt.length) await clickSq(page, tgt[0]);
+    await page.waitForTimeout(30);
+    const a1 = await page.evaluate(() => ({ anims: document.getAnimations().length, fx: document.getElementById('fx').childElementCount, trans: getComputedStyle(document.querySelector('.pc')).transitionDuration }));
+    check('Cannon plays no effect animation with reduced motion', a1.anims === 0 && a1.fx === 0, a1);
+    check('pieces do not slide with reduced motion', /^0s/.test(a1.trans), a1.trans);
+    // Pierce and Convert with reduced motion: no lance, no ring, no cross-fade; the board simply updates
+    for (const [seed, from, to, t] of [[saveData('local', [RICH]), 'd1', 'd8', 'Pierce'], [saveData('local', [CONV]), 'c4', 'd5', 'Convert']]) {
+      const r = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'rm' + t, reducedMotion: 'reduce', seed });
+      await clickSq(r.page, from); await r.page.click('#btn-use'); await clickSq(r.page, to);
+      await r.page.waitForTimeout(30);
+      const q = await r.page.evaluate((to) => ({ anims: document.getAnimations().length, fx: document.getElementById('fx').childElementCount, pcs: document.querySelectorAll('#pieces .pc').length, label: document.getElementById('sq-' + to).getAttribute('aria-label') }), to);
+      check(t + ' plays no animation with reduced motion and the board is already final', q.anims === 0 && q.fx === 0 && /white/.test(q.label), q);
+      await r.ctx.close();
+    }
+    await ctx.close();
+    // normal motion: animated elements must not carry filters/blend modes
+    const n = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'motion', seed: saveData('local', [RICH]) });
+    await clickSq(n.page, 'a1'); await n.page.click('#btn-use');
+    const t2 = await n.page.$$eval('#hit .sq.pt', (e) => e.map((x) => x.id.slice(3)));
+    if (t2.length) await clickSq(n.page, t2[0]);
+    await n.page.waitForTimeout(60);
+    const filtered = () => n.page.evaluate(() => {
+      const out = [];
+      for (const a of document.getAnimations()) {
+        const t = a.effect && a.effect.target; if (!t) continue;
+        for (let e = t; e && e.nodeType === 1; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          if ((cs.filter && cs.filter !== 'none') || (cs.mixBlendMode && cs.mixBlendMode !== 'normal') || (cs.backdropFilter && cs.backdropFilter !== 'none')) { out.push((t.getAttribute('class') || t.tagName) + ' under ' + (e.getAttribute('class') || e.tagName)); break; }
+        }
+      }
+      return { bad: out, n: document.getAnimations().length };
+    });
+    // Black answers, then White fires Pierce and (after another Black move) the effects are checked mid-flight
+    await clickSq(n.page, 'h7'); await clickSq(n.page, 'h6');
+    await n.page.waitForTimeout(1400); // the Cannon's effect group is gone
+    await clickSq(n.page, 'd1'); await n.page.click('#btn-use'); await clickSq(n.page, 'd8');
+    await n.page.waitForTimeout(150);
+    const fp = await filtered();
+    check('Pierce animates (lance, queen slide) without filters or blend modes', fp.n > 0 && fp.bad.length === 0, fp);
+    const lance = await n.page.evaluate(() => ({ lance: document.querySelectorAll('#fx .fx-lance').length, screen: document.querySelectorAll('#fx .fx-screen').length, burst: document.querySelectorAll('#fx .fx-burst').length }));
+    check('Pierce draws a lance through the screen square and a burst', lance.lance === 2 && lance.screen === 1 && lance.burst === 1, lance);
+    await n.ctx.close();
+    const c = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'motionCv', seed: saveData('local', [CONV]) });
+    await clickSq(c.page, 'c4'); await c.page.click('#btn-use'); await clickSq(c.page, 'd5');
+    await c.page.waitForTimeout(120);
+    const cvq = await c.page.evaluate(() => {
+      const out = [];
+      for (const a of document.getAnimations()) {
+        const t = a.effect && a.effect.target; if (!t) continue;
+        for (let e = t; e && e.nodeType === 1; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          if ((cs.filter && cs.filter !== 'none') || (cs.mixBlendMode && cs.mixBlendMode !== 'normal')) { out.push(t.getAttribute('class') || t.tagName); break; }
+        }
+      }
+      const r = document.getElementById('sq-d5').getBoundingClientRect();
+      const onD5 = [...document.querySelectorAll('#pieces .pc')].filter((p) => { const q = p.getBoundingClientRect(); return Math.abs(q.left - r.left) < 2 && Math.abs(q.top - r.top) < 2; }).map((p) => p.querySelector('.art use').getAttribute('href'));
+      return { bad: out, ring: document.querySelectorAll('#fx .fx-cv').length, land: document.querySelectorAll('#fx .fx-land').length, onD5 };
+    });
+    check('Convert: ring travels from the bishop and lands on the pawn', cvq.ring === 1 && cvq.land === 1, cvq);
+    check('Convert: the pawn cross-fades (old black and new white sprite both on d5 mid-way)', cvq.onD5.includes('#p-bP') && cvq.onD5.includes('#p-wP'), cvq.onD5);
+    check('Convert animates without filters or blend modes', cvq.bad.length === 0, cvq.bad);
+    await c.page.waitForTimeout(900);
+    const done = await c.page.evaluate(() => { const r = document.getElementById('sq-d5').getBoundingClientRect(); return [...document.querySelectorAll('#pieces .pc')].filter((p) => { const q = p.getBoundingClientRect(); return Math.abs(q.left - r.left) < 2 && Math.abs(q.top - r.top) < 2; }).map((p) => p.querySelector('.art use').getAttribute('href')); });
+    check('Convert: after the fade only the white pawn remains', JSON.stringify(done) === '["#p-wP"]', done);
+    await c.ctx.close();
+    const n2 = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'motion2', seed: saveData('local', [RICH]) });
+    await clickSq(n2.page, 'a1'); await n2.page.click('#btn-use');
+    const t3 = await n2.page.$$eval('#hit .sq.pt', (e) => e.map((x) => x.id.slice(3)));
+    if (t3.length) await clickSq(n2.page, t3[0]);
+    await n2.page.waitForTimeout(60);
+    const bad = await n2.page.evaluate(() => {
+      const out = [];
+      for (const a of document.getAnimations()) {
+        const t = a.effect && a.effect.target; if (!t) continue;
+        for (let e = t; e && e.nodeType === 1; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          if ((cs.filter && cs.filter !== 'none') || (cs.mixBlendMode && cs.mixBlendMode !== 'normal') || (cs.backdropFilter && cs.backdropFilter !== 'none')) { out.push((t.getAttribute('class') || t.tagName) + ' under ' + (e.getAttribute('class') || e.tagName)); break; }
+        }
+      }
+      return out;
+    });
+    check('no animated element has a filter or blend mode', bad.length === 0, bad.join(', '));
+    await n2.ctx.close();
+  });
+
+  await step('Cyan accent reserved for power things (default view)', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'cyan' });
+    await clickSq(page, 'e2'); await clickSq(page, 'e4');
+    await page.waitForTimeout(280); // let the .2s panel transition settle; the bot thinks >= 350ms
+    const r = await page.evaluate(() => {
+      const CY = [[20, 184, 200], [8, 115, 126], [111, 224, 234]];
+      const isCy = (s) => (s.match(/rgba?\([^)]+\)/g) || []).some((c) => { const p = c.match(/[\d.]+/g).map(Number); return CY.some((q) => Math.abs(p[0] - q[0]) < 6 && Math.abs(p[1] - q[1]) < 6 && Math.abs(p[2] - q[2]) < 6) && (p.length < 4 || p[3] > 0.3); });
+      const out = new Set();
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.closest('svg.sprites,[hidden],.guide,.meter,.bigmeter,.pips,.plist,.segs,.crest,#fx,.pp-sprite')) continue;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect(); if (!r.width) continue;
+        const props = [cs.color && el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) ? cs.color : '', cs.backgroundColor, cs.backgroundImage, cs.boxShadow, parseFloat(cs.borderTopWidth) ? cs.borderTopColor : ''];
+        if (props.some((p) => p && isCy(p))) out.add((el.id ? '#' + el.id : el.tagName.toLowerCase()) + '.' + [...el.classList].join('.'));
+      }
+      return [...out];
+    });
+    note('non-meter elements painted cyan while the bot thinks: ' + r.join(', '));
+    const nonPower = r.filter((s) => /\bav\b|thinking|dots|^i\./.test(s));
+    check('turn ring / thinking indicator do not use the power cyan', nonPower.length === 0, nonPower.join(', '));
+    await ctx.close();
+  });
+
+  await step('Digits are readable: "1" must not look like "I" in number fonts', async () => {
+    // a game with 12+ moves so the log shows move 11 and 12
+    let g = E.newGame(); const hist = [g];
+    const seq = [['g1', 'f3'], ['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8'], ['b1', 'c3'], ['b8', 'c6'], ['c3', 'b1'], ['c6', 'b8'], ['g1', 'f3'], ['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8'],
+      ['b1', 'c3'], ['b8', 'c6'], ['c3', 'b1'], ['c6', 'b8'], ['g1', 'f3'], ['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8'], ['b1', 'c3'], ['b8', 'c6'], ['c3', 'b1']];
+    for (const [f, t] of seq) { const a = E.legalActions(g).find((x) => x.t === 'move' && x.from === sq(f) && x.to === sq(t)); g = E.apply(g, a); hist.push(g); }
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'digits', seed: saveData('local', hist) });
+    const r = await page.evaluate(() => {
+      const out = {};
+      const ink = (font, ch) => {
+        const c = document.createElement('canvas'); c.width = 80; c.height = 80; const x = c.getContext('2d');
+        x.font = font.replace(/\d+(\.\d+)?px/, '60px'); x.textBaseline = 'alphabetic'; x.fillStyle = '#000'; x.fillText(ch, 10, 65);
+        const d = x.getImageData(0, 0, 80, 80).data; const m = []; for (let i = 3; i < d.length; i += 4) m.push(d[i] > 100 ? 1 : 0); return m;
+      };
+      for (const sel of ['#moves .n', '#panel-bottom .pv', '#pc-pv']) {
+        const el = document.querySelector(sel); if (!el) continue;
+        const cs = getComputedStyle(el); const font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const a = ink(font, '1'), b = ink(font, 'I');
+        let inter = 0, uni = 0; for (let i = 0; i < a.length; i++) { if (a[i] && b[i]) inter++; if (a[i] || b[i]) uni++; }
+        out[sel] = { family: cs.fontFamily.split(',')[0], iou: Math.round(inter / uni * 100) / 100 };
+      }
+      out.rows = [...document.querySelectorAll('#moves .n')].map((e) => e.textContent).slice(9, 12);
+      return out;
+    });
+    for (const [sel, v] of Object.entries(r)) if (sel !== 'rows') check(sel + ' (' + v.family + '): digit 1 distinct from capital I (overlap ' + v.iou + ' < 0.8)', v.iou < 0.8, v);
+    note('log rows 10-12 read: ' + r.rows.join(' '));
+    await page.locator('.log').screenshot({ path: path.join(SHOTS, 'review-log-numbers.png') });
+    await ctx.close();
+  });
+
+  await step('Phones: the power of a selected piece and the targeting instructions are on screen', async () => {
+    for (const [w, h] of [[360, 740], [390, 844]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'ph' + w, seed: saveData('local', [RICH]) });
+      await clickSq(page, 'a1');
+      const r = await page.evaluate(() => { const b = document.getElementById('btn-use').getBoundingClientRect(), n = document.getElementById('pp-name').getBoundingClientRect(); return { useTop: Math.round(b.top), useBottom: Math.round(b.bottom), nameTop: Math.round(n.top), vh: innerHeight, scrollY }; });
+      check(w + 'x' + h + ': after selecting the rook, its power name is on the first screen', r.nameTop < r.vh, r);
+      check(w + 'x' + h + ': after selecting the rook, "Use Cannon" is on the first screen', r.useBottom <= r.vh, r);
+      await shot(page, 'ux-phone-selected-' + w);
+      await page.locator('#btn-use').scrollIntoViewIfNeeded();
+      await page.click('#btn-use');
+      await page.waitForTimeout(700);
+      const t = await page.evaluate(() => {
+        const vh = innerHeight;
+        const inView = (el) => { if (!el || el.hidden) return false; const q = el.getBoundingClientRect(); return q.height > 0 && q.top >= 0 && q.bottom <= vh; };
+        const textInView = [...document.querySelectorAll('#status, #pp-why, #panel-top, #panel-bottom')].filter((e) => inView(e)).map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+        return { cancel: inView(document.getElementById('btn-cancel')), hint: inView(document.getElementById('pp-why')), status: document.getElementById('st-msg').textContent, textInView };
+      });
+      check(w + 'x' + h + ': in targeting mode the board view says what to do (target / cancel)', t.hint || t.cancel || /target|cancel|Cannon/i.test(t.textInView.join(' ')), t);
+      await shot(page, 'ux-phone-targeting-' + w);
+      await ctx.close();
+    }
+  });
+
+  await step('Phones: bot name and "Thinking" fit in the panel', async () => {
+    for (const [w, h] of [[360, 740], [390, 844]]) {
+      for (const diff of ['medium', 'hard']) {
+        const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'th' + w, seed: saveData('bot', [E.newGame()], { diff }) });
+        await clickSq(page, 'e2'); await clickSq(page, 'e4');
+        await page.waitForTimeout(250);
+        const r = await page.evaluate(() => {
+          const P = document.getElementById('panel-top');
+          const nm = P.querySelector('.nm'), pn = P.querySelector('.pn'), th = P.querySelector('.thinking');
+          const nr = nm.getBoundingClientRect(), tr = th.getBoundingClientRect();
+          return { shown: !th.hidden, name: pn.textContent, nameCut: pn.scrollWidth > pn.clientWidth + 1, nameW: [pn.scrollWidth, pn.clientWidth], thinkingCut: tr.right > nr.right + 1, thinkingRight: Math.round(tr.right), nmRight: Math.round(nr.right) };
+        });
+        check(w + ' ' + diff + ': bot name not truncated while thinking', r.shown && !r.nameCut, r);
+        check(w + ' ' + diff + ': "Thinking…" not clipped', r.shown && !r.thinkingCut, r);
+        if (diff === 'medium') await page.locator('#panel-top').screenshot({ path: path.join(SHOTS, 'review-thinking-panel-' + w + '.png') });
+        await waitHist(page, 3, 6000);
+        await ctx.close();
+      }
+    }
+  });
+
+  await step('720x900 beside a chat: header height and your panel', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 720, height: 900 }, tag: '720' });
+    const r = await page.evaluate(() => {
+      const hd = document.querySelector('claude-header').getBoundingClientRect(), pb = document.getElementById('panel-bottom').getBoundingClientRect();
+      const bt = [...document.querySelectorAll('.tools .btn')].map((b) => Math.round(b.getBoundingClientRect().top));
+      return { headerH: Math.round(hd.height), toolsTop: [...new Set(bt)], panelBottom: Math.round(pb.bottom), vh: innerHeight };
+    });
+    note('720x900: ' + JSON.stringify(r));
+    check('720x900: your panel fully on the first screen', r.panelBottom <= r.vh, r);
+    await ctx.close();
+  });
+
+  await step('En passant capture is announced as a capture', async () => {
+    const EP = mk(['....k...', '........', '........', '...pP...', '........', '........', '........', '....K...'], { pw: { w: 1, b: 1 }, ep: sq('d6') });
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'ep', seed: saveData('local', [EP]) });
+    await clickSq(page, 'e5');
+    const r = await page.evaluate(() => ({ cls: document.getElementById('sq-d6').className, label: document.getElementById('sq-d6').getAttribute('aria-label') }));
+    check('d6 drawn as a capture ring', /\bcap\b/.test(r.cls), r.cls);
+    check('d6 label says capture (matches the ring)', /capture/.test(r.label), r.label);
+    await ctx.close();
+  });
+
+  await step('Board focus ring is distinct from the power colour', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'ring' });
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); if (await page.evaluate(() => /^sq-/.test(document.activeElement.id))) break; }
+    const r = await page.evaluate(() => {
+      const hue = (c) => { const m = c.match(/[\d.]+/g).map(Number); const [r, g, b] = m.map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); const d = mx - mn; if (!d) return { h: 0, s: 0 }; let h; if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; const l = (mx + mn) / 2; return { h: Math.round(h), s: Math.round(d / (1 - Math.abs(2 * l - 1)) * 100) / 100 }; };
+      const sqc = getComputedStyle(document.activeElement).outlineColor;
+      const probe = document.createElement('div'); probe.style.color = 'var(--pw)'; document.body.appendChild(probe); const pw = getComputedStyle(probe).color; probe.remove();
+      return { square: sqc, sqHue: hue(sqc), pw, pwHue: hue(pw) };
+    });
+    const cyanish = (x) => x.s > 0.4 && Math.abs(x.h - r.pwHue.h) < 20;
+    check('focused board square ring is not power-cyan (power targets and the caster use cyan)', !cyanish(r.sqHue), r);
+    await ctx.close();
+  });
+
+  /* ---------- 5. extra checks (second pass) ---------- */
+  await step('Fonts load and numerals are lining figures', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'fonts', seed: saveData('local', [RICH, E.apply(RICH, PIERCE_A4)]) });
+    const r = await page.evaluate(() => {
+      const fvn = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).fontVariantNumeric : 'missing'; };
+      return {
+        cinzel: document.fonts.check('700 20px Cinzel'), alegreya: document.fonts.check('400 17px "Alegreya Sans"'),
+        body: fvn('body'), log: fvn('#moves .mv'), sub: fvn('#st-sub'), kicker: fvn('#pc-hint'), ranks: fvn('#ranks span'), btn: fvn('.btn'), guide: fvn('.pc-kind')
+      };
+    });
+    check('Cinzel 700 loaded', r.cinzel);
+    check('Alegreya Sans loaded', r.alegreya);
+    for (const k of ['body', 'log', 'sub', 'kicker', 'ranks', 'btn', 'guide']) check('lining figures in effect on ' + k + ' (CSS asks for lining-nums on body)', /lining-nums/.test(r[k]), r[k]);
+    await ctx.close();
+  });
+
+  await step('Small text, clipping and sideways scroll in other states (360x740 + 1280x800)', async () => {
+    for (const [w, h] of [[360, 740], [1280, 800]]) {
+      for (const theme of ['light', 'dark']) {
+        const audit = async (page, label) => {
+          const L = await layoutAudit(page);
+          check(w + ' ' + theme + ' ' + label + ': no text below 13px', L.small.length === 0, L.small.slice(0, 6).join(' | '));
+          check(w + ' ' + theme + ' ' + label + ': no clipped text', L.clipped.length === 0, L.clipped.slice(0, 6).join(' | '));
+          check(w + ' ' + theme + ' ' + label + ': no sideways scroll', L.hscroll <= 0, L.hscroll);
+        };
+        let { ctx, page } = await newPage(browser, Object.assign({ viewport: { width: w, height: h }, tag: 'st' + w + theme, seed: saveData('local', [RICH]) }, themeOpts(theme)));
+        await clickSq(page, 'a1'); await audit(page, 'card shown');
+        await page.locator('#btn-use').scrollIntoViewIfNeeded(); await page.click('#btn-use'); await page.waitForTimeout(150); await audit(page, 'targeting');
+        await page.keyboard.press('Escape');
+        await page.click('#btn-mode'); await page.waitForSelector('#dlg-mode:not([hidden])'); await audit(page, 'mode dialog (bot pane)');
+        await page.click('#mo-local'); await audit(page, 'mode dialog (two players pane)');
+        await page.click('#mo-online'); await page.waitForTimeout(200); await audit(page, 'mode dialog (online pane)');
+        if (w === 360) await shot(page, 'state-online-pane-360-' + theme);
+        await page.keyboard.press('Escape');
+        await page.click('#btn-resign'); await page.waitForSelector('#dlg-confirm:not([hidden])'); await audit(page, 'resign confirm');
+        await page.click('#dc-ok'); await page.waitForTimeout(200); await audit(page, 'game over');
+        await ctx.close();
+        ({ ctx, page } = await newPage(browser, Object.assign({ viewport: { width: w, height: h }, tag: 'pr' + w + theme, seed: saveData('local', [PROMO]) }, themeOpts(theme))));
+        await clickSq(page, 'e7'); await clickSq(page, 'e8'); await page.waitForSelector('#promo:not([hidden])'); await audit(page, 'promotion picker');
+        await ctx.close();
+      }
+    }
+  });
+
+  await step('Legal-move dots and capture rings are visible on both square colours', async () => {
+    // e4 pawn vs d5 pawn: from e4 there is a quiet move to e5 and a capture on d5; knight g1 dots on f3 (light) / h3 (light) / e2...
+    const POS = mk(['....k...', '........', '........', '...p....', '....P...', '........', '........', '....K.N.'], { pw: { w: 0, b: 0 } });
+    for (const theme of ['light', 'dark']) {
+      const { ctx, page } = await newPage(browser, Object.assign({ viewport: { width: 1280, height: 800 }, tag: 'dots' + theme, seed: saveData('local', [POS]) }, themeOpts(theme)));
+      await installAudit(page);
+      const sample = async (sqName) => {
+        const box = await page.locator('#sq-' + sqName).boundingBox();
+        const buf = await page.screenshot({ clip: box, animations: 'disabled' });
+        return page.evaluate(async (b64) => {
+          const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          const px = (fx, fy) => { const d = x.getImageData(Math.floor(img.width * fx), Math.floor(img.height * fy), 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: 1 }; };
+          const A = window.__au;
+          const centre = px(0.5, 0.5), corner = px(0.06, 0.5), mid = px(0.27, 0.5), base = px(0.5, 0.97);
+          const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('');
+          return { dot: Math.round(A.ratio(centre, base) * 100) / 100, ring: Math.round(A.ratio(corner, mid) * 100) / 100, centre: hex(centre), corner: hex(corner), base: hex(base) };
+        }, buf.toString('base64'));
+      };
+      await clickSq(page, 'g1');
+      const onLight = await sample('f3'); // f3 light square
+      const onDark = await sample('e2'); // e2 is a light square? a1 dark -> e2: (4+1)%2=1 light; use h3: (7+2)%2=1 light. f3 (5+2)=7 odd -> light
+      await clickSq(page, 'g1');
+      await clickSq(page, 'e4');
+      const dotDark = await sample('e5'); // e5: (4+4)=8 even -> dark
+      const capLight = await sample('d5'); // d5: (3+4)=7 -> light
+      note(theme + ' move dot on light f3 ' + JSON.stringify(onLight) + ', on dark e5 ' + JSON.stringify(dotDark) + ', capture ring on light d5 ' + JSON.stringify(capLight));
+      check(theme + ': move dot on a light square >= 3:1 against the square', onLight.dot >= 3, onLight);
+      check(theme + ': move dot on a dark (walnut) square >= 3:1 against the square', dotDark.dot >= 3, dotDark);
+      await page.locator('#frame').screenshot({ path: path.join(SHOTS, 'review-dots-' + theme + '.png') });
+      void onDark;
+      await ctx.close();
+    }
+  });
+
+  await step('Long game: newest move visible, side column still ends with the board', async () => {
+    const game = (plies) => {
+      let g = E.newGame(); const hist = [g];
+      const loop = [['g1', 'f3'], ['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8']];
+      for (let i = 0; i < plies; i++) { const [f, t] = loop[i % 4]; const a = E.legalActions(g).find((x) => x.t === 'move' && x.from === sq(f) && x.to === sq(t)); g = E.apply(g, a); hist.push(g); }
+      return hist;
+    };
+    for (const [w, h, plies] of [[1280, 800, 24], [1280, 800, 64], [1600, 1000, 40], [390, 844, 64]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'long' + w, seed: saveData('local', game(plies)) });
+      const r = await page.evaluate(() => {
+        const ol = document.getElementById('moves'), last = ol.lastElementChild;
+        const o = ol.getBoundingClientRect(), l = last.getBoundingClientRect();
+        const col = document.querySelector('.board-col').getBoundingClientRect(), log = document.querySelector('.log').getBoundingClientRect();
+        // newest row counts as visible if at least 75% of it shows inside the list and the list itself is on the first screen
+        const shown = Math.min(l.bottom, o.bottom, innerHeight) - Math.max(l.top, o.top, 0);
+        return { lastVisible: shown >= 0.75 * l.height, lastRowTop: Math.round(l.top), vh: innerHeight, scrolls: ol.scrollHeight > ol.clientHeight, logBottom: Math.round(log.bottom), boardBottom: Math.round(col.bottom), wide: innerWidth >= 960 };
+      });
+      const lbl = w + 'x' + h + ' after ' + (plies / 2) + ' moves';
+      if (r.wide) {
+        check(lbl + ': newest move visible on the first screen', r.lastVisible, r);
+        check(lbl + ': log scrolls instead of growing', r.scrolls, r);
+        check(lbl + ': side column still ends with the board column', Math.abs(r.logBottom - r.boardBottom) <= 2, r);
+        if (plies === 24 && w === 1280) await shot(page, 'long-game-1280', true);
+      } else {
+        // stacked layout: the log sits below the fold by design; it must scroll inside itself and show the newest row
+        await page.locator('#moves').scrollIntoViewIfNeeded();
+        const r2 = await page.evaluate(() => { const ol = document.getElementById('moves'), l = ol.lastElementChild.getBoundingClientRect(), o = ol.getBoundingClientRect(); return { shown: Math.round(Math.min(l.bottom, o.bottom) - Math.max(l.top, o.top)), rowH: Math.round(l.height) }; });
+        check(lbl + ': log scrolls inside itself', r.scrolls, r);
+        check(lbl + ': newest row visible inside the log', r2.shown >= 0.75 * r2.rowH, r2);
+      }
+      await ctx.close();
+    }
+  });
+
+  await step('Check glow and last-move tint in both themes', async () => {
+    // Black king in check from a rook, Black to move
+    const CHK = mk(['....k...', '........', '........', '........', '........', '........', '........', 'K...R...'], { pw: { w: 0, b: 0 }, turn: 'b' });
+    for (const theme of ['light', 'dark']) {
+      const { ctx, page } = await newPage(browser, Object.assign({ viewport: { width: 720, height: 900 }, tag: 'chk' + theme, seed: saveData('local', [CHK]) }, themeOpts(theme)));
+      const r = await page.evaluate(() => ({ chk: document.querySelectorAll('#bg i.chk').length, msg: document.getElementById('st-msg').textContent, label: document.getElementById('sq-e8').getAttribute('aria-label') }));
+      check(theme + ': king in check glows', r.chk === 1, r);
+      check(theme + ': status says check', /check/i.test(r.msg), r.msg);
+      await page.locator('#frame').screenshot({ path: path.join(SHOTS, 'review-check-' + theme + '.png') });
+      await ctx.close();
+    }
+  });
+
+  await step('Powers list is not shown as "ready" after the game is over', async () => {
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'ready', seed: saveData('local', [RICH]) });
+    await page.click('#btn-resign'); await page.click('#dc-ok'); await page.waitForTimeout(200);
+    const n = await page.$$eval('#pc-list li.ready', (e) => e.length);
+    check('no power is highlighted as ready once the game is over', n === 0, n + ' highlighted');
+    await ctx.close();
+  });
+
+  await browser.close();
+  console.log('\n' + (pageErrors.length ? 'Page errors:\n  ' + pageErrors.join('\n  ') : 'No console or page errors.'));
+  check('no console or page errors', pageErrors.length === 0, pageErrors.slice(0, 5).join(' | '));
+  console.log('\n' + passes + ' passed, ' + failures + ' failed  (' + Math.round((Date.now() - t0) / 1000) + 's)');
+  if (failures) { console.log('\nFailures:\n  - ' + failList.join('\n  - ')); process.exit(1); }
+})();

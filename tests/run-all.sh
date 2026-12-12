@@ -1,0 +1,19 @@
+#!/bin/bash
+# Rebuild index.html, then run every test suite in turn and print one line per suite.
+# Logs go to test-results/<suite>.log (or to the folder given as the first argument).
+# Exits non-zero if the build or any suite fails.
+cd "$(dirname "$0")/.." || exit 1
+OUT=${1:-test-results}
+mkdir -p "$OUT"
+node build.js > "$OUT/build.log" 2>&1 || { echo "build FAILED (see $OUT/build.log)"; exit 1; }
+fail=0
+for t in test-engine.js tests/edge-engine.js tests/fuzz-engine.js tests/bot-engine.js tests/smoke.js tests/visual.js tests/online.js tests/online-join.js tests/review-online.js; do
+  n=$(basename "$t" .js)
+  s=$(date +%s)
+  node "$t" > "$OUT/$n.log" 2>&1; code=$?
+  [ $code -ne 0 ] && fail=1
+  e=$(( $(date +%s) - s ))
+  sum=$(grep -E "passed|PASS:|^PASS$|FAIL" "$OUT/$n.log" | tail -1)
+  echo "$t: exit $code (${e}s) | $sum"
+done
+exit $fail

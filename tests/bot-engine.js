@@ -1,0 +1,148 @@
+// Bot quality and speed check for engine.js (SPEC §2 bot presets).
+//  1. 10 games Hard vs Easy, alternating colours, capped at 150 plies. Hard should win most.
+//  2. How often each power is chosen by each preset, and a sample of the positions where Hard used one.
+//  3. 20 Hard-preset searches on middlegame positions: max and median ms (must stay under timeMs 1500).
+// Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
+// Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
+'use strict';
+const path = require('path');
+const PowerChess = require(process.env.ENGINE_PATH || path.join(__dirname, '..', 'engine.js'));
+const ref = PowerChess();
+
+const PRESET = {
+  easy: { depth: 1, timeMs: 300, noise: 150 },
+  medium: { depth: 2, timeMs: 700, noise: 25 },
+  hard: { depth: 4, timeMs: 1500, noise: 0 }
+};
+const GAMES = +(process.argv[2] || 10);
+const CAP = 150;
+let problems = [];
+
+function material(st) {
+  const V = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+  let w = 0, b = 0;
+  for (const c of st.b) { if (V[c]) w += V[c]; else if (V[c.toUpperCase()]) b += V[c.toUpperCase()]; }
+  return w - b;
+}
+
+function playGame(whiteName, blackName, seed, powerLog) {
+  const bots = { w: PowerChess(), b: PowerChess() };
+  const names = { w: whiteName, b: blackName };
+  let st = ref.newGame();
+  const used = { w: {}, b: {} };
+  let maxMs = 0;
+  for (let ply = 0; ply < CAP; ply++) {
+    const s = ref.status(st);
+    if (s.over) return { result: s.result, reason: s.reason, plies: ply, used, maxMs, st };
+    const side = st.turn;
+    const opts = Object.assign({ seed: seed * 1000 + ply }, PRESET[names[side]]);
+    const t0 = Date.now();
+    const a = bots[side].bestAction(st, opts);
+    const ms = Date.now() - t0;
+    maxMs = Math.max(maxMs, ms);
+    if (!a || !ref.isLegal(st, a)) { problems.push('illegal bot action ' + JSON.stringify(a) + ' in ' + ref.encode(st)); return { result: '*', reason: 'illegal', plies: ply, used, maxMs, st }; }
+    if (ms > PRESET[names[side]].timeMs + 150) problems.push(names[side] + ' took ' + ms + 'ms (> timeMs) in ' + ref.encode(st));
+    if (a.t !== 'move') {
+      used[side][a.t] = (used[side][a.t] || 0) + 1;
+      if (names[side] === 'hard' && powerLog.length < 12) powerLog.push('ply ' + ply + ' ' + side + ': ' + ref.notation(st, a));
+    }
+    st = ref.apply(st, a);
+  }
+  return { result: '*', reason: 'cap', plies: CAP, used, maxMs, st };
+}
+
+/* ---------- 1 + 2: Hard vs Easy ---------- */
+const t0 = Date.now();
+let hardPts = 0, easyPts = 0, unfinished = 0;
+const hardUsed = {}, easyUsed = {};
+const powerLog = [];
+let hardMax = 0;
+console.log('Hard vs Easy, ' + GAMES + ' games, cap ' + CAP + ' plies');
+for (let g = 0; g < GAMES; g++) {
+  const hardIsWhite = g % 2 === 0;
+  const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', g + 1, powerLog);
+  const hs = hardIsWhite ? 'w' : 'b', es = hardIsWhite ? 'b' : 'w';
+  for (const k in r.used[hs]) hardUsed[k] = (hardUsed[k] || 0) + r.used[hs][k];
+  for (const k in r.used[es]) easyUsed[k] = (easyUsed[k] || 0) + r.used[es][k];
+  hardMax = Math.max(hardMax, r.maxMs);
+  let outcome;
+  if (r.result === '1/2-1/2') { hardPts += 0.5; easyPts += 0.5; outcome = 'draw'; }
+  else if (r.result === '1-0' || r.result === '0-1') {
+    const hardWon = (r.result === '1-0') === hardIsWhite;
+    if (hardWon) hardPts++; else easyPts++;
+    outcome = hardWon ? 'Hard wins' : 'Easy wins';
+  } else { unfinished++; outcome = 'unfinished (material ' + (hardIsWhite ? 1 : -1) * material(r.st) + ' for Hard)'; }
+  console.log('  game ' + (g + 1) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + outcome + ' (' + r.result + ' ' + r.reason + ', ' + r.plies + ' plies, slowest move ' + r.maxMs + 'ms)');
+}
+console.log('Score: Hard ' + hardPts + ' - Easy ' + easyPts + (unfinished ? ' (' + unfinished + ' unfinished at the cap)' : '') + ', ' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
+console.log('Powers used by Hard: ' + JSON.stringify(hardUsed) + '   by Easy: ' + JSON.stringify(easyUsed));
+console.log('Some Hard power uses: \n    ' + powerLog.join('\n    '));
+if (hardPts <= GAMES / 2) problems.push('Hard did not win most games vs Easy (' + hardPts + '/' + GAMES + ')');
+
+/* ---------- 3: Hard search timing on middlegame positions ---------- */
+// middlegame positions: Medium self-play for 18-36 plies from the start (powers accumulate), plus fixed FENs at high power
+const positions = [];
+for (let i = 0; positions.length < 14; i++) {
+  const e = PowerChess();
+  let st = ref.newGame();
+  const n = 18 + (i * 7) % 19;
+  for (let p = 0; p < n && !ref.status(st).over; p++) st = ref.apply(st, e.bestAction(st, Object.assign({ seed: i * 97 + p }, PRESET.medium)));
+  if (!ref.status(st).over) positions.push(['selfplay-' + i + ' (ply ' + st.ply + ', pw ' + st.pw.w + '/' + st.pw.b + ')', st]);
+}
+const fens = [
+  ['kiwipete 10/10', 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 10, 10],
+  ['qgd 8/7', 'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8', 8, 7],
+  ['sicilian 10/10', 'r2q1rk1/1b2bppp/p2ppn2/1p6/3NP3/1BN1B3/PPP1QPPP/R4RK1 w - - 0 12', 10, 10],
+  ['open 6/9', 'r1b2rk1/pp3ppp/2n1pq2/3p4/3P4/2PBPN2/P4PPP/R2QK2R b KQ - 2 11', 6, 9],
+  ['italian 10/10', 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5', 10, 10],
+  ['ruy 10/10 black', 'r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 3 5', 10, 10]
+];
+for (const [name, fen, w, b] of fens) positions.push([name, ref.fromFEN(fen, { w, b })]);
+const times = [];
+console.log('\nHard preset search times (' + positions.length + ' middlegame positions, fresh engine each):');
+for (const [name, st] of positions) {
+  const e = PowerChess();
+  const t = Date.now();
+  const a = e.bestAction(st, PRESET.hard);
+  const ms = Date.now() - t;
+  times.push(ms);
+  const info = e.searchInfo ? e.searchInfo() : null;
+  if (!ref.isLegal(st, a)) problems.push('Hard returned an illegal action in ' + name);
+  console.log('  ' + name.padEnd(34) + String(ms).padStart(5) + 'ms  depth ' + (info ? info.depth : '?') + '  ' + ref.notation(st, a));
+}
+times.sort((x, y) => x - y);
+const median = (times[9] + times[10]) / 2;
+console.log('Hard timing: median ' + median + 'ms, max ' + times[times.length - 1] + 'ms (limit 1500ms); slowest Hard move in games ' + hardMax + 'ms');
+if (times[times.length - 1] > 1650) problems.push('a Hard search exceeded timeMs: ' + times[times.length - 1] + 'ms');
+
+/* ---------- 4: worst-case branching (not counted in the median above) ---------- */
+// Huge action lists at full power (up to ~200 actions per node, most of them Leaps). The search must still
+// respect timeMs and return a legal action.
+const stress = [
+  ['8 knights each 10/10', 'n1n1k1n1/1n1n1n1n/n1n1n1n1/8/8/N1N1N1N1/1N1N1N1N/N1N1K1N1 w - - 0 30'],
+  ['heavy pieces 10/10', 'qqq1k1qq/rrnnbbnn/8/8/8/8/RRNNBBNN/QQQ1K1QQ w - - 0 30'],
+  ['queen storm 10/10', 'q3k2q/1q4q1/8/3QQ3/3qq3/8/1Q4Q1/Q3K2Q w - - 0 30']
+];
+console.log('\nHard preset on worst-case branching positions:');
+for (const [name, fen] of stress) {
+  const st = ref.fromFEN(fen, { w: 10, b: 10 });
+  const e = PowerChess();
+  const t = Date.now();
+  const a = e.bestAction(st, PRESET.hard);
+  const ms = Date.now() - t;
+  const ok = ref.isLegal(st, a);
+  console.log('  ' + name.padEnd(24) + String(ms).padStart(5) + 'ms  ' + ref.legalActions(st).length + ' actions  depth ' + e.searchInfo().depth + '  ' + ref.notation(st, a) + (ok ? '' : '  ILLEGAL'));
+  if (!ok) problems.push('Hard returned an illegal action in ' + name);
+  if (ms > 1650) problems.push('Hard exceeded timeMs on ' + name + ': ' + ms + 'ms');
+}
+{
+  // a tiny time budget still returns a legal action
+  const st = ref.fromFEN(stress[1][1], { w: 10, b: 10 });
+  for (const tms of [1, 5]) {
+    const t = Date.now(), a = PowerChess().bestAction(st, { depth: 4, timeMs: tms }), ms = Date.now() - t;
+    if (!ref.isLegal(st, a) || ms > 60) problems.push('timeMs ' + tms + ': ' + ms + 'ms, legal ' + ref.isLegal(st, a));
+  }
+}
+
+if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }
+console.log('\nPASS');
