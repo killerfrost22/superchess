@@ -59,8 +59,6 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   step `s`. At the same `g`/`s`, a finished game wins, otherwise the larger encoded state.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
   show a mismatch message instead of playing. MODES.md plans `v:3`.
-- **Doc gap**: SPEC.md §4 still describes only the room transport. ONLINE-FIX.md and ui.html describe
-  the saved-game doc.
 
 ## Build and test
 
@@ -128,4 +126,8 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
   are specified but not built, and they need online protocol `v:3`.
-- **SPEC.md §4** does not yet describe the saved-game doc.
+- **Ties in protocol v:2**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move
+  that crosses a resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
+- **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page
+  says "Ada left" until the next move arrives through the saved game. Telling the two apart needs a liveness field in the
+  saved game, which is a wire change.
