@@ -47,7 +47,7 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   `window.claude.use('db')` (saved games). Either may resolve `null`, and the page must keep working.
   Hot reload uses `window.claude?.hot`.
 - **Saved state**: the current game is stored in localStorage and sessionStorage under `powerchess.v1`.
-  sessionStorage keeps an online seat with its own tab.
+  Each tab resumes its own game and online seat from sessionStorage; new tabs start from the latest localStorage save.
 - **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It is
   validated (safeDecode, validState, cleanName) and only ever written with `textContent`, never as HTML.
 
@@ -129,5 +129,5 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 - **Ties in protocol v:2**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move
   that crosses a resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
 - **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page
-  says "Ada left" until the next move arrives through the saved game. Telling the two apart needs a liveness field in the
-  saved game, which is a wire change.
+  sees that Ada left the live room, but cannot tell whether she is still playing until the next saved move arrives.
+  Telling the two apart needs a liveness field in the saved game, which is a wire change.

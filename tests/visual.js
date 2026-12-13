@@ -420,7 +420,7 @@ function reportContrast(label, rows) {
 
   /* ---------- 3. contrast of key text in light, dark and system-dark ---------- */
   const IDLE_SELS = ['.brand h1', '#panel-top .pn', '#panel-top .ps', '#panel-bottom .caps .none', '#st-msg', '#st-sub', '#powers-meta', '#pc-hint',
-    '#pc-lbl', '#pc-list li:not(.ready) .nm', '#pc-list li.ready .nm', '#log-empty', '#files span', '#ranks span', '.guide-head h2', '.guide-head p', '.pc-kind',
+    '#pc-lbl', '#pc-list li:not(.ready) .nm', '#pc-list li.ready .nm', '#pc-list .pips', '#log-empty', '#files span', '#ranks span', '.guide-head h2', '.guide-head p', '.pc-kind',
     '.pcard p', '.pcard h3', '.ex h3', '.ex li', '.foot', '#mode-label'];
   for (const theme of THEMES) {
     await step('Contrast ' + theme, async () => {
@@ -478,7 +478,7 @@ function reportContrast(label, rows) {
       check(w + ': square label says selected', /^e2, white pawn, selected/.test(st1.label), st1.label);
       check(w + ': target square label says legal move', /^e4, empty, legal move/.test(st1.label4), st1.label4);
       check(w + ': powers card shows the pawn', st1.card);
-      check(w + ': Charge disabled with a reason (no targets)', st1.use && /No legal targets/.test(st1.why), st1.why);
+      check(w + ': e2–e4 is explained as a free normal move', st1.use && /e2–e4.*free normal move/.test(st1.why), st1.why);
       await shot(page, 'ux-select-' + w);
       await clickSq(page, 'b1');
       const st2 = await page.evaluate(() => ({ why: document.getElementById('pp-why').textContent, cls: document.getElementById('pp-why').className, use: document.getElementById('btn-use').disabled, lbl: document.getElementById('btn-use-lbl').textContent }));
@@ -509,7 +509,7 @@ function reportContrast(label, rows) {
       check(w + ': targeting shows only cyan targets', tg.pt.length > 0 && tg.mv === 0, tg);
       check(w + ': rook square switches to power selection', tg.psel === 1);
       check(w + ': target label names the power', /Cannon target/.test(tg.label), tg.label);
-      check(w + ': Cancel button shown and focused', tg.cancel && tg.active === 'btn-cancel', tg.active);
+      check(w + ': Cancel available and rook focused for targeting', tg.cancel && tg.active === 'sq-a1', tg.active);
       check(w + ': board in view while targeting', tg.boardTop >= -1 && tg.boardBottom <= tg.vh + 1, tg);
       await shot(page, 'ux-targeting-' + w);
       await page.keyboard.press('Escape');
@@ -746,11 +746,7 @@ function reportContrast(label, rows) {
     if (!dis) {
       await page.keyboard.press('Enter');
       await page.waitForTimeout(100);
-      check('focus moves to Cancel in targeting mode', await page.evaluate(() => document.activeElement.id === 'btn-cancel'));
-      await page.keyboard.press('Shift+Tab');
-      let back = await page.evaluate(() => document.activeElement.id);
-      for (let i = 0; i < 4 && !/^sq-/.test(back); i++) { await page.keyboard.press('Shift+Tab'); back = await page.evaluate(() => document.activeElement.id); }
-      check('Shift+Tab returns to the board (on the selected knight)', back === 'sq-g1', back);
+      check('arrows work immediately from the selected knight', await page.evaluate(() => document.activeElement.id === 'sq-g1'));
       const tgts = await page.$$eval('#hit .sq.pt', (e) => e.map((x) => x.id.slice(3)));
       note('leap targets: ' + tgts.join(' '));
       // walk to the first target with arrows
@@ -767,6 +763,21 @@ function reportContrast(label, rows) {
       const s = await curState(page);
       check('Leap played by keyboard', ok && (s.last && s.last.t === 'leap' || (await histLen(page)) >= 4), s.last);
     }
+    await ctx.close();
+  });
+
+  await step('Automatic turn flip preserves board focus and arrow directions', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'auto-flip' });
+    await page.click('#btn-mode'); await page.click('#mo-local'); await page.check('#opt-flip'); await page.click('#start-local');
+    await page.focus('#sq-e2');
+    for (const key of ['Enter', 'ArrowUp', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+    await page.waitForSelector('#board[data-orient=b]');
+    check('e4 still has keyboard focus and is the only board Tab stop', await page.evaluate(() => {
+      const a = document.activeElement;
+      return a.id === 'sq-e4' && a.tabIndex === 0 && document.querySelectorAll('#hit [tabindex="0"]').length === 1 && a.getAttribute('aria-label').startsWith('e4, white pawn');
+    }));
+    await page.keyboard.press('ArrowUp');
+    check('up from e4 is e3 on the rotated board', await page.evaluate(() => document.activeElement.id === 'sq-e3'));
     await ctx.close();
   });
 
@@ -948,6 +959,43 @@ function reportContrast(label, rows) {
     note('log rows 10-12 read: ' + r.rows.join(' '));
     await page.locator('.log').screenshot({ path: path.join(SHOTS, 'review-log-numbers.png') });
     await ctx.close();
+  });
+
+  await step('Power controls and rules on short phones and tablets', async () => {
+    for (const [width, height] of [[360, 640], [720, 800], [844, 390]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width, height }, tag: 'fit' + width, seed: saveData('local', [E.newGame()]) });
+      const fits = (...selectors) => page.evaluate((sels) => sels.every((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+      }), selectors);
+      if (width > height) check('landscape: all eight ranks and turn indicator visible before scrolling', await fits('#board', '#st-msg') && await page.evaluate(() => scrollY === 0));
+      check(width + ': no playable powers at the start', await page.locator('#pc-list .ready').count() === 0);
+      const costs = await page.$$eval('#pc-list .pips', (els) => els.map((el) => [el.innerText, el.getAttribute('aria-label')]));
+      check(width + ': readable costs with accessible labels', JSON.stringify(costs) === JSON.stringify(E.POWERS.map((p) => [String(p.cost), 'Costs ' + p.cost + ' power'])), costs);
+      await clickSq(page, 'e2');
+      check(width + ': starting pawn, disabled action and explanation fit together', await fits('#board', '#btn-use', '#pp-why') && await page.isDisabled('#btn-use'));
+      if (width === 360) {
+        await clickSq(page, 'e3'); await clickSq(page, 'd7'); await clickSq(page, 'd5');
+        check('Charge becomes playable after e3 d5', await page.locator('#pc-list li.ready', { hasText: 'Charge' }).isVisible());
+        await page.locator('#pc-list button', { hasText: 'Charge' }).click();
+        check('Charge rule explains promotion and immediate en passant', /queen, rook, bishop or knight.*en passant.*1\. e3 d5 2\. Charge e3–e5 dxe4/.test(await txt(page, '#rule-charge')));
+        await page.click('#rule-charge .rule-back'); await clickSq(page, 'e3'); await page.click('#btn-use'); await clickSq(page, 'e5');
+        await clickSq(page, 'd5'); await clickSq(page, 'e4');
+        check('the guide example removes the charged pawn', /dxe4/.test(await txt(page, '#moves')) && /empty/.test(await page.getAttribute('#sq-e5', 'aria-label')));
+      } else {
+        await clickSq(page, 'e4'); await clickSq(page, 'e7'); await clickSq(page, 'e5'); await clickSq(page, 'g1');
+        check(width + ': board, Use Leap and seven distinct targets fit together', await fits('#board', '#btn-use', '#pp-why') && (await txt(page, '#pp-why')) === '7 targets available.');
+        await page.press('#pp-rule', 'Enter');
+        check(width + ': selected knight opens the Leap rule', await page.evaluate(() => document.activeElement.id === 'rule-leap'));
+        await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+        check(width + ': back to the selected knight', await page.evaluate(() => document.activeElement.id === 'sq-g1' && document.activeElement.getAttribute('aria-label').includes('selected')) && await fits('#board', '#btn-use'));
+        await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+        check(width + ': all seven Leap targets visible', await page.locator('#hit .pt').count() === 7 && await fits('#board'));
+        for (const key of ['ArrowUp', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+        check(width + ': keyboard Leap reaches g3', /white knight/.test(await page.getAttribute('#sq-g3', 'aria-label')) && /Leap/.test(await txt(page, '#moves')));
+      }
+      await ctx.close();
+    }
   });
 
   await step('Phones: the power of a selected piece and the targeting instructions are on screen', async () => {

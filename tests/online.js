@@ -151,11 +151,12 @@ async function usePower(page, from, target) {
   await page.click('#btn-use');
   await page.click('#sq-' + target);
 }
-async function createGame(A, name) {
+async function createGame(A, name, replace = false) {
   await A.click('#btn-mode');
   await A.click('#mo-online');
   await A.fill('#opt-name', name);
   await A.click('#on-create');
+  if (replace) await A.click('#dc-ok');
   await A.waitForSelector('#on-live', { state: 'visible', timeout: 5000 });
   const code = (await A.textContent('#on-code')).trim();
   const msg = await A.textContent('#on-msg');
@@ -301,7 +302,7 @@ async function scenario1() {
 
   // --- B leaves; A sees "Bo left"; A moves while B is away ---
   await B.goto('about:blank');
-  check('leave: A shows "Bo left — the game stays here until they return"', await until(A, () => /Bo left — the game stays here until they return/.test(document.getElementById('st-msg').textContent + ' ' + document.getElementById('st-sub').textContent), null, 4000), await statusLine(A));
+  check('leave: A knows moves will wait until Bo returns', await until(A, () => /Bo left the live room — moves wait here until they return/.test(document.getElementById('st-sub').textContent), null, 4000), await statusLine(A));
   a = findAction(exp, 'move', 'b1', 'c3'); exp = E.apply(exp, a);
   await clickMove(A, 'b1', 'c3');
   check('leave: A can still move while B is away', (await pageBoard(A)) === exp.b);
@@ -537,7 +538,7 @@ async function scenario5() {
     await clickMove(P, 'e2', 'e4');
     check(label + ': human move + bot reply work', await until(P, () => document.getElementById('st-msg').textContent === 'Your move' && document.querySelectorAll('#moves .mv').length === 2 && !/…/.test(document.querySelector('#moves li').textContent), null, 8000), await logText(P));
     // online still works without storage (create a game)
-    const { code } = await createGame(P, 'Ada');
+    const { code } = await createGame(P, 'Ada', true);
     check(label + ': online Create still works', /^[A-Z]{4}$/.test(code), code);
     await P.reload();
     const msgAfter = await P.textContent('#st-msg');
@@ -657,11 +658,7 @@ async function scenario7() {
     const txt = (await P.textContent('#on-unavail')).trim();
     check(label + ': online pane says ' + (want === FILE_TXT ? '"Online play works on the published page"' : 'how to get access'), shown && want.test(txt), txt);
     check(label + ': Create and Join disabled', (await P.isDisabled('#on-create')) && (await P.isDisabled('#on-join')));
-    await P.fill('#opt-name', 'Ada');
-    await P.click('#on-create', { force: true });
-    await P.fill('#opt-code', 'ABCD');
-    await P.click('#on-join', { force: true });
-    await wait(200);
+    check(label + ': name and code omitted when online play is unavailable', await P.isHidden('#opt-name') && await P.isHidden('#opt-code'));
     await P.keyboard.press('Escape');
     check(label + ': game kept (still Medium bot, not online)', (await modeLabel(P)).trim() === 'Medium bot' && (await P.textContent('#st-msg')) === 'Your move', [await modeLabel(P), await statusLine(P)]);
     await clickMove(P, 'e2', 'e4');
@@ -812,6 +809,39 @@ async function scenario9() {
   await ctx.close();
 }
 
+/* A promotion choice cannot cross a change of game, even if the side to move is still White. */
+async function scenario10() {
+  const errs = [];
+  const { ctx, A, B } = await pair(errs);
+  const openChoice = async (black) => {
+    for (const [p, from, to] of [[A, 'a2', 'a4'], [black, 'b7', 'b5'], [A, 'a4', 'b5'], [black, 'b8', 'c6'], [A, 'b5', 'b6'], [black, 'a7', 'a6']]) {
+      await p.waitForSelector('#sq-' + from + '.own');
+      await clickMove(p, from, to);
+    }
+    await A.waitForSelector('#sq-b6.own');
+    await usePower(A, 'b6', 'b8');
+    await A.waitForSelector('#promo-Q');
+  };
+  await A.click('#btn-mode'); await A.click('#mo-local'); await A.click('#start-local');
+  await openChoice(A);
+  const { code } = await createGame(A, 'Ada', true);
+  check('creating an online game discards the old promotion', await A.isHidden('#promo') && (await pageBoard(A)) === E.newGame().b);
+  await joinGame(B, 'Bo', code);
+  await B.waitForSelector('#dlg-mode', { state: 'hidden' });
+  await openChoice(B);
+  await A.click('#btn-mode'); await A.click('#on-leave');
+  check('the host is warned that a room-only code cannot restore the seat', /host seat.*code won’t let you return/.test(await A.textContent('#dc-text')));
+  await A.click('#dc-cancel');
+  check('Keep playing retains the pending choice', await A.isVisible('#promo-Q'));
+  await A.click('#btn-new'); await A.click('#dc-ok');
+  check('the new game closes the picker and gives White to the guest', await A.isHidden('#promo') && await waitBoard(B, E.newGame().b) && (await panelNames(B)).bottomSide === 'w');
+  await clickMove(B, 'e2', 'e4');
+  const start = E.newGame();
+  check('only the guest’s first move is on the new board', await waitBoard(A, E.apply(start, findAction(start, 'move', 'e2', 'e4')).b));
+  check('no page/console errors in scenario 10', errs.length === 0, errs.slice(0, 5));
+  await ctx.close();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
@@ -825,7 +855,8 @@ async function scenario9() {
     [6, 'Persistence: claude.hot snapshot/ready', scenario6],
     [7, 'No window.claude / no room', scenario7],
     [8, 'Online: host as Black, unknown code, rename; corrupt saves', scenario8],
-    [9, 'Online: a friend on another page version', scenario9]
+    [9, 'Online: a friend on another page version', scenario9],
+    [10, 'Online: promotion pending across Create and New game', scenario10]
   ];
   for (const [n, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(n)) continue;

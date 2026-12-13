@@ -67,6 +67,7 @@ const shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, 'shots/' + n
   await p.click('#mo-local');
   await shot(p, 'p7-dialog-local');
   await p.click('#start-local');
+  await p.click('#dc-ok');
   console.log('mode label:', await p.textContent('#mode-label'), 'status:', await p.textContent('#st-msg'));
   await p.click('#btn-resign');
   await shot(p, 'p8-resign');

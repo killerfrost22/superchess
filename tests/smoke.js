@@ -77,7 +77,7 @@ async function readSave(page) { return page.evaluate((k) => { try { return JSON.
 async function histLen(page) { const d = await readSave(page); return d && d.history ? d.history.length : 0; }
 async function curState(page) { const d = await readSave(page); return E.decode(d.history[d.history.length - 1]); }
 async function seed(page, data) {
-  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, data]);
+  await page.evaluate(([k, v]) => { sessionStorage.removeItem(k); localStorage.setItem(k, v); }, [KEY, data]);
   await page.reload();
   await page.waitForSelector('#sq-e2');
   await page.waitForTimeout(150);
@@ -207,6 +207,13 @@ async function contrastReport(page, selectors) {
     await checkScreenMatches(page, s2, 'after bot reply');
     const log = await page.$$eval('#moves li', (els) => els.map((e) => e.textContent));
     check('move log row 1 has e4 and a black move', log.length === 1 && /^1\.e4\S+/.test(log[0].replace(/\s+/g, '')), log);
+    await page.click('#btn-mode'); await page.click('#mo-local'); await page.click('#start-local');
+    check('replacing a live game offers Keep playing first', await page.evaluate(() => document.activeElement.id === 'dc-cancel'));
+    await page.click('#dc-cancel');
+    await page.reload();
+    check('Keep playing preserves bot mode, moves and Undo through reload',
+      (await text(page, '#mode-label')) === 'Medium bot' && await page.isEnabled('#btn-undo') &&
+      (await text(page, '#moves')) === log.join('') && /white pawn/.test(await page.getAttribute('#sq-e4', 'aria-label')));
 
     /* ---------- select each piece type ---------- */
     console.log('\n# Powers card for each piece type');
@@ -303,6 +310,7 @@ async function contrastReport(page, selectors) {
     await page.click('#mo-bot');
     await page.click('#pane-bot label:has(input[value=hard])');
     await page.click('#start-bot');
+    await page.click('#dc-ok');
     check('mode label Hard bot', (await text(page, '#mode-label')) === 'Hard bot', await text(page, '#mode-label'));
     check('fresh game for Hard bot', (await histLen(page)) === 1);
     check('top panel is Hard bot', (await text(page, '#panel-top .pn')) === 'Hard bot');
@@ -319,6 +327,7 @@ async function contrastReport(page, selectors) {
     await page.click('#pane-bot label:has(input[value=easy])');
     await page.click('#pane-bot label:has(input[name=side][value=b])');
     await page.click('#start-bot');
+    await page.click('#dc-ok');
     check('board oriented for Black', (await page.getAttribute('#board', 'data-orient')) === 'b');
     check('bot (White) moves first', await waitHist(page, 2, 6000));
     await waitFor(page, () => document.getElementById('st-msg').textContent === 'Your move');
@@ -531,6 +540,29 @@ async function contrastReport(page, selectors) {
     await ctx.close();
   });
 
+  await step('Charge promotion: one destination, four choices, Cancel spends nothing', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'charge-cancel' });
+    await page.click('#btn-mode'); await page.click('#mo-local'); await page.click('#start-local');
+    for (const move of ['a2a4', 'b7b5', 'a4b5', 'b8c6', 'b5b6', 'a7a6']) {
+      await clickSq(page, move.slice(0, 2)); await clickSq(page, move.slice(2));
+    }
+    check('captured pawn and material lead have separate labels',
+      await page.getByRole('img', { name: 'Captured one black pawn' }).isVisible() &&
+      await page.getByRole('img', { name: 'White material lead: 1 point' }).isVisible());
+    const before = await readSave(page), log = await text(page, '#moves'), power = await text(page, '#panel-bottom .pv');
+    await clickSq(page, 'b6');
+    check('only b8 counts as a target', (await text(page, '#pp-why')) === '1 target available.');
+    await page.click('#btn-use'); await clickSq(page, 'b8');
+    check('all four promotion choices are offered', (await page.locator('#promo-row button:visible').count()) === 4);
+    await page.click('#btn-cancel');
+    check('Cancel removes the picker and returns to the pawn', await page.isHidden('#promo') &&
+      await page.evaluate(() => document.activeElement.id === 'sq-b6') && /white pawn, selected/.test(await page.getAttribute('#sq-b6', 'aria-label')));
+    check('Cancel keeps White to move with the same power, log and saved history', (await text(page, '#st-msg')) === 'White to move' &&
+      (await text(page, '#panel-bottom .pv')) === power && (await text(page, '#moves')) === log &&
+      JSON.stringify((await readSave(page)).history) === JSON.stringify(before.history));
+    await ctx.close();
+  });
+
   /* ---------- 4b. Charge edge cases ---------- */
   await step('Charge promotes; a charged pawn can be taken en passant; Leap and Cannon vs the bot', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'charge2' });
@@ -651,6 +683,26 @@ async function contrastReport(page, selectors) {
     await ctx.close();
   });
 
+  await step('Two local tabs keep separate lines and a new tab takes the latest save', async () => {
+    const { ctx, page: A } = await newPage(browser, { tag: 'branches' });
+    await A.click('#btn-mode'); await A.click('#mo-local'); await A.click('#start-local');
+    await clickSq(A, 'e2'); await clickSq(A, 'e4');
+    const B = await ctx.newPage(); await B.goto(URL);
+    await clickSq(A, 'd7'); await clickSq(A, 'd5');
+    await B.reload();
+    check('a passive tab keeps its position before its first move', (await text(B, '#st-msg')) === 'Black to move');
+    await clickSq(B, 'c7'); await clickSq(B, 'c5');
+    await A.reload(); await B.reload();
+    const C = await ctx.newPage(); await C.goto(URL);
+    for (const [p, line] of [[A, 'd5'], [B, 'c5'], [C, 'c5']]) {
+      check((p === A ? 'A' : p === B ? 'B' : 'fresh tab') + ' resumes 1. e4 ' + line,
+        (await text(p, '#moves')).replace(/\s/g, '') === '1.e4' + line && /black pawn/.test(await p.getAttribute('#sq-' + line, 'aria-label')));
+    }
+    await A.click('#btn-undo'); await A.click('#btn-resign'); await A.click('#dc-ok');
+    check('Black resigning after e4 does not advance the counter', (await text(A, '#log-meta')) === 'Move 1' && /Black resigned/.test(await text(A, '#moves')));
+    await ctx.close();
+  });
+
   /* ---------- 7. window.claude undefined ---------- */
   await step('No window.claude: page works, online pane says unavailable', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'noclaude', stub: false });
@@ -658,8 +710,10 @@ async function contrastReport(page, selectors) {
     await clickSq(page, 'e2'); await clickSq(page, 'e4');
     check('bot replied', await waitHist(page, 3, 6000));
     await page.click('#btn-mode');
+    check('the online choice names the published Claude page', /published Claude page/.test(await text(page, '#mo-online')));
     await page.click('#mo-online');
     check('online unavailable note', await visible(page, '#on-unavail') && /published page/.test(await text(page, '#on-unavail')));
+    check('no unusable name or code fields', await page.isHidden('#opt-name') && await page.isHidden('#opt-code'));
     check('Create disabled', await page.isDisabled('#on-create'));
     check('Join disabled', await page.isDisabled('#on-join'));
     await page.keyboard.press('Escape');

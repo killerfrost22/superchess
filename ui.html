@@ -7,7 +7,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@700&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -87,6 +86,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .log{grid-area:log}
 .board-col,.status,.powers,.log{width:var(--bw);justify-self:center}
 @media (min-width:960px){
+  /* Let the mode label shrink instead of wrapping the toolbar when the fonts change. */
+  .tools{flex:1 1 0;flex-wrap:nowrap;justify-content:flex-end}
+  .tb:not(.mode){flex:none}
   .play{--bw:clamp(420px,min(calc(100vw - 470px),calc(100svh - 200px)),860px);grid-template-columns:var(--bw) minmax(300px,360px);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"board status" "board card" "board log";justify-content:center;column-gap:28px;align-items:start;padding-top:8px;padding-bottom:10px}
   .board-col{gap:4px}
   .board-col .panel{min-height:50px;padding-block:3px}
@@ -207,7 +209,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 
 /* promotion */
 .promo{position:absolute;inset:0;z-index:6;background:rgb(24 6 10 / .42);border-radius:2px}
-.promo-card{position:absolute;left:0;top:0;padding:8px 10px 10px;border-radius:16px;background:var(--card);border:2px solid var(--brass);box-shadow:0 20px 44px -12px rgb(0 0 0 / .6)}
+.promo-card{position:absolute;left:0;top:0;max-width:calc(100% - 8px);padding:8px 10px 10px;border-radius:16px;background:var(--card);border:2px solid var(--brass);box-shadow:0 20px 44px -12px rgb(0 0 0 / .6)}
 .promo-title{font-weight:700;font-size:14px;color:var(--ink-2);margin:0 0 6px 2px}
 .promo-row{display:flex;gap:6px}
 .promo-btn{width:58px;height:58px;padding:3px;border-radius:12px;border:1px solid var(--line-2);background:var(--sq-l);cursor:pointer}
@@ -236,15 +238,14 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .segs.lg{gap:4px}
 .segs.lg i{width:11px;height:22px}
 .plist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.plist li{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:6px;align-items:center;padding:4px 8px 4px 3px;border-radius:12px;border:1px solid var(--line);color:var(--ink-2)}
-.plist li svg{grid-row:1 / 3}
-.plist li svg{width:34px;height:34px;flex:none}
-.plist .nm{font-size:15px;font-weight:500;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plist .pips{gap:5px;padding:2px 3px 0}
-.plist .pips i{width:8px;height:8px}
-.plist li .pips{opacity:.35}
-.plist li.ready{color:var(--ink);border-color:light-dark(#9fdde3,#1f5f66);background:var(--pw-soft)}
-.plist li.ready .pips{opacity:1}
+.plist button{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:6px;align-items:center;text-align:left;width:100%;min-height:44px;padding:4px 6px 4px 3px;border-radius:12px;border:1px solid var(--line);color:var(--ink-2);background:transparent;cursor:pointer}
+.plist svg{grid-row:1 / 3;width:34px;height:34px}
+.plist .nm{font-size:15px;font-weight:500;line-height:1.2;white-space:normal;text-decoration:underline;text-underline-offset:2px}
+.plist .pips{gap:5px;padding:2px 0 0;font-size:15px;font-weight:700;line-height:1;color:var(--ink)}
+.plist .pips i{width:8px;height:8px;background:var(--line-2);box-shadow:none}
+.plist .ready button{color:var(--ink);border-color:light-dark(#9fdde3,#1f5f66);background:var(--pw-soft)}
+.plist .ready .pips i{background:var(--pw)}
+.plist button:hover{border-color:var(--brass)}
 .pips{display:inline-flex;gap:6px;align-items:center;padding:0 2px}
 .pips i{width:10px;height:10px;border-radius:2px;transform:rotate(45deg);background:var(--pw);box-shadow:0 0 0 2px var(--pw-soft),0 0 8px var(--pw-glow)}
 .pp-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
@@ -255,7 +256,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pp-name{font:700 26px/1.1 var(--serif);margin:2px 0 6px;letter-spacing:0}
 .pp-text{margin-bottom:14px}
 .pp-actions{display:flex;gap:8px}
-.pp-actions .btn{flex:1}
+.pp-actions .btn:not(#pp-rule){flex:1}
 .pp-why{margin-top:10px;font-size:15px;color:var(--ink-2);min-height:1.5em}
 .pp-why.no{color:var(--warn)}
 .pp-why.aim{color:var(--pw-ink);font-weight:500}
@@ -284,6 +285,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pcard h3{font:700 24px/1.15 var(--serif);letter-spacing:0}
 .pc-kind{font-size:15px;color:var(--ink-2);margin:3px 0 8px}
 .pcard p{font-size:16.5px}
+.pcard p+p{margin-top:8px}
+.pcard:focus{outline:3px solid var(--focus);outline-offset:2px}
+.rule-back{min-height:44px;padding:0;border:0;background:transparent;color:var(--crimson-ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:16px}
 .ex{padding:22px}
 .ex h3{font:700 22px/1.2 var(--serif);color:var(--crimson-ink);margin-bottom:12px;letter-spacing:0}
@@ -345,16 +349,18 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
 
 /* ---------- narrow ---------- */
-@media (max-width:640px){
+@media (max-width:959px){
   .brand{flex-basis:100%}
   .tools{flex-basis:100%;flex-wrap:nowrap}
+}
+@media (max-width:700px), (orientation:landscape) and (max-height:540px){
   .tb .lbl{display:none}
   .tb{padding:0;width:44px;flex:none}
   .tb.mode{width:auto;flex:1 1 auto;padding:0 12px;justify-content:space-between}
   .tb.mode .mode-ic{display:none}
 }
-@media (max-width:640px){
-  /* compact Powers card for a selected piece: the Use button stays on the first screen; the rule follows it */
+@media (max-width:959px), (orientation:landscape) and (max-height:540px){
+  /* Keep the action and its reason together, before the longer rule. */
   .powers{padding:12px 14px 14px}
   .powers .card-h{margin-bottom:6px}
   #pc-piece{display:flex;flex-direction:column}
@@ -384,6 +390,26 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .medal{width:78px;height:78px}
   .medal svg{width:66px;height:66px;margin-top:-3px}
   .pcard h3{font-size:21px}
+}
+/* Short landscape screens: give the frame the available height and move both players beside it. */
+@media (orientation:landscape) and (min-width:560px) and (max-height:540px){
+  claude-header{flex-wrap:nowrap;gap:10px;padding:4px 10px}
+  .brand,.tools{flex-basis:auto}
+  .crest{display:none}
+  .play,.play.pick{--bw:min(calc(100svh - 65px),calc(100% - 296px));grid-template-columns:var(--bw) repeat(2,minmax(0,240px));grid-template-rows:auto;grid-template-areas:"board top bottom" "board status status" "board card card" "board log log";justify-content:center;align-items:start;gap:6px 10px;padding:6px 8px}
+  .board-col{display:contents}
+  .frame{grid-area:board;position:sticky;top:6px;--fp:14px;border-radius:14px}
+  .frame::before{inset:3px;border-radius:11px}
+  #panel-top{grid-area:top}
+  #panel-bottom{grid-area:bottom}
+  .panel{gap:6px;padding:3px 6px}
+  .panel .av{width:32px;height:32px}
+  .panel .av svg{width:28px;height:28px}
+  .panel .ps,.panel .segs{display:none}
+  .panel .meter{gap:2px}
+  .panel .thinking{position:absolute;left:0;bottom:0;height:22px;background:var(--card)}
+  .status,.powers,.log{width:auto;justify-self:stretch}
+  .status{min-height:54px;padding-block:5px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -479,7 +505,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
     <section class="card powers" id="powers" aria-labelledby="powers-h">
       <div class="card-h"><h2 id="powers-h">Powers</h2><span class="card-meta" id="powers-meta"></span></div>
       <div id="pc-idle">
-        <p class="hint" id="pc-hint">Select one of your pieces to see its power.</p>
+        <p class="hint" id="pc-hint">Select a piece to play or a power below to read its rule.</p>
         <div class="bigmeter"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lbl" id="pc-lbl">Your power</span><span class="segs lg" id="pc-segs"></span><b class="pv" id="pc-pv">0</b></div>
         <ul class="plist" id="pc-list" aria-label="Powers and their costs"></ul>
       </div>
@@ -496,6 +522,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <div class="pp-actions">
           <button class="btn power" id="btn-use" type="button" aria-describedby="pp-why"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span id="btn-use-lbl">Use power</span></button>
           <button class="btn" id="btn-cancel" type="button" hidden>Cancel</button>
+          <button class="btn" id="pp-rule" type="button">Rule</button>
         </div>
         <p class="pp-why" id="pp-why"></p>
       </div>
@@ -546,7 +573,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
     <div class="modes">
       <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
-      <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d">Share a 4-letter code, or join with one.</span></button>
+      <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
     </div>
     <div class="pane" id="pane-bot">
       <fieldset class="seg"><legend>Difficulty</legend><div class="seg-row">
@@ -600,7 +627,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <p class="note"><b>Saved games:</b> <span id="on-db">connecting…</span></p>
         <p class="err" id="on-db-err"></p>
       </div>
-      <p class="note">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
+      <p class="note" id="on-help">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
     </div>
   </div>
 </div>
@@ -653,10 +680,10 @@ const D = {};
 ['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
   'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-text',
-  'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
+  'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
   'dlg-mode', 'dm-close', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
-  'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
+  'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
@@ -667,6 +694,7 @@ let ON = freshOnline();
 const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', flipTimer: 0, lastPw: { w: -1, b: -1 } };
 const bgCells = [];
 const hitCells = [];
+const moveMap = new Map();
 const pieceEls = new Map();
 const notes = new Map();
 let stCache = { key: '', val: null };
@@ -740,8 +768,19 @@ function st() {
   }
   return stCache.val;
 }
+/* The idle list, selection, highlights and promotion picker share one legal list per position. */
+function legalActions() {
+  st();
+  if (!stCache.actions) stCache.actions = E.legalActions(cur());
+  return stCache.actions;
+}
 /* every change of the board ends the status note about the last one (see setNote) */
-function setHistory(states) { S = states.slice(); G.history = S.map((s) => E.encode(s)); ui.note = ''; }
+function setHistory(states) {
+  closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
+  S = states;
+  G.history = S.map((s) => E.encode(s));
+  ui.note = '';
+}
 function pushState(s) { S.push(s); G.history.push(E.encode(s)); ui.note = ''; }
 function humanSide() { return G.settings.human === 'b' ? 'b' : 'w'; }
 function botSide() { return other(humanSide()); }
@@ -779,15 +818,17 @@ function snapshotData() {
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen } : null
   };
 }
-function storageOf(name) { try { return window[name] || null; } catch (e) { return null; } }
 function readSaved(name) {
-  try { const st = storageOf(name); const raw = st && st.getItem(KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  try { return JSON.parse(window[name].getItem(KEY)); } catch (e) { return null; }
+}
+function writeSaved(name, json) {
+  try { window[name].setItem(KEY, json); } catch (e) { /* storage unavailable */ }
 }
 function save() {
   let j;
   try { j = JSON.stringify(snapshotData()); } catch (e) { return; }
-  try { localStorage.setItem(KEY, j); } catch (e) { /* storage unavailable */ }
-  try { const ss = storageOf('sessionStorage'); if (ss) ss.setItem(KEY, j); } catch (e) { /* storage unavailable */ }
+  writeSaved('localStorage', j);
+  writeSaved('sessionStorage', j);
 }
 function cleanSettings(x) {
   const o = Object.assign({}, DEFAULTS);
@@ -801,16 +842,7 @@ function cleanSettings(x) {
   o.name = cleanName(x.name);
   return o;
 }
-function restore(data) {
-  let d = data && typeof data === 'object' && Array.isArray(data.history) && data.history.length ? data : null;
-  if (!d) {
-    // localStorage is shared by every tab of the page, but an online seat belongs to the tab that took it. So when either
-    // copy is an online game, a reloaded tab restores its own copy (sessionStorage): it keeps its seat and never takes
-    // another tab's. Otherwise (and in a new tab) the game comes from localStorage.
-    const own = readSaved('sessionStorage'), shared = readSaved('localStorage');
-    const online = (x) => !!x && typeof x === 'object' && x.mode === 'online';
-    d = own && typeof own === 'object' && (online(own) || online(shared)) ? own : shared;
-  }
+function restore(d) {
   if (d && typeof d === 'object') {
     G.settings = cleanSettings(d.settings);
     const states = [];
@@ -924,13 +956,29 @@ function buildCard() {
   setSegs(D.exSegs, 4, -1);
   for (const p of E.POWERS || []) {
     const li = document.createElement('li');
-    li.dataset.cost = String(p.cost);
-    li.appendChild(svgUse(sprite('w', p.piece)));
+    li.dataset.power = p.t;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-controls', 'rule-' + p.t);
+    button.addEventListener('click', showRule);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
     const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
-    li.append(nm, pips);
+    pips.prepend(String(p.cost));
+    button.append(svgUse(sprite('w', p.piece)), nm, pips);
+    li.appendChild(button);
     D.pcList.appendChild(li);
   }
+}
+function showRule(e) {
+  closePromo(true);
+  const card = $(e.currentTarget.getAttribute('aria-controls'));
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'center' });
+}
+function backToBoard() {
+  focusSquare(ui.focus);
+  window.scrollTo(0, 0);
+  cardIntoView();
 }
 function buildGuide() {
   // power names in the meter explainer come from the engine, like the cards
@@ -941,17 +989,30 @@ function buildGuide() {
   for (const p of E.POWERS || []) {
     if (!PNAME[p.piece]) continue;
     const art = document.createElement('article'); art.className = 'pcard';
+    art.id = 'rule-' + p.t;
+    art.tabIndex = -1;
     const medal = document.createElement('div'); medal.className = 'medal';
     medal.appendChild(svgUse(sprite('w', p.piece)));
     const body = document.createElement('div');
     const top = document.createElement('div'); top.className = 'pc-top';
     const h = document.createElement('h3'); h.textContent = p.name;
+    h.id = art.id + '-title';
+    art.setAttribute('aria-labelledby', h.id);
     const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
     top.append(h, pips);
     const kind = document.createElement('div'); kind.className = 'pc-kind';
     kind.textContent = cap1(PNAME[p.piece]) + ' power · costs ' + p.cost;
     const tx = document.createElement('p'); tx.textContent = p.text;
     body.append(top, kind, tx);
+    if (p.t === 'charge') {
+      const example = document.createElement('p');
+      example.textContent = 'On the last rank, choose a queen, rook, bishop or knight to promote. An enemy pawn can take a charged pawn en passant on the very next turn: 1. e3 d5 2. Charge e3–e5 dxe4. Black lands on e4 and removes the pawn on e5.';
+      body.appendChild(example);
+    }
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'rule-back'; back.textContent = 'Back to board';
+    back.addEventListener('click', backToBoard);
+    body.appendChild(back);
     art.append(medal, body);
     D.pgrid.appendChild(art);
   }
@@ -1160,11 +1221,11 @@ function playFx(a) {
 }
 
 /* ================= rendering ================= */
-function squareLabel(sq, p, s, mv, tg) {
+function squareLabel(sq, p, mv, tg) {
   let t = E.name(sq) + ', ' + (p === '.' ? 'empty' : CNAME[colorOf(p)].toLowerCase() + ' ' + PNAME[U(p)]);
   if (sq === ui.sel) t += ', selected';
   if (mv.has(sq)) t += p !== '.' ? ', capture' : mv.get(sq).ep ? ', capture en passant' : ', legal move';
-  if (tg.has(sq)) {
+  if (ui.tgt && tg.has(sq)) {
     const a = tg.get(sq);
     t += ', ' + ((POWT[ui.tgt] && POWT[ui.tgt].name) || 'power') + ' target';
     if (a.t === 'pierce' && isSq(a.over)) t += ', jumping over ' + E.name(a.over);
@@ -1202,16 +1263,19 @@ function renderBoard(o) {
   }
   const acting = canAct();
   D.board.classList.toggle('locked', !acting);
-  let moves = [];
-  let tgts = [];
+  // One destination can represent several Leap paths or all four promotion choices.
+  const mv = moveMap, tg = ui.tgMap;
+  mv.clear(); tg.clear();
   if (acting && ui.sel >= 0) {
-    let from = [];
-    try { from = E.actionsFrom(s, ui.sel); } catch (x) { from = []; }
-    if (ui.tgt) tgts = from.filter((a) => a.t === ui.tgt); else moves = from.filter((a) => a.t === 'move');
+    for (const a of legalActions()) {
+      if (a.from !== ui.sel) continue;
+      if (a.t === 'move') { if (!ui.tgt) mv.set(a.to, a); }
+      else {
+        const dest = a.to ?? a.target;
+        if (!tg.has(dest)) tg.set(dest, a);
+      }
+    }
   }
-  const mv = new Map(); for (const a of moves) mv.set(a.to, a);
-  const tg = new Map(); for (const a of tgts) tg.set(isSq(a.to) ? a.to : a.target, a);
-  ui.tgMap = tg;
   const scr = screenSq();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
@@ -1223,18 +1287,21 @@ function renderBoard(o) {
     bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '');
     let cls = dark ? 'sq on-d' : 'sq';
     if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
-    if (tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
+    if (ui.tgt && tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
     if (acting && p !== '.' && colorOf(p) === s.turn) cls += ' own';
     const b = hitCells[i];
     b.className = cls;
     b.id = 'sq-' + E.name(sq);
     b.dataset.sq = String(sq);
-    b.setAttribute('aria-label', squareLabel(sq, p, s, mv, tg));
+    b.setAttribute('aria-label', squareLabel(sq, p, mv, tg));
     b.tabIndex = sq === ui.focus ? 0 : -1;
   }
+  // Buttons represent display cells; a rotation moves the focused square to a different button.
+  if (D.hit.contains(document.activeElement) && document.activeElement.tabIndex !== 0) focusSquare(ui.focus);
   syncPieces(s, o && o.action ? o.action : null);
   if (o && o.action) playFx(o.action);
 }
+function focusSquare(sq) { hitCells[sqToDisp(sq)].focus({ preventScroll: true }); }
 function capsHtml(el, side, s) {
   el.textContent = '';
   const raw = (s.caps && s.caps[side]) || '';
@@ -1250,12 +1317,18 @@ function capsHtml(el, side, s) {
     if (!counts[P]) continue;
     any = true;
     const g = document.createElement('span'); g.className = 'grp';
+    g.setAttribute('role', 'img');
+    g.setAttribute('aria-label', 'Captured ' + (counts[P] === 1 ? 'one' : counts[P]) + ' ' + CNAME[foe].toLowerCase() + ' ' + PNAME[P] + (counts[P] === 1 ? '' : 's'));
     for (let i = 0; i < counts[P]; i++) g.appendChild(svgUse(sprite(foe, P)));
     el.appendChild(g);
   }
   if (!any) { const n = document.createElement('span'); n.className = 'none'; n.textContent = 'No captures yet'; el.appendChild(n); }
-  if (mat > 0) { const a = document.createElement('span'); a.className = 'adv'; a.textContent = '+' + mat; el.appendChild(a); }
-  el.setAttribute('aria-label', any ? 'Captured: ' + raw.length + ' pieces' : 'No captures yet');
+  if (mat > 0) {
+    const a = document.createElement('span'); a.className = 'adv'; a.textContent = '+' + mat;
+    a.setAttribute('role', 'img');
+    a.setAttribute('aria-label', CNAME[side] + ' material lead: ' + mat + (mat === 1 ? ' point' : ' points'));
+    el.appendChild(a);
+  }
 }
 function sideName(side) {
   if (G.mode === 'bot') return side === humanSide() ? 'You' : DIFF[G.settings.diff] + ' bot';
@@ -1324,14 +1397,19 @@ function onlineLine() {
   if (noneHere()) return NONE_MSG;
   if (cutOff()) return CUT_MSG;
   if (!anyUp()) return 'Connecting…';
+  if (reconnecting && ON.side) return dbCanSend() && !dbErr
+    ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
   if (reconnecting && !dbUp()) return 'Reconnecting…';
   if ((ON.mismatch && !ON.oppHere) || (ON.vDoc && !ON.side)) return MISMATCH;
   if (ON.role === 'guest' && !ON.side) return noGameYet() ? noGameLine() : 'Looking for game ' + ON.code + '…';
   // only a host whose friend never turned up shares the code (a guest never does: the code is the host's)
   if (!ON.oppSeen && ON.role === 'host') return 'Share code ' + ON.code + ' — waiting for your friend';
   if (ON.oppHere) return 'Playing ' + oppLabel() + ' (online)';
-  // the opponent left the live room, unless their moves have kept arriving through the saved game since
-  if (ON.oppRoom && roomUp() && !(ON.oppDoc && dbUp() && ON.docAt > ON.leftAt)) return cap1(oppLabel()) + ' left — the game stays here until they return';
+  // Losing presence tells us only that the other player left the room, not whether they left the game.
+  if (ON.oppRoom && roomUp() && !(ON.oppDoc && dbUp() && ON.docAt > ON.leftAt)) {
+    return cap1(oppLabel()) + ' left the live room — ' +
+      (dbCanSend() && !dbErr ? 'your moves still go to the saved game' : 'moves wait here until they return');
+  }
   if (ON.oppDoc && dbUp()) return 'Playing ' + oppLabel() + ' through the saved game';
   // seen before (e.g. before a reload) but not since, and no saved game says anything about them
   return cap1(oppLabel()) + ' is away — the game stays here until they return';
@@ -1470,23 +1548,25 @@ function renderCard() {
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
   if (!showPiece) {
-    let hint = 'Select one of your pieces to see its power.';
+    let hint = 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
     else if (ui.thinking) hint = 'The bot is choosing its action…';
     else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
     else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
     else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
-    else if (G.mode === 'local') hint = CNAME[s.turn] + ': select a piece to see its power.';
+    else if (G.mode === 'local') hint = CNAME[s.turn] + ': select a piece to play or a power for its rule.';
     D.pcHint.textContent = hint;
     D.pcLbl.textContent = G.mode === 'local' ? CNAME[s.turn] + '’s power' : 'Your power';
     const pw = s.pw[me];
     setSegs(D.pcSegs, pw, -1);
     D.pcPv.textContent = String(pw);
+    const actions = acting && legalActions();
     for (const li of D.pcList.children) {
-      li.classList.toggle('ready', !t.over && pw >= Number(li.dataset.cost));
-      const u = li.querySelector('use');
-      const h = u.getAttribute('href');
-      u.setAttribute('href', '#p-' + me + h.slice(-1));
+      const power = li.dataset.power;
+      const ready = acting && actions.some((a) => a.t === power);
+      li.classList.toggle('ready', ready);
+      li.firstElementChild.setAttribute('aria-description', ready ? 'Ready to use. Read rule.' : 'Read rule.');
+      li.querySelector('use').setAttribute('href', sprite(me, POWT[power].piece));
     }
     return;
   }
@@ -1497,28 +1577,26 @@ function renderCard() {
   D.ppName.textContent = pow.name;
   setPips(D.ppPips, pow.cost);
   D.ppText.textContent = pow.text;
-  const have = s.pw[s.turn];
-  let n = 0;
-  try { n = E.actionsFrom(s, ui.sel).filter((a) => a.t === pow.t).length; } catch (x) { n = 0; }
-  let why = '';
-  if (have < pow.cost) why = 'Not enough power: ' + pow.name + ' costs ' + pow.cost + ', you have ' + have + '.';
-  else if (!n) why = 'No legal targets for ' + pow.name + ' right now.';
-  const focusWasUse = document.activeElement === D.btnUse;
-  const focusWasCancel = document.activeElement === D.btnCancel;
+  D.ppRule.setAttribute('aria-controls', 'rule-' + pow.t);
+  D.ppRule.setAttribute('aria-label', 'Read the ' + pow.name + ' rule');
   if (ui.tgt) {
     D.btnUse.hidden = true;
     D.btnCancel.hidden = false;
     D.ppWhy.className = 'pp-why aim';
-    D.ppWhy.textContent = 'Tap a cyan square to use ' + pow.name + '. Esc, Cancel or tapping the piece again backs out.';
-    if (focusWasUse) D.btnCancel.focus({ preventScroll: true });
+    D.ppWhy.textContent = 'Choose a cyan square. Esc or Cancel backs out.';
   } else {
+    const n = ui.tgMap.size, have = s.pw[s.turn];
+    const double = ui.sel + (s.turn === 'w' ? 16 : -16);
+    let why = '';
+    if (pow.t === 'charge' && moveMap.has(double)) why = E.name(ui.sel) + '–' + E.name(double) + ' is a free normal move.';
+    else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
+    else if (!n) why = 'No legal targets for ' + pow.name + ' right now.';
     D.btnUse.hidden = false;
     D.btnCancel.hidden = true;
     D.btnUseLbl.textContent = 'Use ' + pow.name + ' (' + pow.cost + ')';
     D.btnUse.disabled = !!why;
     D.ppWhy.className = 'pp-why' + (why ? ' no' : '');
     D.ppWhy.textContent = why || (n === 1 ? '1 target available.' : n + ' targets available.');
-    if (focusWasCancel) D.btnUse.focus({ preventScroll: true });
   }
 }
 /* a saved game from rules version 1 may hold its old bishop / queen powers in the history: when the engine cannot
@@ -1585,8 +1663,7 @@ function renderLog() {
   }
   D.logEmpty.hidden = rows.length > 0 || t.over;
   D.logEmpty.textContent = S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
-  const s = cur();
-  D.logMeta.textContent = rows.length ? 'Move ' + (Math.floor(s.ply / 2) + 1) : '';
+  D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
   ol.scrollTop = ol.scrollHeight;
 }
 function renderHeader() {
@@ -1622,7 +1699,7 @@ function commit(a) {
   try { after = E.apply(before, a); } catch (x) { return; }
   pushState(after);
   ui.sel = -1; ui.tgt = null;
-  closePromo(true);
+  closePromo();
   if (G.mode === 'online') { ON.s += 1; shareState(); }
   save();
   const flipLater = G.mode === 'local' && G.settings.flipEach;
@@ -1655,33 +1732,25 @@ function onSquare(sq) {
   }
   const p = s.b[sq];
   const own = p !== '.' && colorOf(p) === s.turn;
-  if (ui.tgt && ui.sel >= 0) {
-    let acts = [];
-    try { acts = E.actionsFrom(s, ui.sel).filter((a) => a.t === ui.tgt && (isSq(a.to) ? a.to : a.target) === sq); } catch (x) { acts = []; }
-    if (acts.length) { if (acts.length > 1 && acts.some((a) => a.promo)) openPromo(acts); else commit(acts[0]); return; }
-    if (sq === ui.sel) { ui.tgt = null; render({ keepOrient: true }); return; }
-    ui.tgt = null;
-    ui.sel = own ? sq : -1;
-    render({ keepOrient: true });
-    return;
-  }
   if (ui.sel >= 0) {
-    let acts = [];
-    try { acts = E.actionsFrom(s, ui.sel).filter((a) => a.t === 'move' && a.to === sq); } catch (x) { acts = []; }
-    if (acts.length) { if (acts.length > 1 && acts.some((a) => a.promo)) openPromo(acts); else commit(acts[0]); return; }
-    if (sq === ui.sel) { ui.sel = -1; render({ keepOrient: true }); return; }
+    const a = (ui.tgt ? ui.tgMap : moveMap).get(sq);
+    if (a) {
+      if (a.promo) openPromo(legalActions().filter((x) => x.t === a.t && x.from === a.from && x.to === a.to));
+      else commit(a);
+      return;
+    }
+    if (ui.tgt && sq === ui.sel) { cancelTargeting(); return; }
+    ui.tgt = null;
   }
-  ui.sel = own ? sq : -1;
+  ui.sel = own && sq !== ui.sel ? sq : -1;
   render({ keepOrient: true });
   if (ui.sel >= 0) cardIntoView();
 }
-/* Stacked layouts: the Powers card sits under the board. Scroll just enough to show its Use button,
-   but never so far that the board's top leaves the screen. Scrolls only this document. */
+/* Show both the action and its reason without scrolling the top rank off screen. */
 function cardIntoView() {
   if (!stacked || !stacked.matches || D.pcPiece.hidden) return;
   const vh = window.innerHeight || document.documentElement.clientHeight;
-  const btn = D.btnUse.hidden ? D.btnCancel : D.btnUse;
-  const over = btn.getBoundingClientRect().bottom + 8 - vh;
+  const over = D.ppWhy.getBoundingClientRect().bottom + 8 - vh;
   if (over <= 0) return;
   const spare = D.board.getBoundingClientRect().top - 4;
   const by = Math.min(over, Math.max(0, spare));
@@ -1695,6 +1764,7 @@ function startTargeting() {
   if (!pow) return;
   ui.tgt = pow.t;
   render({ keepOrient: true });
+  focusSquare(ui.sel);
   boardIntoView();
 }
 /* On stacked layouts the Use button sits below the board: bring the board (and its cyan targets) back into view.
@@ -1706,7 +1776,14 @@ function boardIntoView() {
   const top = Math.max(0, window.scrollY + r.top - Math.max(8, (vh - r.height) / 2));
   try { window.scrollTo({ top, behavior: motion() ? 'smooth' : 'auto' }); } catch (x) { window.scrollTo(0, top); }
 }
-function cancelTargeting() { if (!ui.tgt) return; ui.tgt = null; render({ keepOrient: true }); }
+function cancelTargeting() {
+  if (!ui.tgt) return;
+  closePromo(true);
+  ui.tgt = null;
+  render({ keepOrient: true });
+  focusSquare(ui.sel);
+  boardIntoView();
+}
 function openPromo(acts) {
   const s = cur();
   ui.promo = acts;
@@ -1719,7 +1796,10 @@ function openPromo(acts) {
     b.type = 'button'; b.className = 'promo-btn'; b.id = 'promo-' + P;
     b.setAttribute('aria-label', 'Promote to ' + PNAME[P]);
     b.appendChild(svgUse(sprite(c, P)));
-    b.addEventListener('click', (e) => { e.stopPropagation(); commit(a); });
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (ui.promo === acts && canAct()) commit(a);
+    });
     D.promoRow.appendChild(b);
   }
   D.promo.hidden = false;
@@ -1735,10 +1815,11 @@ function openPromo(acts) {
   if (first) first.focus();
 }
 function closePromo(silent) {
-  const was = !!ui.promo;
+  if (!ui.promo) return;
   ui.promo = null;
   D.promo.hidden = true;
-  if (was && !silent) { const b = hitCells[sqToDisp(ui.focus >= 0 ? ui.focus : 0)]; if (b) b.focus(); }
+  D.promoRow.replaceChildren();
+  if (!silent) focusSquare(ui.focus);
 }
 function undoTarget() {
   if (S.length < 2) return 0;
@@ -1762,7 +1843,6 @@ function doUndo() {
 }
 function newGame() {
   cancelBot();
-  closePromo(true);
   if (G.mode === 'online') { rematch(); return; }
   if (G.mode === 'bot') G.settings.human = G.settings.sideChoice === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : (G.settings.sideChoice === 'b' ? 'b' : 'w');
   setHistory([E.newGame()]);
@@ -1791,7 +1871,7 @@ function doResign() {
   save();
   render({ keepOrient: true });
 }
-function gameInProgress() { return S.length > 1 && !st().over; }
+function gameInProgress() { return cur().ply > 0 && !st().over; }
 
 /* ================= bot ================= */
 function killWorker(why) {
@@ -2033,7 +2113,7 @@ function watchConn() {
   try { c = room.connected() !== false; } catch (x) { c = true; }
   if (c) {
     discSince = 0;
-    if (reconnecting && !roomDown) { reconnecting = false; refreshAll(); }
+    if (reconnecting && !roomDown) { reconnecting = false; publish(); refreshAll(); }
   } else {
     if (!discSince) discSince = Date.now();
     if (!reconnecting && Date.now() - discSince > 2000) { reconnecting = true; refreshAll(); }
@@ -2656,6 +2736,7 @@ function openDialog(scrim, focusEl) {
 }
 function closeDialog(noRestore) {
   if (!openDlg) return;
+  if (openDlg === D.dlgMode) waitAct = null;
   openDlg.hidden = true;
   openDlg = null;
   confirmFn = null;
@@ -2669,8 +2750,25 @@ function askConfirm(title, text, okLabel, fn) {
   openDialog(D.dlgConfirm, D.dcCancel);
   confirmFn = fn;
 }
+/* Keep the current settings and history until the player accepts. Online setup needs its pane
+   open again to show connection progress, the game code or a recoverable error. */
+function replaceFromMenu(button, start) {
+  if (!gameInProgress()) { start(); return; }
+  closeDialog();
+  const online = G.mode === 'online';
+  let warning = 'The current game and its move history will be lost.';
+  if (online) warning = ON.role === 'host'
+    ? 'Leaving gives up your host seat. Without a saved game, the code won’t let you return.'
+    : 'If your friend has left and the game isn’t saved, you won’t be able to return.';
+  askConfirm(online ? 'Leave game ' + ON.code + '?' : 'Replace the current game?', warning,
+    button.textContent, () => {
+      if (panes === 'online') openDialog(D.dlgMode, D.moOnline);
+      start();
+    });
+}
 function showPane(which) {
   panes = which;
+  if (which !== 'online') waitAct = null;
   for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
@@ -2685,9 +2783,11 @@ function renderOnlinePane() {
   const live = G.mode === 'online' && !!ON.code;
   setText(D.onUnavail, plat ? NONE_MSG + '. ' + NONE_HOW : FILE_MSG + '.');
   D.onUnavail.hidden = plat && !none;
-  D.onForm.hidden = live;
+  if ((!plat || none) && D.onForm.contains(document.activeElement)) D.moOnline.focus();
+  D.onForm.hidden = live || !plat || none;
+  D.onHelp.hidden = !plat || none;
   D.onLive.hidden = !live;
-  // only ever disabled with the reason shown right above them
+  // Leave both actions available while the transports are still connecting.
   D.onCreate.disabled = !plat || none;
   D.onJoin.disabled = !plat || none;
   D.onConn.hidden = !plat;
@@ -2706,6 +2806,7 @@ function renderOnlinePane() {
 }
 function openModeDialog() {
   const set = G.settings;
+  D.onlineHint.textContent = hasPlatform() ? 'Share a 4-letter code, or join with one.' : 'Requires the published Claude page.';
   for (const r of document.querySelectorAll('input[name=diff]')) r.checked = r.value === set.diff;
   for (const r of document.querySelectorAll('input[name=side]')) r.checked = r.value === set.sideChoice;
   for (const r of document.querySelectorAll('input[name=hostside]')) r.checked = r.value === set.hostSide;
@@ -2760,6 +2861,7 @@ function bindEvents() {
   D.promo.addEventListener('click', (e) => { if (e.target === D.promo) closePromo(); });
   D.btnUse.addEventListener('click', startTargeting);
   D.btnCancel.addEventListener('click', cancelTargeting);
+  D.ppRule.addEventListener('click', showRule);
   D.btnAgain.addEventListener('click', () => { if (G.mode === 'online') rematch(); else newGame(); });
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'online') {
@@ -2793,30 +2895,21 @@ function bindEvents() {
   D.moBot.addEventListener('click', () => showPane('bot'));
   D.moLocal.addEventListener('click', () => showPane('local'));
   D.moOnline.addEventListener('click', () => showPane('online'));
-  D.startBot.addEventListener('click', () => {
-    G.settings.diff = DIFF[radioVal('diff', 'medium')] ? radioVal('diff', 'medium') : 'medium';
-    const sc = radioVal('side', 'w');
-    G.settings.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
-    G.settings.flipped = false;
-    leaveOnline();
-    G.mode = 'bot';
-    closeDialog();
-    newGame();
-  });
-  D.startLocal.addEventListener('click', () => {
-    G.settings.flipEach = D.optFlip.checked;
-    G.settings.flipped = false;
-    leaveOnline();
-    G.mode = 'local';
-    closeDialog();
-    newGame();
-  });
-  D.optName.addEventListener('change', () => {
-    G.settings.name = cleanName(D.optName.value);
-    D.optName.value = G.settings.name;
-    save();
-    if (G.mode === 'online') { shareState(); render({ keepOrient: true }); }
-  });
+  for (const [button, mode] of [[D.startBot, 'bot'], [D.startLocal, 'local']]) {
+    button.addEventListener('click', () => replaceFromMenu(button, () => {
+      if (mode === 'bot') {
+        const diff = radioVal('diff', 'medium'), sc = radioVal('side', 'w');
+        G.settings.diff = DIFF[diff] ? diff : 'medium';
+        G.settings.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
+      } else G.settings.flipEach = D.optFlip.checked;
+      G.settings.flipped = false;
+      leaveOnline();
+      G.mode = mode;
+      closeDialog();
+      newGame();
+    }));
+  }
+  D.optName.addEventListener('change', () => { D.optName.value = cleanName(D.optName.value); });
   // codes: uppercase and no spaces as you type; letters a code never uses stay visible with a reason (never dropped silently)
   D.optCode.addEventListener('input', (e) => {
     if (e.isComposing) return;
@@ -2830,31 +2923,30 @@ function bindEvents() {
     D.onErr.textContent = codeProblem(v);
   });
   D.optCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); D.onJoin.click(); } });
-  D.onCreate.addEventListener('click', () => {
+  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => whenOnline(() => {
     G.settings.name = cleanName(D.optName.value);
-    const hs = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
-    G.settings.hostSide = hs;
-    whenOnline(() => createOnline(hs));
-  });
+    G.settings.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
+    createOnline(G.settings.hostSide);
+  })));
   D.onJoin.addEventListener('click', () => {
     const code = normCode(D.optCode.value);
     if (D.optCode.value !== code) D.optCode.value = code;
     const bad = codeProblem(code);
     if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
-    G.settings.name = cleanName(D.optName.value);
-    whenOnline(() => {
+    replaceFromMenu(D.onJoin, () => whenOnline(() => {
+      G.settings.name = cleanName(D.optName.value);
       G.settings.flipped = false;
       startOnline('guest', code, '');
       D.onDone.focus();
-    });
+    }));
   });
-  D.onLeave.addEventListener('click', () => {
+  D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
     leaveOnline();
     G.mode = 'bot';
     newGame();
     renderOnlinePane();
     D.moOnline.focus();
-  });
+  }));
   D.onDone.addEventListener('click', () => closeDialog());
   document.addEventListener('keydown', (e) => {
     if (openDlg) {
@@ -2893,7 +2985,12 @@ function start(data) {
   buildGuide();
   bindEvents();
   try {
-    restore(data || {});
+    // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
+    // just reloading another tab must never replace the shared save.
+    const hot = data && Array.isArray(data.history) && data.history.length;
+    const own = !hot && readSaved('sessionStorage');
+    restore(hot ? data : own || readSaved('localStorage'));
+    if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;
     render({});
@@ -2918,6 +3015,11 @@ function start(data) {
   tickTimer = setInterval(tick, 1000);
   maybeBot();
 }
+// A dynamically inserted sheet doesn't block parsing, first paint or play with fallback fonts.
+const fonts = document.createElement('link');
+fonts.rel = 'stylesheet';
+fonts.href = 'https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@700&display=swap';
+document.head.appendChild(fonts);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }
 </script>

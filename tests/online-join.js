@@ -152,6 +152,10 @@ async function fullGame(o) {
   await A.click('#on-done');
 
   // --- B: code input (uppercase, no spaces, I/L/O kept visible with a reason) ---
+  if (o.codeChecks) {
+    await clickMove(B, 'e2', 'e4');
+    await B.waitForFunction(() => document.getElementById('st-msg').textContent === 'Your move');
+  }
   await openOnline(B);
   await B.fill('#opt-name', 'Bo');
   if (o.codeChecks) {
@@ -189,6 +193,10 @@ async function fullGame(o) {
   await B.locator('#opt-code').pressSequentially(code.slice(0, 2).toLowerCase() + ' ' + code.slice(2).toLowerCase());
   check(L + ': code typed in lowercase with a space reads "' + code + '"', (await B.inputValue('#opt-code')) === code, await B.inputValue('#opt-code'));
   await B.click('#on-join');
+  if (o.codeChecks) {
+    check(L + ': joining only replaces the bot game after confirmation', await shown(B, '#dlg-confirm') && (await modeLabel(B)) === 'Medium bot');
+    await B.click('#dc-ok');
+  }
   if (o.early) {
     const p = await pane(B);
     check(L + ': B pressing Join while connecting shows "Connecting…"', /^Connecting…/.test(p.wait), p.wait);
@@ -272,6 +280,9 @@ async function fullGame(o) {
     check(L + ': one doc subscription per page', subs[0] === 1 && subs[1] === 1, subs);
     // leaving unsubscribes
     await B.click('#btn-mode'); await B.click('#on-leave');
+    await B.click('#dc-cancel');
+    check(L + ': Keep playing keeps the seat and current position', await bottomSide(B) === 'w' && await pageBoard(B) === r.b && (await modeLabel(B)).includes(code));
+    await B.click('#btn-mode'); await B.click('#on-leave'); await B.click('#dc-ok');
     check(L + ': leaving the game unsubscribes from the doc', (await B.evaluate((c) => window.__mock.listenerCount('games/' + c), code)) === 0);
     await B.keyboard.press('Escape');
   }

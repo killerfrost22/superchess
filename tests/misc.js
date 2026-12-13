@@ -59,6 +59,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.check('input[name=side][value=b]');
   await p.check('input[name=diff][value=hard]');
   await p.click('#start-bot');
+  await p.click('#dc-ok');
   await wait(60);
   // main thread responsiveness while bot thinks (worker)
   const lag = await p.evaluate(() => new Promise((res) => { const t = performance.now(); let worst = 0, last = t; const id = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last - 20); last = n; if (n - t > 1200) { clearInterval(id); res(worst); } }, 20); }));

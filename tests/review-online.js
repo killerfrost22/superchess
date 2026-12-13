@@ -658,6 +658,7 @@ async function staleCache() {
   check(L + ': the stale state was never written back', hub.writes.slice(before).every((w) => !w.data || w.data.s >= 3), hub.writes.slice(before).map((w) => w.data && w.data.s));
   // leave, then re-join the same code with the stale cache seeded again: seated from the cache, then caught up
   await openOnline(B.page); await B.page.click('#on-leave');
+  await B.page.click('#dc-ok');
   hub.cacheOf(B.page).set('games/' + code, stale);
   await B.page.fill('#opt-code', code); await B.page.click('#on-join');
   check(L + ': re-joined guest ends on the current board', await waitBoard(B.page, exp.b, 5000), await boardOf(B.page));
@@ -772,7 +773,7 @@ async function dupTabs() {
   check(L + ': the first guest tab follows its twin', await waitBoard(B.page, exp.b), await boardOf(B.page));
   exp = await mv(A.page, B2, exp, 'move', 'g1', 'f3', L);
   check(L + ': both guest tabs see the host', await waitBoard(B.page, exp.b), await boardOf(B.page));
-  await openOnline(B.page); await B.page.click('#on-leave'); await closeDlg(B.page);
+  await openOnline(B.page); await B.page.click('#on-leave'); await B.page.click('#dc-ok'); await closeDlg(B.page);
   await wait(800);
   check(L + ': host still "Playing Bo (online)" after one guest tab left', /Playing Bo \(online\)/.test(await stSub(A.page)), await statusLine(A.page));
   exp = await mv(B2, A.page, exp, 'move', 'b8', 'c6', L);
@@ -954,6 +955,7 @@ async function midFail(kind) {
     const sa = await statusLine(A.page);
     note('host status after the room stream was revoked', sa);
     check(L + ': host no longer claims "(online)" once its live room stopped working', !/\(online\)/.test(sa), sa);
+    check(L + ': guest knows moves can still reach the saved game', /Ada left the live room.*saved game/.test(await stSub(B.page)), await statusLine(B.page));
     exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
     const sb = await statusLine(B.page);
     note('guest status while the host keeps playing through the saved game', sb);
@@ -1023,6 +1025,7 @@ async function streamDrop(withDb) {
     await openOnline(A.page);
     check(L + ': host pane: live room "reconnecting…"', await until(A.page, () => document.getElementById('on-room').textContent === 'reconnecting…', null, 2000), await pane(A.page));
     await closeDlg(A.page);
+    check(L + ': host knows moves still go to the saved game during reconnection', /Reconnecting….*saved game/.test(await stSub(A.page)), await statusLine(A.page));
     // both moves go through the saved game while the host's live room is down
     exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
     exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
@@ -1033,7 +1036,7 @@ async function streamDrop(withDb) {
     const sb = await statusLine(B.page);
     note('guest while the host is cut off', sb);
     check(L + ': guest is told Ada left, and has not got her move yet', /Ada left/.test(sb) && (await boardOf(B.page)) !== exp.b, sb);
-    check(L + ': host still says "Reconnecting…" after its move', /Reconnecting…/.test(await stSub(A.page)), await statusLine(A.page));
+    check(L + ': host is told its move may be delayed', /Reconnecting… moves may be delayed/.test(await stSub(A.page)), await statusLine(A.page));
     await wait(4500); // the try at 5 s was refused; the next one, 5 s later, is let through
     hub.cfg(A.page, { roomUseErr: '' });
   }
@@ -1069,7 +1072,7 @@ async function leave() {
   await wait(300);
   hub.cfg(A.page, { presFail: { code: 'unavailable', n: 1 } }); // the presence clear on Leave fails once
   const tLeave = Date.now();
-  await openOnline(A.page); await A.page.click('#on-leave'); await closeDlg(A.page);
+  await openOnline(A.page); await A.page.click('#on-leave'); await A.page.click('#dc-ok'); await closeDlg(A.page);
   hub.cfg(A.page, { hold: false }); hub.release();
   hub.put('games/' + code, Object.assign(hub.peek('games/' + code) || {}, { s: 1 }));  // a "behind" doc must not tempt A to write
   await wait(7000);

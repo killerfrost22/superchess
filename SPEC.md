@@ -129,8 +129,9 @@ No external requests except Google Fonts (fonts.googleapis.com / fonts.gstatic.c
   Use `:root{color-scheme:light dark; --x: light-dark(a,b)}` plus `:root[data-theme=light]{color-scheme:light}` and `:root[data-theme=dark]{color-scheme:dark}`.
 - Must work at 360–400px wide and ~700px wide beside a chat, with no sideways scroll; html/body height 100% (not 100vh).
 - Online play uses the `room` and `db` capabilities (see §4). `claude.use` may be missing entirely (opened as a local file) —
-  then online mode shows "Online play works on the published page" and everything else still works.
+  then the mode choice explains that the published Claude page is required, with no name or code fields. Offline modes still work.
 - Put the script last in body, wrap it in `{ }`, bind events in script, declare before use.
+- Play must be possible with the fallback fonts while Google Fonts loads. Loading the fonts must not move the board.
 
 ### Look
 An illustrated, atmospheric game "housing", not a plain web form. Own world: royal velvet and brass.
@@ -154,26 +155,34 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
+  On short landscape screens the panels and status sit beside the board, keeping all eight ranks and the turn visible.
 - **Powers card**: when a piece of the side to move is selected, shows that piece's power: name, cost (as cyan pips), one-line rule,
   and a button "Use Charge (1)". Disabled with the reason when unaffordable or no legal targets. Pressing it switches the board
-  into targeting mode: only that power's targets highlight in cyan; tap one to fire; Esc / tap the piece again / Cancel to leave.
-  With no piece selected, it shows a short hint and your current power.
-- Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour.
+  into targeting mode with keyboard focus on the piece. Only distinct destination squares count and highlight in cyan, even
+  for Leap paths and promotion choices. Tap one to fire; Esc / tap the piece again / Cancel to leave.
+  Keep the action and its reason or target count together. Explain free opening double-steps. The idle list gives each
+  power's numeric cost and only highlights playable powers. Both the list and the selected piece link to the relevant rule
+  and back without losing selection.
+- Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button.
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
-- Promotion: in-page picker (Q R B N sprites) anchored near the board.
+- Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
+  power or moving; no picker carries over to a new game.
 - Mode dialog (in-page modal, focus-trapped, Esc closes): three choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
+  Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - The page opens mid-use: a fresh game vs the Medium bot with you as White (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. Board squares are buttons with aria-labels ("e4, white knight");
-  arrow keys move focus across the board, Enter/Space selects.
+  arrow keys move focus across the board, Enter/Space selects. An automatic flip keeps focus on the same chess square.
+  Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
 - Undo: vs bot takes back to your previous turn; local takes back one action. Keep a history array of encoded states.
-- Persistence: save `{mode, settings, history}` to localStorage key `powerchess.v1` after each action; restore on load.
+- Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
+  game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
 
 ## 4. Online protocol (live room + saved game)
 
@@ -237,9 +246,10 @@ neither, the online pane says why and how to get access.
   they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game) and notes
   "A new game started — you play Black now".
 - **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written.
+  Warn the host that a code alone cannot restore an unsaved host seat.
 
 ### Connection trouble
-- `room.connected()` false for more than 2 s: "Reconnecting…".
+- `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.
 - The peers stream fails: with a permanent code the live room stops for this page load (the page says what to do); with
   any other code the page says "Reconnecting…", asks for the room again 5 s later and opens a new stream, as often as it
   takes, then publishes its game again. Moves made meanwhile go out through the saved game, or once the room is back.
@@ -248,7 +258,8 @@ neither, the online pane says why and how to get access.
 
 ### What the page shows
 - Status: "Share code KXQM — waiting for your friend", "Playing Ada (online)", "Playing Ada through the saved game",
-  "Ada left — the game stays here until they return", "Ada's last move was 3 min ago".
+  "Ada left the live room — moves wait here until they return", "Ada's last move was 3 min ago". When saved games can
+  still take moves, say so instead of implying both players must wait for the live room.
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
