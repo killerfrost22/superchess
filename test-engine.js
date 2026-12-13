@@ -966,7 +966,7 @@ test('random play: every legal action leaves the mover\'s king safe; status is c
 /* ======================= bot ======================= */
 const EASY = { depth: 1, timeMs: 300, noise: 150 };
 const MEDIUM = { depth: 2, timeMs: 700, noise: 25 };
-const HARD = { depth: 4, timeMs: 1500, noise: 0 };
+const HARD = { depth: 5, timeMs: 1500, noise: 0 };
 
 test('bestAction returns a legal action in 300 random positions (Easy preset)', () => {
   const ps = randomPositions(300, 77, 100);
@@ -1100,6 +1100,20 @@ test('bestAction uses Convert to make a queen (Medium, Hard)', () => {
   }
 });
 
+test('bestAction sees capturing Leaps and Charge promotions at the end of its search (quiescence)', () => {
+  const quick = { depth: 1, timeMs: 300, noise: 0 };   // Easy without its noise: one ply, then quiescence
+  // Qxd5?? loses the queen to Leap Ng8–f6×d5
+  const lp = pos('rqb1kbnr/ppp1pppp/8/3p4/8/8/PPP2PPP/R1BQKB1R w KQkq - 0 8', { pw: { w: 5, b: 2 } });
+  const qx = api.apply(lp, api.legalActions(lp).find(a => api.notation(lp, a) === 'Qxd5'));
+  assert.ok(api.legalActions(qx).some(a => a.t === 'leap' && a.to === S('d5')), 'a Leap takes back on d5');
+  assert.notStrictEqual(api.notation(lp, PowerChess().bestAction(lp, quick)), 'Qxd5');
+  // Rxa4?? lets the c3 pawn Charge to c1 and promote with check
+  const ch = pos('6k1/5pp1/7p/8/n3R3/2p5/8/6K1 w - - 0 40', { pw: { w: 0, b: 0 } });
+  const rx = api.apply(ch, api.legalActions(ch).find(a => api.notation(ch, a) === 'Rxa4'));
+  assert.ok(api.legalActions(rx).some(a => a.t === 'charge' && a.promo === 'Q'), 'Charge c3–c1=Q follows');
+  assert.notStrictEqual(api.notation(ch, PowerChess().bestAction(ch, quick)), 'Rxa4');
+});
+
 test('bestAction: captures the checker rather than walking into mate', () => {
   // White is in check from Re1. Bf1 blocks but allows Rxf1#; Qxe1 Nxe1 Bxb5 is best.
   const st = pos('7k/8/8/Qb6/8/3B1n2/6PP/4r2K w - - 0 1', { pw: { w: 3, b: 3 } });
@@ -1135,6 +1149,24 @@ test('bestAction is deterministic with a seed and noise', () => {
   const seen = new Set();
   for (let s = 0; s < 20; s++) seen.add(JSON.stringify(api.bestAction(st, { depth: 1, timeMs: 300, noise: 150, seed: s })));
   assert.ok(seen.size > 1, 'noise varies the choice');
+});
+
+test('bestAction forgets positions from a line taken back with Undo, and from unrelated searches', () => {
+  // A is two plies down Hard's line from C. A bot that searched A in a line the player then took back
+  // must not score reaching A again as a repetition (a draw).
+  const C = pos('1rbqk2r/p1p1ppb1/2p3pp/4p3/3P4/2N2N2/PPPK1PPP/R2Q3R w k - 4 11', { pw: { w: 10, b: 10 } });
+  const fresh = PowerChess(), x = fresh.bestAction(C, HARD), want = [x, fresh.searchInfo().score];
+  const C1 = api.apply(C, x), A = api.apply(C1, PowerChess().bestAction(C1, HARD));
+  const at = (st, ply) => Object.assign({}, st, { ply });
+  const g = api.newGame(), quick = { depth: 1, timeMs: 100 };
+  // the bot searched A two plies before C; Undo took the game back one bot turn further, and play went on to C
+  const undo = PowerChess();
+  for (const [st, ply] of [[A, C.ply - 2], [g, C.ply - 4], [g, C.ply - 2]]) undo.bestAction(at(st, ply), quick);
+  assert.deepStrictEqual([undo.bestAction(C, HARD), undo.searchInfo().score], want, 'after Undo');
+  // a search 4 plies before C is no earlier turn of the same game
+  const jump = PowerChess();
+  jump.bestAction(at(A, C.ply - 4), quick);
+  assert.deepStrictEqual([jump.bestAction(C, HARD), jump.searchInfo().score], want, 'after an unrelated search');
 });
 
 test('bestAction respects timeMs on a deep request', () => {

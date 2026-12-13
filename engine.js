@@ -190,7 +190,8 @@ function PowerChess() {
     return n;
   }
 
-  // mode: G_POW -> include powers; G_CAPS -> captures / queen promotions / cannon / pierce / convert only
+  // mode: G_POW -> include powers; G_CAPS -> captures (Leap, Cannon and Pierce ones too), Convert and queen
+  // promotions (by Charge too) only
   function gen(n, mode) {
     var s = side, o = s ^ 1, p = pw[s];
     var powers = (mode & G_POW) !== 0, caps = (mode & G_CAPS) !== 0;
@@ -209,11 +210,11 @@ function PowerChess() {
               MB[n++] = sq | (t1 << 6);
               if (r === startR && bd[t1 + dir] === 0) MB[n++] = sq | ((t1 + dir) << 6);
             }
-            if (powers && !caps && p >= 1 && r !== startR) {
+            if (powers && p >= 1 && r !== startR) {
               var t2 = t1 + dir;
               if (t2 >= 0 && t2 < 64 && bd[t2] === 0) {
-                if ((t2 >> 3) === promR) n = addPromo(n, sq | (t2 << 6) | (K_CHARGE << 21), false);
-                else MB[n++] = sq | (t2 << 6) | (K_CHARGE << 21);
+                if ((t2 >> 3) === promR) n = addPromo(n, sq | (t2 << 6) | (K_CHARGE << 21), caps);
+                else if (!caps) MB[n++] = sq | (t2 << 6) | (K_CHARGE << 21);
               }
             }
           }
@@ -228,7 +229,7 @@ function PowerChess() {
             if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
             else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
           }
-          if (powers && !caps && p >= 2) {
+          if (powers && p >= 2) {
             for (i = 0; i < lst.length; i++) {
               m2 = lst[i];
               if (bd[m2] !== 0) continue;
@@ -237,7 +238,7 @@ function PowerChess() {
                 t = lst2[j];
                 if (t === sq) continue;
                 q = bd[t];
-                if (q === 0 || ((q >> 3) === o && (q & 7) !== 6))
+                if (q === 0 ? !caps : ((q >> 3) === o && (q & 7) !== 6))
                   MB[n++] = sq | (t << 6) | (m2 << 12) | (K_LEAP << 21);
               }
             }
@@ -757,8 +758,8 @@ function PowerChess() {
   var HIST = new Int32Array(8 * 4096);
   var nodes = 0, deadline = 0, stopS = false;
   var PK1 = new Int32Array(MAXPLY + 8), PK2 = new Int32Array(MAXPLY + 8);  // keys along the search path
-  // Positions this instance was asked to search before (the game history as the bot saw it).
-  // A search node equal to one of them, inside the current reversible window, is scored as a draw.
+  // Positions this instance was asked to search before (the game history as the bot saw it: one line, plies
+  // increasing). A search node equal to one of them, inside the current reversible window, is scored as a draw.
   var MEMN = 512, memK1 = new Int32Array(MEMN), memK2 = new Int32Array(MEMN), memPly = new Int32Array(MEMN);
   var memCount = 0, memPos = 0;
   var repN = 0, repK1 = new Int32Array(MEMN), repK2 = new Int32Array(MEMN), repPly = new Int32Array(MEMN);
@@ -957,14 +958,19 @@ function PowerChess() {
     var noise = +opts.noise > 0 ? +opts.noise : 0;
     load(st);
     computeKey(); PK1[0] = KEYL; PK2[0] = KEYH;
-    // remember this root; collect earlier roots that lie inside the reversible window
+    // Remember this root. Entries at its ply or later belong to a line that was taken back (Undo) or to an
+    // earlier game, so they go; a root more than 2 plies past the newest entry (the bot acts every other ply)
+    // is no continuation of it, so the memory starts afresh.
+    while (memCount && memPly[(memPos + MEMN - 1) % MEMN] >= ply) { memPos = (memPos + MEMN - 1) % MEMN; memCount--; }
+    if (memCount && ply - memPly[(memPos + MEMN - 1) % MEMN] > 2) memCount = 0;
     memK1[memPos] = KEYL; memK2[memPos] = KEYH; memPly[memPos] = ply;
     memPos = (memPos + 1) % MEMN; if (memCount < MEMN) memCount++;
+    // earlier roots inside the reversible window, newest first
     repN = 0;
-    for (i = 0; i < memCount; i++) {
-      if (memPly[i] < ply && memPly[i] >= ply - half) {
-        repK1[repN] = memK1[i]; repK2[repN] = memK2[i]; repPly[repN] = memPly[i]; repN++;
-      }
+    for (j = 2; j <= memCount; j++) {
+      i = (memPos + MEMN - j) % MEMN;
+      if (memPly[i] < ply - half) break;
+      repK1[repN] = memK1[i]; repK2[repN] = memK2[i]; repPly[repN] = memPly[i]; repN++;
     }
     var rm = legalList(G_POW), n = rm.length, i, j;
     if (n === 0) return null;

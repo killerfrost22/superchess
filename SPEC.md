@@ -104,14 +104,19 @@ Functions on `api`:
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
-  up to `depth` while under `timeMs`, quiescence on captures (normal captures + cannon), move ordering
+  up to `depth` while under `timeMs`, quiescence on captures of every kind (normal, en passant, Leap, Cannon,
+  Pierce), Convert and queen promotions (Charge ones too), move ordering
   (MVV-LVA, promotions, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
   positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square
   tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate scores by distance.
+  An engine instance remembers the positions it was asked to search as one game line, and a search node equal to
+  one of them inside the reversible window (no capture or pawn move since) scores as a draw, so the bot does not
+  go round in circles. A root at or before a remembered ply (Undo, a new game) drops the remembered positions from
+  that ply on; a root more than 2 plies after the newest one drops them all.
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
-Hard `{depth:4, timeMs:1500, noise:0}`.
+Hard `{depth:5, timeMs:1500, noise:0}`.
 
 ## 3. Page (`index.html`, one file)
 

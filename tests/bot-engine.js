@@ -12,7 +12,7 @@ const ref = PowerChess();
 const PRESET = {
   easy: { depth: 1, timeMs: 300, noise: 150 },
   medium: { depth: 2, timeMs: 700, noise: 25 },
-  hard: { depth: 4, timeMs: 1500, noise: 0 }
+  hard: { depth: 5, timeMs: 1500, noise: 0 }
 };
 const GAMES = +(process.argv[2] || 10);
 const CAP = 150;

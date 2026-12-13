@@ -532,7 +532,7 @@ test('bestAction: single legal action returns fast; mated or stalemated side get
 });
 test('bestAction finds a Leap mate in one (Medium and Hard)', () => {
   const leap = pos('6rk/6pp/8/8/4N3/8/8/K7 w - - 0 1', { pw: { w: 2, b: 0 } });
-  for (const preset of [{ depth: 2, timeMs: 700, noise: 25, seed: 3 }, { depth: 4, timeMs: 1500, noise: 0 }]) {
+  for (const preset of [{ depth: 2, timeMs: 700, noise: 25, seed: 3 }, { depth: 5, timeMs: 1500, noise: 0 }]) {
     const a = api.bestAction(leap, preset);
     assert.strictEqual(api.status(api.apply(leap, a)).reason, 'checkmate', 'leap mate with ' + JSON.stringify(preset) + ' got ' + api.notation(leap, a));
   }
@@ -541,7 +541,7 @@ test('bestAction finds a Leap mate in one (Medium and Hard)', () => {
 const PRESETS = {
   easy: { depth: 1, timeMs: 300, noise: 150, seed: 7 },
   medium: { depth: 2, timeMs: 700, noise: 25, seed: 7 },
-  hard: { depth: 4, timeMs: 1500, noise: 0 }
+  hard: { depth: 5, timeMs: 1500, noise: 0 }
 };
 // actions after which the side that played them has won (checkmate, or in v2 also stalemate)
 function winsInOne(st) {
@@ -580,7 +580,7 @@ test('Bot does not walk into a loss on the 100th ply when a safe king move exist
 
 test('Hard bot fires Cannon at a pawn-defended queen instead of trading the rook for it', () => {
   const st = pos('4k3/8/8/1p6/q7/8/8/R3K3 w - - 0 1', { pw: { w: 10, b: 3 } });
-  const a = api.bestAction(st, { depth: 4, timeMs: 1500, noise: 0 });
+  const a = api.bestAction(st, { depth: 5, timeMs: 1500, noise: 0 });
   assert.strictEqual(api.notation(st, a), 'Cannon Ra1×a4');
 });
 
