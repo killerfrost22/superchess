@@ -2691,6 +2691,7 @@ function overText(t) {
   switch (t.reason) {
     case 'checkmate': return 'Checkmate — ' + who;
     case 'resign': {
+      if (!win) return G.mode === 'online' ? 'You both resigned — a draw' : 'Both sides resigned — a draw';
       const loser = other(win);
       let l = CNAME[loser] + ' resigned';
       if ((G.mode === 'bot' && loser === humanSide()) || (G.mode === 'online' && loser === ON.side)) l = 'You resigned';
@@ -3629,10 +3630,11 @@ function adopt(stNew, animate) {
    - A page without a seat takes the game of its locked opponent or of another tab of its own seat; a new guest (no lock
      yet) takes it from the first host that hasn't taken another guest, and locks that host's key.
    - Another tab of this seat moves the game on as it likes: it is this player.
-   - The locked opponent only by its own actions: one action (or a resignation), or an action and then a resignation,
-     since the state this page holds (a channel may skip to the latest); the same g and s with another state only as the
-     crossing of this page's last action with one of theirs (see tieWins); a new game (g + 1 or + 2) fresh from the
-     start, with at most an action and a resignation of theirs in it.
+   - The locked opponent only by its own actions, playing the other side: one action (or a resignation), or an action
+     and then a resignation, since the state this page holds (a channel may skip to the latest); the same g and s with
+     another state only as the crossing of this page's last action with one of theirs (a move and a resignation: the
+     resignation stands; two resignations: a draw); a new game (g + 1 or + 2) fresh from the start, with at most an
+     action and a resignation of theirs in it.
    Everything else is ignored. Returns true if the game was taken. */
 let refused = '';
 function takeCandidate(c, via) {
@@ -3650,17 +3652,22 @@ function takeCandidate(c, via) {
   if (id === refused) return false; // judged already (the live room repeats every peer on each change)
   const same = !seating && c.g === ON.g && c.s === ON.s;
   let ok = seating;
+  let take = sNew;
   if (!seating) {
     if (twin) ok = c.g > ON.g || (c.g === ON.g && c.s > ON.s);
+    else if (c.g === ON.g && c.side === ON.side) ok = false; // in this game the opponent plays the other side
     else if (c.g === ON.g && c.s > ON.s) ok = follows(cur(), k, c.side, c.s - ON.s);
-    else if (same) ok = crossed(k, c.side) && tieWins(sNew);
-    else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(k, c.side, c.s);
+    else if (same) {
+      const draw = resignedToo(k, c.side);
+      if (draw) { take = draw; ok = true; } // both resigned at once: the game is a draw on both pages
+      else ok = !!sNew.end && crossed(k, c.side); // a move and a resignation crossed: the resignation stands
+    } else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(k, c.side, c.s);
   }
   if (!ok) { refused = id; return false; }
   const rematchSeen = !seating && c.g > ON.g;
-  let lost = null;
+  let lost = ''; // this page's move, if a resignation that crossed it replaces it
   if (same && S.length > 1) {
-    lost = { mine: cur(), txt: cur().end ? '' : moveText(S.length - 1) };
+    if (take === sNew) lost = moveText(S.length - 1);
     S.pop(); G.history.pop();
   }
   ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = c.s;
@@ -3676,12 +3683,13 @@ function takeCandidate(c, via) {
   // a new game replaces the one an open "New game?" or "Resign?" question was about: answering it now would start yet
   // another game (swapping colours back) or resign the new one, so the question closes
   if (rematchSeen && openDlg === D.dlgConfirm) closeDialog();
-  adopt(sNew, !seating && !rematchSeen);
-  if (lost) setNote(crossText(lost.mine, lost.txt, sNew));
+  adopt(take, !seating && !rematchSeen);
+  if (lost) setNote('Your ' + lost + ' wasn\'t played — it crossed with ' + oppLabel() + '\'s resignation');
   else if (rematchSeen) setNote('A new game started — you play ' + CNAME[ON.side] + ' now');
   publish();
   if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
-  else if (via === 'room') saveDoc(); // keep the saved game current even when the other page can't write it
+  // keep the saved game current even when the other page can't write it, and put a draw made here where it can see it
+  else if (via === 'room' || take !== sNew) saveDoc();
   return true;
 }
 /* does the encoded state k follow from `from` by n actions of `side`? n = 1: one action, or a resignation; n = 2: an action
@@ -3703,29 +3711,29 @@ function follows(from, k, side, n) {
 function crossed(k, side) {
   if (S.length < 2) return false;
   const prev = S[S.length - 2], last = cur();
-  const by = last.end ? (last.end.result === '1-0' ? 'b' : 'w') : prev.turn; // who resigned, or who moved
+  // who resigned ('' for a game both resigned), or who moved
+  const by = last.end ? (last.end.result === '1-0' ? 'b' : last.end.result === '0-1' ? 'w' : '') : prev.turn;
   return by === ON.side && follows(prev, k, side, 1);
+}
+/* the game both players resigned at once, from the state before: a draw, the same on both pages */
+function drawOf(prev) {
+  const d = E.resign(prev, ON.side);
+  d.end = { result: '1/2-1/2', reason: 'resign' };
+  return d;
+}
+/* the same g and s: this page resigned, and so did the opponent from the same state (or its page already made the draw
+   of it)? Then the draw, else null */
+function resignedToo(k, side) {
+  if (S.length < 2) return null;
+  const prev = S[S.length - 2], last = cur();
+  if (!last.end || last.end.result !== (ON.side === 'w' ? '0-1' : '1-0')) return null; // this page's last action wasn't its resignation
+  const draw = drawOf(prev);
+  return k === E.encode(E.resign(prev, side)) || k === E.encode(draw) ? draw : null;
 }
 /* a new game of the opponent's: the start, or at most an action and a resignation of `side` after it */
 function fresh(k, side, n) {
   const g0 = E.newGame();
   return n === 0 ? E.encode(g0) === k : follows(g0, k, side, n);
-}
-/* a state that reached the same g and s as ours: does it replace ours? (the same answer on both pages) */
-function tieWins(sNew) {
-  const k = E.encode(sNew), mine = curKey();
-  if (k === mine) return false;
-  const theirEnd = !!sNew.end, myEnd = !!(cur() && cur().end);
-  if (theirEnd !== myEnd) return theirEnd;
-  return k > mine;
-}
-/* the status note when ours lost that tie: what became of this page's last action (mine; txt = its notation) */
-function crossText(mine, txt, sNew) {
-  const opp = oppLabel();
-  if (!sNew.end) return 'Your ' + txt + ' wasn\'t played — ' + opp + '\'s action crossed with it';
-  if (mine.end) return 'You both resigned at the same moment — ' + opp + '\'s resignation counts';
-  const by = (sNew.end.result === '1-0' ? 'b' : 'w') === ON.side ? 'your' : opp + '\'s';
-  return 'Your ' + txt + ' wasn\'t played — it crossed with ' + by + ' resignation';
 }
 let peersAgain = false;
 /* a signature check finished: look at the live room again */

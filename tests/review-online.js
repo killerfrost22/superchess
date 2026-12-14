@@ -1101,6 +1101,8 @@ async function leave() {
   await closeAll();
 }
 
+const DRAWN = /^You both resigned — a draw \| Result ½–½/; // the status after two resignations crossed
+
 /* 17. a resignation and a move cross in flight (both at the same g/s) */
 async function crossing() {
   const L = 'resign and move cross';
@@ -1123,7 +1125,7 @@ async function crossing() {
   check(L + ': the host\'s Nf3 is taken back (the resignation came right after e5)', (await boardOf(A.page)) === exp.b, await boardOf(A.page));
   check(L + ': the host is told its move wasn\'t played', /^Your Nf3 wasn't played — it crossed with Bo's resignation · /.test(await stSub(A.page)), a);
   check(L + ': the guest, whose resignation stands, gets no such note', !/wasn't played|same moment/.test(b), b);
-  // both resign at the same moment: the pages agree on one resignation, and the page whose resignation lost says so
+  // both resign at the same moment: the game is a draw, the same on both pages
   await A.page.click('#btn-again');
   check(L + ': rematch after the crossing', await until(B.page, () => document.getElementById('st-msg').textContent === 'Your move', null, 5000), await statusLine(B.page));
   hub.cfg(A.page, { roomLag: 1200 }); hub.cfg(B.page, { roomLag: 1200 });
@@ -1134,9 +1136,9 @@ async function crossing() {
   await wait(1000);
   const a2 = await statusLine(A.page), b2 = await statusLine(B.page);
   note('host after both resigned at once', a2); note('guest after both resigned at once', b2);
-  const result = (t) => (t.match(/Result (\S+)/) || [])[1];
-  check(L + ': both resigned at once: the same result on both pages', !!result(a2) && result(a2) === result(b2), [a2, b2]);
-  check(L + ': exactly one page is told its resignation lost the tie', [a2, b2].filter((t) => /You both resigned at the same moment — (Ada|Bo)'s resignation counts · Result/.test(t)).length === 1, [a2, b2]);
+  check(L + ': both resigned at once: a draw on both pages', DRAWN.test(a2) && DRAWN.test(b2), [a2, b2]);
+  const pa = ((hub.presenceOf(A.page) || {}).pc || {}), pb = ((hub.presenceOf(B.page) || {}).pc || {});
+  check(L + ': … the same drawn game in both pages\' updates', !!pa.st && pa.st === pb.st && pa.s === 1 && pb.s === 1 && E.decode(pa.st).end.result === '1/2-1/2', [pa.s, pb.s, pa.st === pb.st]);
   await noErrors(errs, [A.page, B.page], L);
   await closeAll();
 }
@@ -1165,6 +1167,20 @@ async function crossingDb() {
   check(L + ': the host is told its move wasn\'t played', /^Your Nf3 wasn't played — it crossed with Bo's resignation · /.test(await stSub(A.page)), a);
   const d = hub.peek('games/' + code);
   check(L + ': the saved game holds the resignation', d && d.s === 3 && !!E.decode(d.st).end, d && { s: d.s });
+  // both resign at the same moment, with saved games only: a draw on both pages and in the saved game
+  await A.page.click('#btn-again');
+  check(L + ': rematch after the crossing', await until(B.page, () => document.getElementById('st-msg').textContent === 'Your move', null, 5000), await statusLine(B.page));
+  hub.cfg(A.page, { snapLag: 1200 }); hub.cfg(B.page, { snapLag: 1200 });
+  await A.page.click('#btn-resign'); await B.page.click('#btn-resign');
+  await Promise.all([A.page.click('#dc-ok'), B.page.click('#dc-ok')]);
+  await wait(3500);
+  hub.cfg(A.page, { snapLag: 0 }); hub.cfg(B.page, { snapLag: 0 });
+  await wait(1500);
+  const a2 = await statusLine(A.page), b2 = await statusLine(B.page);
+  note('host after both resigned at once', a2); note('guest after both resigned at once', b2);
+  check(L + ': both resigned at once: a draw on both pages', DRAWN.test(a2) && DRAWN.test(b2), [a2, b2]);
+  const d2 = hub.peek('games/' + code), e2 = d2 && E.decode(d2.st).end;
+  check(L + ': … and in the saved game', !!e2 && d2.g === 2 && d2.s === 1 && e2.result === '1/2-1/2', d2 && { g: d2.g, s: d2.s, end: e2 });
   await noErrors(errs, [A.page, B.page], L);
   await closeAll();
 }
@@ -1318,6 +1334,7 @@ async function forged() {
     ['White\'s queen gone (no Black action does that)', await pres(3, noQueen)],
     ['"Ada resigned", sent by Bo', await pres(3, E.resign(exp, 'w'))],
     ['a White move played for Ada, with Black\'s reply', await pres(4, twoMoves)],
+    ['a White move, sent by Bo as White', await signedPc(bo, { code, role: 'guest', side: 'w', name: 'Bo', g: 1, s: 3, st: E.encode(nf3), opp: ada.key })],
     ['the same board at a move counter of 9', await pres(9, exp)],
     ['a new game that isn\'t fresh (White\'s queen gone)', await signedPc(bo, { code, role: 'guest', side: 'w', name: 'Bo', g: 2, s: 0, st: E.encode(Object.assign(E.newGame(), { b: E.newGame().b.replace('Q', '.') })), opp: ada.key })]
   ];

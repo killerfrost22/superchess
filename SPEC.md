@@ -36,7 +36,7 @@ White moves first. On your turn you take exactly ONE action: a normal move, OR o
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
 - **50-move rule**: 100 plies with no capture (any kind) and no pawn move (incl. Charge) → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw.
-- **Resignation** ends the game.
+- **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
 
 ### Timing of effects (exact)
@@ -71,7 +71,7 @@ State (plain JSON-able object, treated as immutable by callers):
   ply: number,          // plies played
   caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters
   last: Action | null,  // the action that produced this state
-  end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign' } // only for resignation
+  end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign' } // only for resignation; '1/2-1/2' when both resigned at once (online)
 }
 ```
 
@@ -260,20 +260,23 @@ neither, the online pane says why and how to get access.
     from the first host that hasn't locked another guest;
   - another tab of the same seat moves the game on as it likes (it is this player): `g` higher, or the same `g` and `s`
     higher;
-  - the opponent only by its own actions from the state this page holds: `s + 1` for one action of its side (a move or a
-    power) or its resignation, `s + 2` for an action and then its resignation (a channel may skip to the latest);
+  - the opponent only by its own actions from the state this page holds, playing the side this page doesn't: `s + 1`
+    for one action of its side (a move or a power) or its resignation, `s + 2` for an action and then its resignation (a
+    channel may skip to the latest);
   - a new game from the opponent (`g + 1` or `+ 2`): the start position at `s = 0`, or at most an action and a
     resignation of the opponent's side after it.
-  Anything else is ignored: a board its actions don't reach, a resignation in this page's name, two moves at once, a
-  counter that jumps, a newer game that isn't fresh. To animate and log an action, find the legal action from the
-  current state whose result matches (board, turn, power).
+  Anything else is ignored: a board its actions don't reach, a move or resignation for this page's side (whatever side
+  the update claims), two moves at once, a counter that jumps, a newer game that isn't fresh. To animate and log an
+  action, find the legal action from the current state whose result matches (board, turn, power).
 - **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last action with one
-  action of the opponent's from the state before it (a move and a resignation crossed, or two resignations). Both pages
-  settle on the same one: a resigned game (`end` set) wins, otherwise the larger encoded state. The page whose action
-  was replaced says so under the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's
-  resignation", "You both resigned at the same moment — Ada's resignation counts". Only a resignation counts as finished
-  here, so a mating or drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew
-  the game); changing that needs a new `v`, as both pages must apply the same rule.
+  action of the opponent's from the state before it.
+  - A move and a resignation crossed: the resignation stands on both pages. The page whose move was replaced says so under
+    the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's resignation". So a mating or
+    drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew the game).
+  - Two resignations crossed: the game is a draw. Each page replaces its resignation with the same drawn state (the
+    resignation with `end.result` '1/2-1/2'), takes that state from the other page too, and saves and publishes it; the
+    status reads "You both resigned — a draw · Result ½–½". A page that holds the draw keeps it.
+  Both pages must apply the same rule, so changing it needs a new `v`.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
 - **Rematch**: `g+1`, `s=0`, a new game; the sender swaps sides, and the receiver, on seeing the higher `g`, takes the side

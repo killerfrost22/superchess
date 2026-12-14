@@ -60,10 +60,10 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
 - **Two transports**, both carrying the same game:
   - live room presence: `{pc:{v:3, code, role:'host'|'guest', name, key, g, s, side, st, opp, sig}}`;
   - a saved-game doc at `games/<CODE>`: `{v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t}`.
-- **Adopt rule**: from the opponent only its own actions since the state the page holds (`s + 1`, or an action and a
-  resignation at `s + 2`), or a fresh new game (`g + 1` or `+ 2`); from another tab of the same seat, anything newer. At
-  the same `g`/`s`, only a crossing with this page's last action: a resigned game wins, otherwise the larger encoded
-  state. SPEC.md §4 has every case.
+- **Adopt rule**: from the opponent only its own actions for its own side since the state the page holds (`s + 1`, or
+  an action and a resignation at `s + 2`), or a fresh new game (`g + 1` or `+ 2`); from another tab of the same seat,
+  anything newer. At the same `g`/`s`, only a crossing with this page's last action: a resignation beats a move, and two
+  resignations make a draw. SPEC.md §4 has every case.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
   show a mismatch message instead of playing. MODES.md plans `v:4`.
 
