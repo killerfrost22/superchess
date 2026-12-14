@@ -9,6 +9,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const PowerChess = require('../engine.js');
 const E = PowerChess();
+const { seat, signedPc } = require('./seats');
 
 const URL = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href; // PAGE=/abs/other.html to test a patched build
 const KEY = 'powerchess.v1';
@@ -207,8 +208,9 @@ async function scenario1() {
   check('create: code is 4 letters from ABCDEFGHJKMNPQRSTUVWXYZ', /^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/.test(code), code);
   check('create: dialog says "Share code XXXX — waiting for your friend"', msg === 'Share code ' + code + ' — waiting for your friend', msg);
   const hostPc = (await A.evaluate(() => window.__mock.mine())).pc || {};
-  check('create: host presence pc {v:2, code, role:host, side:w, name:Ada, g:1, s:0}',
-    hostPc.v === 2 && hostPc.code === code && hostPc.role === 'host' && hostPc.side === 'w' && hostPc.name === 'Ada' && hostPc.g === 1 && hostPc.s === 0, hostPc);
+  check('create: host presence pc {v:3, code, role:host, side:w, name:Ada, g:1, s:0, key, sig}',
+    hostPc.v === 3 && hostPc.code === code && hostPc.role === 'host' && hostPc.side === 'w' && hostPc.name === 'Ada' && hostPc.g === 1 && hostPc.s === 0 &&
+    typeof hostPc.key === 'string' && typeof hostPc.sig === 'string' && hostPc.opp === '', hostPc);
   let hostSt = null; try { hostSt = E.decode(hostPc.st); } catch (e) { /* */ }
   check('create: host presence st decodes to a new game', hostSt && hostSt.b === E.newGame().b && hostSt.ply === 0, hostPc.st && hostPc.st.slice(0, 80));
   check('create: status line shows the share code', /Share code\s*[A-Z]{4}\s*— waiting for your friend/.test(await statusLine(A)), await statusLine(A));
@@ -219,8 +221,8 @@ async function scenario1() {
   const joined = await until(B, () => document.getElementById('dlg-mode').hidden && /Waiting for Ada/.test(document.getElementById('st-msg').textContent), null, 5000);
   check('join: guest dialog closes and status says "Waiting for Ada"', joined, await statusLine(B));
   const guestFirst = (await A.evaluate(() => window.__mock.seen.map((x) => x.presence && x.presence.pc).filter(Boolean)))[0] || {};
-  check('join: guest first presence is {v:2, code, role:guest, name:Bo, g:0, s:0} (no side/st)',
-    guestFirst.v === 2 && guestFirst.code === code && guestFirst.role === 'guest' && guestFirst.name === 'Bo' && guestFirst.g === 0 && guestFirst.s === 0 && !('st' in guestFirst), guestFirst);
+  check('join: guest first presence is {v:3, code, role:guest, name:Bo, g:0, s:0, key} (no side/st)',
+    guestFirst.v === 3 && guestFirst.code === code && guestFirst.role === 'guest' && guestFirst.name === 'Bo' && guestFirst.g === 0 && guestFirst.s === 0 && typeof guestFirst.key === 'string' && !('st' in guestFirst), guestFirst);
   await until(A, () => /Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 3000);
   check('join: host status "Your move" + "Playing Bo (online)"', /^Your move \| Playing Bo \(online\)$/.test(await statusLine(A)), await statusLine(A));
   check('join: guest sub-status "Playing Ada (online)"', /Playing Ada \(online\)/.test(await statusLine(B)), await statusLine(B));
@@ -420,14 +422,14 @@ async function scenario3() {
   check('setup: B joined', joined);
   const huge = '<img src=x onerror="window.__pwned=1">' + 'W'.repeat(200000);
   const garbage = [
-    ['evil-host', { pc: { v: 2, code, role: 'host', side: 'w', name: huge, g: 99, s: 99, st: '<script>window.__pwned=1</script>' } }],
-    ['evil-guest', { pc: { v: 2, code, role: 'guest', side: 'b', name: '<b onmouseover=alert(1)>Mallory</b>', g: 99, s: 99, st: '{"b":"garbage"}' } }],
-    ['evil-2kings', { pc: { v: 2, code, role: 'guest', side: 'b', name: ['x'], g: '7', s: null, st: JSON.stringify(Object.assign(E.newGame(), { b: 'KK' + E.newGame().b.slice(2) })) } }],
+    ['evil-host', { pc: { v: 3, code, role: 'host', side: 'w', name: huge, g: 99, s: 99, st: '<script>window.__pwned=1</script>' } }],
+    ['evil-guest', { pc: { v: 3, code, role: 'guest', side: 'b', name: '<b onmouseover=alert(1)>Mallory</b>', g: 99, s: 99, st: '{"b":"garbage"}' } }],
+    ['evil-2kings', { pc: { v: 3, code, role: 'guest', side: 'b', name: ['x'], g: '7', s: null, st: JSON.stringify(Object.assign(E.newGame(), { b: 'KK' + E.newGame().b.slice(2) })) } }],
     ['evil-str', { pc: '<script>window.__pwned=1</script>' }],
     ['evil-null', null],
-    ['evil-num', { pc: { v: 2, code, role: 'host', st: 12345, g: 1e9, s: -1, side: 'x', name: 42 } }],
+    ['evil-num', { pc: { v: 3, code, role: 'host', st: 12345, g: 1e9, s: -1, side: 'x', name: 42 } }],
     ['evil-v1', { pc: { v: 1, code, role: 'host', side: 'w', name: 'Old', g: 500, s: 0, st: E.encode(E.newGame()) } }],
-    ['evil-v3', { pc: { v: 3, code, role: 'guest', side: 'b', name: 'New', g: 500, s: 9, st: E.encode(E.newGame()) } }]
+    ['evil-v4', { pc: { v: 4, code, role: 'guest', side: 'b', name: 'New', g: 500, s: 9, st: E.encode(E.newGame()) } }]
   ];
   for (const [id, pres] of garbage) {
     await A.evaluate(([i, p]) => window.__mock.inject(i, p), [id, pres]);
@@ -779,19 +781,22 @@ async function scenario9() {
   await B.evaluate((st) => window.__mock.inject('old-host', { pc: { v: 1, code: 'KXQM', role: 'host', side: 'w', name: 'Old Ada', g: 3, s: 5, st } }), E.encode(old));
   check('guest + v1 host: status says "' + MISMATCH + '"', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000), await statusLine(B));
   check('guest + v1 host: the open dialog says it too', await until(B, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 2000), await B.textContent('#on-msg'));
+  await until(B, () => !!window.__mock.mine().pc, null, 2000); // Join makes the seat's keys first, then announces itself
   const bPc = (await B.evaluate(() => window.__mock.mine())).pc || {};
-  check('guest + v1 host: not seated, nothing adopted', !bPc.side && !('st' in bPc) && bPc.v === 2 && (await pageBoard(B)) === E.newGame().b, bPc);
+  check('guest + v1 host: not seated, nothing adopted', !bPc.side && !('st' in bPc) && bPc.v === 3 && (await pageBoard(B)) === E.newGame().b, bPc);
   await wait(9500);
   check('guest + v1 host: still the version message (not "No game found")', (await B.textContent('#st-msg')) === MISMATCH, await statusLine(B));
   await B.evaluate(() => window.__mock.remove('old-host'));
-  await B.evaluate((st) => window.__mock.inject('new-host', { pc: { v: 3, code: 'KXQM', role: 'host', side: 'b', name: 'Future', g: 1, s: 0, st } }), E.encode(E.newGame()));
-  check('guest + v3 host: same message, not adopted', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) && !((await B.evaluate(() => window.__mock.mine())).pc || {}).side, await statusLine(B));
+  await B.evaluate((st) => window.__mock.inject('new-host', { pc: { v: 4, code: 'KXQM', role: 'host', side: 'b', name: 'Future', g: 1, s: 0, st } }), E.encode(E.newGame()));
+  check('guest + v4 host: same message, not adopted', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) && !((await B.evaluate(() => window.__mock.mine())).pc || {}).side, await statusLine(B));
   await B.evaluate(() => window.__mock.remove('new-host'));
-  // a v2 host on that code whose game just ended in stalemate: adopted, and stalemate reads as a win for White
+  // a host on that code (a seat that signs, like a page) whose game just ended in stalemate: adopted, and stalemate reads as
+  // a win for White
   const smB = '.'.repeat(64).split(''); smB[E.sq('h8')] = 'k'; smB[E.sq('g6')] = 'K'; smB[E.sq('f7')] = 'Q';
   const stale = Object.assign(E.newGame(), { b: smB.join(''), cs: '', ply: 30, turn: 'b', pw: { w: 1, b: 2 } });
   check('engine: the injected game is a stalemate win for White', E.status(stale).reason === 'stalemate' && E.status(stale).result === '1-0', E.status(stale));
-  await B.evaluate((st) => window.__mock.inject('eve-host', { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', name: 'Eve', g: 1, s: 9, st } }), E.encode(stale));
+  const eve = await signedPc(await seat(), { code: 'KXQM', role: 'host', side: 'w', name: 'Eve', g: 1, s: 9, st: E.encode(stale) });
+  await B.evaluate((p) => window.__mock.inject('eve-host', p), eve);
   check('online stalemate: "Stalemate — Eve wins" for the stalemated guest', await until(B, () => document.getElementById('st-msg').textContent === 'Stalemate — Eve wins', null, 3000), await statusLine(B));
   check('online stalemate: sub says White wins, 1–0', /Black has no legal action left, so White wins · Result 1–0/.test(await B.textContent('#st-sub')), await B.textContent('#st-sub'));
   await B.evaluate(() => window.__mock.remove('eve-host'));
@@ -802,7 +807,7 @@ async function scenario9() {
   await B.fill('#opt-name', 'Bo');
   await B.fill('#opt-code', code);
   await B.click('#on-join');
-  check('v2 guest + v2 host pair normally afterwards', await until(B, () => /Waiting for Ada/.test(document.getElementById('st-msg').textContent), null, 5000), await statusLine(B));
+  check('guest + host pair normally afterwards', await until(B, () => /Waiting for Ada/.test(document.getElementById('st-msg').textContent), null, 5000), await statusLine(B));
   check('…and the host shows "Playing Bo (online)"', await until(A, () => /Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 3000), await statusLine(A));
   check('no page/console errors in scenario 9', errs.length === 0, errs.slice(0, 5));
   check('no onPeers handler exceptions in scenario 9', (await A.evaluate(() => window.__mock.handlerErrors.length)) === 0 && (await B.evaluate(() => window.__mock.handlerErrors.length)) === 0);
@@ -830,7 +835,7 @@ async function scenario10() {
   await B.waitForSelector('#dlg-mode', { state: 'hidden' });
   await openChoice(B);
   await A.click('#btn-mode'); await A.click('#on-leave');
-  check('the host is warned that a room-only code cannot restore the seat', /host seat.*code won’t let you return/.test(await A.textContent('#dc-text')));
+  check('the host is warned that only this browser can come back to the seat', /host seat\. You can come back to it from this browser/.test(await A.textContent('#dc-text')));
   await A.click('#dc-cancel');
   check('Keep playing retains the pending choice', await A.isVisible('#promo-Q'));
   await A.click('#btn-new'); await A.click('#dc-ok');

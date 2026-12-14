@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
+const { seat, signedPc, signedDoc, pageSeat } = require('./seats');
 
 const E = PowerChess();
 const PAGE = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
@@ -646,7 +647,8 @@ async function staleCache() {
   exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
   exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
   await wait(300);
-  const stale = { v: 2, code, g: 1, s: 1, st: E.encode(E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'))), host: { name: 'Ada', side: 'w' }, guest: null, t: 1 };
+  const ada = await seat((await pageSeat(A.page)).priv);
+  const stale = await signedDoc(ada, { code, g: 1, s: 1, st: E.encode(E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'))), by: 'host', host: { name: 'Ada', side: 'w', key: ada.key }, guest: null, t: 1 });
   hub.cacheOf(B.page).set('games/' + code, stale);
   hub.cfg(B.page, { firstSnap: 1500 }); // the server answer comes well after the cached one
   const before = hub.writes.length;
@@ -846,9 +848,9 @@ async function otherVersion() {
   const code = await create(A.page, 'Ada');
   hub.inject('old-guest', { pc: { v: 1, code, role: 'guest', name: 'Bo', g: 0, s: 0 } }, 'bo');
   check(L + ': host sees the mismatch message (v:1 guest)', await until(A.page, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 4000), await pane(A.page));
-  // a real v:2 host for MMMM appears next to the old saved game: the guest is seated
-  hub.inject('new-host', { pc: { v: 2, code: 'MMMM', role: 'host', side: 'w', name: 'Ada', g: 1, s: 0, st: good } }, 'ada');
-  check(L + ': a v:2 host in the room still seats the guest despite the old saved game', await seated(B.page, 'Ada', 5000), await statusLine(B.page));
+  // a real host for MMMM (a seat that signs, as a page does) appears next to the old saved game: the guest is seated
+  hub.inject('new-host', await signedPc(await seat(), { code: 'MMMM', role: 'host', side: 'w', name: 'Ada', g: 1, s: 0, st: good }), 'ada');
+  check(L + ': a current host in the room still seats the guest despite the old saved game', await seated(B.page, 'Ada', 5000), await statusLine(B.page));
   await noErrors(errs, [A.page, B.page], L);
   await closeAll();
 }
@@ -861,20 +863,28 @@ async function garbage() {
   const B = await friend('bo', { room: true, db: true }, errs);
   const junk = [
     { pc: 'KXQM' }, { pc: null }, { pc: [1, 2] },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: '1', s: 0, st: good } },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'x', g: 1, s: 0, st: good } },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: 1, s: -1, st: good } },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: 1.5, s: 0, st: good } },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: 'x'.repeat(200000) } },
-    { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: JSON.stringify({ b: '<img src=x onerror=window.__pwned=1>' }) } },
-    { pc: { v: 2, code: ['KXQM'], role: 'host', side: 'w', g: 1, s: 0, st: good } },
-    { pc: { v: 2, code: 'KXQM', role: 'HOST', side: 'w', g: 1, s: 0, st: good } }
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: '1', s: 0, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'x', g: 1, s: 0, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: -1, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1.5, s: 0, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: 'x'.repeat(200000) } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: JSON.stringify({ b: '<img src=x onerror=window.__pwned=1>' }) } },
+    { pc: { v: 3, code: ['KXQM'], role: 'host', side: 'w', g: 1, s: 0, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'HOST', side: 'w', g: 1, s: 0, st: good } },
+    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, key: 'not a key', sig: 'not a signature' } }
   ];
   junk.forEach((p, i) => hub.inject('junk' + i, p));
   await join(B.page, 'Bo', 'KXQM');
   await wait(2000);
   check(L + ': no garbage peer seats the guest', /^Looking for game KXQM/.test(await stMsg(B.page)), await statusLine(B.page));
-  hub.inject('html-host', { pc: { v: 2, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, name: '<img src=x onerror="window.__pwned=1">Ada' + 'x'.repeat(5000) } });
+  const htmlHost = await signedPc(await seat(), { code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, name: '<img src=x onerror="window.__pwned=1">Ada' + 'x'.repeat(5000) });
+  const forgedSig = await signedPc(await seat(), { code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, name: 'Forger' });
+  forgedSig.pc.key = (await seat()).key; // a signature that isn't this key's
+  hub.inject('bad-sig-host', forgedSig);
+  await wait(800);
+  check(L + ': a host whose signature doesn\'t match its key does not seat the guest', /^Looking for game KXQM/.test(await stMsg(B.page)), await statusLine(B.page));
+  hub.eject('bad-sig-host');
+  hub.inject('html-host', htmlHost);
   check(L + ': a valid host with HTML in its name seats the guest', await seated(B.page, null, 5000), await statusLine(B.page));
   const nm = await topName(B.page);
   check(L + ': the name is shown as text, cut to 24 characters', nm === '<img src=x onerror="wind', nm);
@@ -887,10 +897,11 @@ async function garbage() {
   await join(C.page, 'Cy', 'GGGG');
   await wait(1500);
   note('pane for an array doc', (await pane(C.page)).msg);
-  hub.put('games/GGGG', { v: 2, code: 'GGGG', g: 1, s: 0, st: 'not a state', host: { name: 'Ada', side: 'w' } });
+  hub.put('games/GGGG', { v: 3, code: 'GGGG', g: 1, s: 0, st: 'not a state', host: { name: 'Ada', side: 'w' } });
   await wait(800);
   check(L + ': a doc with a bad state does not seat the guest; pane says "unreadable"', /saved games: unreadable/.test((await pane(C.page)).msg), (await pane(C.page)).msg);
-  hub.put('games/GGGG', { v: 2, code: 'GGGG', g: 1, s: 0, st: good, host: { name: { first: 'Ada' }, side: 'w' }, guest: 'nobody', t: 'yesterday' });
+  const objHost = await seat();
+  hub.put('games/GGGG', await signedDoc(objHost, { code: 'GGGG', g: 1, s: 0, st: good, by: 'host', host: { name: { first: 'Ada' }, side: 'w', key: objHost.key }, guest: 'nobody', t: 'yesterday' }));
   // the host has no usable name, so the seated guest rightly says "Waiting for your friend" (which seated() treats as not
   // seated): check the seat itself (dialog closed, playing Black, a seated status line)
   check(L + ': a doc whose host name is an object still seats the guest', await until(C.page, () => document.getElementById('dlg-mode').hidden &&
@@ -909,7 +920,9 @@ async function hugeCounter() {
   const code = await startPair(A, B, L);
   let exp = E.newGame();
   exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
-  hub.inject('evil', { pc: { v: 2, code, role: 'guest', side: 'b', name: 'Bo', g: 1, s: 1e300, st: E.encode(exp) } }, 'bo');
+  // even signed with Bo's own key (whoever holds it is Bo)
+  const bo = await seat((await pageSeat(B.page)).priv);
+  hub.inject('evil', await signedPc(bo, { code, role: 'guest', side: 'b', name: 'Bo', g: 1, s: 1e300, st: E.encode(exp), opp: (await pageSeat(A.page)).key }), 'bo');
   await wait(800);
   hub.eject('evil');
   await wait(300);
@@ -1282,6 +1295,113 @@ async function diag() {
   await closeAll();
 }
 
+/* 20. integrity: a position Bo's actions can't reach is never taken, even signed with Bo's own key (room and saved game) */
+async function forged() {
+  const L = 'forged positions';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);   // s = 2: Ada (White) to move
+  await wait(400);
+  const bo = await seat((await pageSeat(B.page)).priv);
+  const ada = await pageSeat(A.page);
+  const real = hub.peek('games/' + code);
+  await B.page.goto('about:blank');                                // Bo's page away: only the forger holds Bo's seat now
+  const pres = (s, st) => signedPc(bo, { code, role: 'guest', side: 'b', name: 'Bo', g: 1, s, st: E.encode(st), opp: ada.key });
+  const noQueen = Object.assign({}, exp, { b: exp.b.replace('Q', '.'), ply: exp.ply + 1 });
+  const nf3 = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  const twoMoves = E.apply(nf3, act(nf3, 'move', 'b8', 'c6'));
+  const forgeries = [
+    ['White\'s queen gone (no Black action does that)', await pres(3, noQueen)],
+    ['"Ada resigned", sent by Bo', await pres(3, E.resign(exp, 'w'))],
+    ['a White move played for Ada, with Black\'s reply', await pres(4, twoMoves)],
+    ['the same board at a move counter of 9', await pres(9, exp)],
+    ['a new game that isn\'t fresh (White\'s queen gone)', await signedPc(bo, { code, role: 'guest', side: 'w', name: 'Bo', g: 2, s: 0, st: E.encode(Object.assign(E.newGame(), { b: E.newGame().b.replace('Q', '.') })), opp: ada.key })]
+  ];
+  for (const [what, p] of forgeries) {
+    hub.inject('forger', p, 'bo');
+    await wait(700);
+    check(L + ': ' + what + ': Ada keeps her board', (await boardOf(A.page)) === exp.b, await boardOf(A.page));
+    const pc = (hub.presenceOf(A.page) || {}).pc || {};
+    check(L + ': ' + what + ': … and her game and move counters', pc.g === 1 && pc.s === 2 && pc.side === 'w', pc);
+    hub.eject('forger');
+  }
+  hub.put('games/' + code, await signedDoc(bo, { code, g: 1, s: 3, st: E.encode(noQueen), by: 'guest', opp: ada.key, host: { name: 'Ada', side: 'w', key: ada.key }, guest: { name: 'Bo', key: bo.key }, t: Date.now() }));
+  await wait(800);
+  check(L + ': the same through the saved game: Ada keeps her board', (await boardOf(A.page)) === exp.b, await boardOf(A.page));
+  // the real saved game back, then Bo's page back: the game goes on
+  hub.put('games/' + code, real);
+  await B.page.goto(B.url);
+  check(L + ': Bo back', await waitBoard(B.page, exp.b), await boardOf(B.page));
+  exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
+/* 21. a third viewer who has the code can't take a seat or move the game on (room and saved game) */
+async function hijack() {
+  const L = 'third viewer';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  const M = await friend('mallory', cfg, errs);
+  await join(M.page, 'Mallory', code);
+  const full = 'Game ' + code + ' already has two players';
+  check(L + ': Mallory, joining mid-game, is told the game has two players', await until(M.page, (m) => document.getElementById('st-msg').textContent === m, full, 6000), await statusLine(M.page));
+  check(L + ': … and has no seat', !((hub.presenceOf(M.page) || {}).pc || {}).side, (hub.presenceOf(M.page) || {}).pc);
+  // her own signed updates, sent from elsewhere (her page gone): a Black move as a guest, a second host one move further,
+  // and a saved game that names her as the guest
+  await M.page.goto('about:blank');
+  const mal = await seat();
+  const ada = await pageSeat(A.page);
+  const d5 = E.apply(exp, act(exp, 'move', 'd7', 'd5'));
+  hub.inject('mal-guest', await signedPc(mal, { code, role: 'guest', side: 'b', name: 'Bo', g: 1, s: 2, st: E.encode(d5), opp: ada.key }), 'mallory');
+  hub.inject('mal-host', await signedPc(mal, { code, role: 'host', side: 'w', name: 'Ada', g: 1, s: 3, st: E.encode(E.apply(d5, act(d5, 'move', 'd2', 'd4'))) }), 'mallory');
+  hub.put('games/' + code, await signedDoc(mal, { code, g: 1, s: 2, st: E.encode(d5), by: 'guest', opp: ada.key, host: { name: 'Ada', side: 'w', key: ada.key }, guest: { name: 'Bo', key: mal.key }, t: Date.now() }));
+  await wait(1500);
+  check(L + ': Ada keeps the real game', (await boardOf(A.page)) === exp.b, await boardOf(A.page));
+  check(L + ': Bo keeps the real game', (await boardOf(B.page)) === exp.b, await boardOf(B.page));
+  check(L + ': Ada still plays Bo', /Playing Bo \(online\)/.test(await stSub(A.page)), await statusLine(A.page));
+  const d = hub.peek('games/' + code);
+  check(L + ': the players put their own saved game back', d && d.guest && d.guest.key !== mal.key && E.decode(d.st).b === exp.b, d && { by: d.by, s: d.s });
+  hub.eject('mal-guest'); hub.eject('mal-host');
+  exp = await mv(B.page, A.page, exp, 'move', 'c7', 'c5', L);
+  exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+  await noErrors(errs, [A.page, B.page, M.page], L);
+  await closeAll();
+}
+
+/* 22. a player who left comes back from the same browser with the code; another browser can't, even with the same name */
+async function comeBack() {
+  const L = 'come back after Leave';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  await openOnline(A.page); await A.page.click('#on-leave'); await A.page.click('#dc-ok'); await closeDlg(A.page);
+  check(L + ': Ada left the online game', /bot/.test(await txt(A.page, '#mode-label')), await txt(A.page, '#mode-label'));
+  await join(A.page, 'Ada', code);
+  check(L + ': Ada is back as White on the current board, her move', await waitBoard(A.page, exp.b, 6000) &&
+    await until(A.page, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 6000), await statusLine(A.page));
+  exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+  const C = await friend('ada2', cfg, errs);
+  await join(C.page, 'Ada', code);
+  check(L + ': another browser using Ada\'s name gets no seat', await until(C.page, (m) => document.getElementById('st-msg').textContent === m, 'Game ' + code + ' already has two players', 6000), await statusLine(C.page));
+  exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
+  await noErrors(errs, [A.page, B.page, C.page], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 const CASES = [
   ['guestfirst', 'guest joins before the host creates (room+db)', () => guestFirst('room+db')],
@@ -1320,7 +1440,10 @@ const CASES = [
   ['crossing-db', 'resign and move cross (saved games only)', crossingDb],
   ['rematch-race', 'both press Rematch at once; a new game while a question is open', rematchRace],
   ['nostorage', 'host without storage reloads and rejoins', noStorage],
-  ['diag', 'diagnostics', diag]
+  ['diag', 'diagnostics', diag],
+  ['forged', 'positions Bo\'s actions can\'t reach, signed with his key', forged],
+  ['hijack', 'a third viewer with the code', hijack],
+  ['comeback', 'leave and come back with the code', comeBack]
 ];
 (async () => {
   const t0 = Date.now();

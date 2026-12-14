@@ -1,4 +1,4 @@
-> **Status: implemented.** This change spec is done: see `ui.html` (online section), `tests/online-join.js` and `tests/review-online.js`. Kept for the design reasoning.
+> **Status: implemented.** This change spec is done: see `ui.html` (online section), `tests/online-join.js` and `tests/review-online.js`. Kept for the design reasoning. Protocol `v:3` (SPEC.md §4) has since added signed seats: the doc and presence below also carry keys and signatures, and a seat is taken back by its key, never by name.
 
 # Online join fix (applies on top of SPEC.md §4, protocol v:2)
 

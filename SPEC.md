@@ -191,28 +191,44 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:2` (rules version 2). A peer or saved game with the same code but a different `v` is never adopted;
-the page shows "Your friend is on a different version of the page — both of you reload it" instead.
+Protocol version is `v:3` (rules version 2, signed seats). A peer or saved game with the same code but a different `v` is
+never adopted; the page shows "Your friend is on a different version of the page — both of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
 Either transport may be missing: `claude.use('room')` / `claude.use('db')` can resolve `null` (signed out, not granted) or
 reject. Each is asked for once per page load (the live room again after a passing stream failure, see below). With
 neither, the online pane says why and how to get access.
 
+### Seats
+- Each seat (the host, the guest) has an ECDSA P-256 key pair, made with Web Crypto when the game is created or joined
+  (online play needs Web Crypto, which every current browser has on an https page). The public key (`key`, raw,
+  base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
+  (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
+- Every update of a seated page is signed (`sig`, base64url) over the text
+  `['pc', 3, code, role, side, g, s, opp, st].join('|')`, where `role`/`side` are the writer's and `opp` is the key it
+  has locked ('' before).
+- Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
+  saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
+  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
+- A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
+
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:2, code:'KXQM', role:'host'|'guest', name:'Ada', g:1, s:7, side:'w'|'b', st:'<encode(state)>' } });
+  room.presence({ pc: { v:3, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
-  `side` and `st` are sent once the page has a seat. Opponent = a peer whose `presence.pc.code === myCode`, the other
-  role, and `!peer.sameTab` (another tab of the same person counts).
+  `side`, `st`, `opp` and `sig` are sent once the page has a seat. Peers on this code are the opponent (other role,
+  locked key), other tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or
+  watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:2, code, g, s, st, host:{name, side}, guest:{name}|null, t }` (`t` = the writer's `Date.now()`, display only).
-  Any signed-in viewer can read it; writing needs Contributor ("interact") access or above. It connects a game when the
-  live room can't, and lets a player come back later even if the opponent has gone ("Ada's last move was 3 min ago").
-  The page keeps one `onSnapshot` subscription per game code: its first answer is time-limited to 10 s (a late answer
-  still counts), and after an error it subscribes again 5 s later unless the error is permanent.
+  `{ v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
+  wrote it last (its key is `host.key` or `guest.key`), `opp` and `sig` that seat's, as in its presence (`t` = the
+  writer's `Date.now()`, display only). Any signed-in viewer can read it; writing needs Contributor ("interact") access or
+  above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
+  ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
+  time-limited to 10 s (a late answer still counts), and after an error it subscribes again 5 s later unless the error
+  is permanent. A saved game that isn't signed by a seat of this game is written over by the players.
 
 ### Creating and joining
 - **Create**: a random 4-letter code from `ABCDEFGHJKMNPQRSTUVWXYZ` that nobody in the live room is using (any role, any
@@ -221,12 +237,16 @@ neither, the online pane says why and how to get access.
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
   ABCD"). The host picks a side (default White); `g=1, s=0`, st = a new game; it publishes and saves the game.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:2, code, role:'guest', name, g:0, s:0}}` and subscribes to
-  `games/<CODE>`. Whichever transport first shows a host with a valid `st` seats the guest on the other side. A seated
-  guest adds `guest:{name}` to the saved game with `update` (or saves the whole game if the host's page couldn't). After 9 s
-  with both transports settled and nothing found: "No game KXQM yet. Check the code; …".
-- A host whose page lost its storage and joins its own code takes the host seat back when the saved game names it as the
-  host, someone else as the guest, and no host for the code is in the live room.
+  L, O or numbers — check the code"), publishes `{pc:{v:3, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
+  guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
+  game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check
+  the code; …". A host that has locked another guest (in its signed presence or saved game, or a saved game a guest
+  wrote): "Game KXQM already has two players".
+- **Coming back**: a seat whose page let go of it (Leave, another game in that tab, the tab closed) is marked left in
+  the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
+  opponent or the saved game. A seat still held by a tab is never taken by another tab's Join, so two tabs of one browser
+  can host and join each other. Another browser can't come back (it has no key), whatever name it uses.
 
 ### Playing
 - Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the
@@ -235,23 +255,34 @@ neither, the online pane says why and how to get access.
   Passing failures are retried (presence after 4 s; writes after 5 s, or at once after a time-out). A permanent refusal
   (`not_permitted`, `permission_denied`, `revoked`, `unauthenticated`) is shown in plain words with its code in brackets;
   for saved games it makes them read-only for this viewer.
-- **Adopt rule** (both transports): a guest without a seat takes the host's game; otherwise adopt when `g` is higher, or
-  the same `g` and `s` higher (so an older cached snapshot, `metadata.fromCache`, or a stale peer never wins). To animate
-  and log it, find the legal action from the current state whose result matches (board, turn, power); if none, just adopt.
-- **Ties**: the same `g` and `s` but another state means both pages acted at once (a move and a resignation crossed, or two
-  resignations). Both pages settle on the same one: a resigned game (`end` set) wins, otherwise the larger encoded state.
-  The page whose action was replaced says so under the status until the board changes: "Your Nf3 wasn't played — it
-  crossed with Bo's resignation", "You both resigned at the same moment — Ada's resignation counts". In `v:2` only a
-  resignation counts as finished here, so a mating or drawing move that crosses a resignation loses the tie (the winner is
-  the same unless the move drew the game); changing that needs a new `v`, as both pages must apply the same rule.
+- **Adopt rule** (both transports), for updates signed with the key they carry:
+  - a page without a seat takes the game of its locked opponent or of another tab of its own seat; a new guest takes it
+    from the first host that hasn't locked another guest;
+  - another tab of the same seat moves the game on as it likes (it is this player): `g` higher, or the same `g` and `s`
+    higher;
+  - the opponent only by its own actions from the state this page holds: `s + 1` for one action of its side (a move or a
+    power) or its resignation, `s + 2` for an action and then its resignation (a channel may skip to the latest);
+  - a new game from the opponent (`g + 1` or `+ 2`): the start position at `s = 0`, or at most an action and a
+    resignation of the opponent's side after it.
+  Anything else is ignored: a board its actions don't reach, a resignation in this page's name, two moves at once, a
+  counter that jumps, a newer game that isn't fresh. To animate and log an action, find the legal action from the
+  current state whose result matches (board, turn, power).
+- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last action with one
+  action of the opponent's from the state before it (a move and a resignation crossed, or two resignations). Both pages
+  settle on the same one: a resigned game (`end` set) wins, otherwise the larger encoded state. The page whose action
+  was replaced says so under the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's
+  resignation", "You both resigned at the same moment — Ada's resignation counts". Only a resignation counts as finished
+  here, so a mating or drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew
+  the game); changing that needs a new `v`, as both pages must apply the same rule.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
 - **Rematch**: `g+1`, `s=0`, a new game; the sender swaps sides, and the receiver, on seeing the higher `g`, takes the side
   opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped once, so
   they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game) and notes
   "A new game started — you play Black now".
-- **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written.
-  Warn the host that a code alone cannot restore an unsaved host seat.
+- **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written,
+  and the seat is marked left in the ring. The warning says the seat can be taken back from this browser with the code,
+  while the friend or the saved game still has the game.
 
 ### Connection trouble
 - `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.
@@ -268,8 +299,9 @@ neither, the online pane says why and how to get access.
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
-- Everything from other players (presence, saved games) is untrusted: states are decoded and validated, names cleaned
-  (max 24 characters), counters bounded, and text only ever written with `textContent`, never as HTML.
+- Everything from other players (presence, saved games) is untrusted: it counts only if signed by a seat of this game,
+  states are decoded and validated and must follow from the game as above, names cleaned (max 24 characters), counters
+  bounded, and text only ever written with `textContent`, never as HTML.
 - The game is saved in localStorage and sessionStorage (`powerchess.v1`). An online seat belongs to its tab
   (sessionStorage), so a reloaded tab keeps its seat and never takes another tab's.
 

@@ -48,17 +48,24 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   Hot reload uses `window.claude?.hot`.
 - **Saved state**: the current game is stored in localStorage and sessionStorage under `powerchess.v1`.
   Each tab resumes its own game and online seat from sessionStorage; new tabs start from the latest localStorage save.
-- **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It is
-  validated (safeDecode, validState, cleanName) and only ever written with `textContent`, never as HTML.
+  Online seat keys are also kept per game code in `powerchess.seats` (localStorage), so a seat can be taken back with Join.
+- **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It counts only when signed by a
+  seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
+  written with `textContent`, never as HTML.
 
-### Online protocol (version 2)
+### Online protocol (version 3)
+- **Seats**: each seat has an ECDSA P-256 key pair (Web Crypto) and signs every update; each page locks its opponent's
+  public key once (a host the first guest, a guest the host that seats it). Only that key, or another tab of the same
+  seat, moves the game on; anyone else with the code only watches.
 - **Two transports**, both carrying the same game:
-  - live room presence: `{pc:{v:2, code, role:'host'|'guest', side, name, g, s, st}}`;
-  - a saved-game doc at `games/<CODE>`: `{v:2, code, g, s, st, host:{name, side}, guest:{name}|null, t}`.
-- **Adopt rule**: take a candidate state with a higher game number `g`, or the same `g` and a higher
-  step `s`. At the same `g`/`s`, a finished game wins, otherwise the larger encoded state.
+  - live room presence: `{pc:{v:3, code, role:'host'|'guest', name, key, g, s, side, st, opp, sig}}`;
+  - a saved-game doc at `games/<CODE>`: `{v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t}`.
+- **Adopt rule**: from the opponent only its own actions since the state the page holds (`s + 1`, or an action and a
+  resignation at `s + 2`), or a fresh new game (`g + 1` or `+ 2`); from another tab of the same seat, anything newer. At
+  the same `g`/`s`, only a crossing with this page's last action: a resigned game wins, otherwise the larger encoded
+  state. SPEC.md §4 has every case.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
-  show a mismatch message instead of playing. MODES.md plans `v:3`.
+  show a mismatch message instead of playing. MODES.md plans `v:4`.
 
 ## Build and test
 
@@ -125,9 +132,9 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 ## Known issues and next steps
 
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
-  are specified but not built, and they need online protocol `v:3`.
-- **Ties in protocol v:2**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move
-  that crosses a resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
+  are specified but not built, and they need online protocol `v:4`.
+- **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a
+  resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
 - **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page
   sees that Ada left the live room, but cannot tell whether she is still playing until the next saved move arrives.
   Telling the two apart needs a liveness field in the saved game, which is a wire change.

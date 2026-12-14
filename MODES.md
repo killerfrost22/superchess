@@ -72,9 +72,10 @@ Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt
   its own time-out (it publishes the flagged state). If the opponent has left (no presence) and their clock has run out
   locally by more than 5 s, offer "Claim the win".
 
-## F. Online with options (protocol v:3)
+## F. Online with options (protocol v:4)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
-  travel in `opt` inside `st`. Presence `v:3`; peers with another `v` get the "different version" message.
+  travel in `opt` inside `st`. Presence `v:4`; peers with another `v` get the "different version" message. Seats sign and
+  lock each other as in `v:3` (SPEC.md §4); the draft fields below are signed with the rest.
 - Without draft: as before, the host's `st` is the game.
 - With draft: the host publishes `st` with `opt` but no game yet (`pre:true` in presence), and both players see the draft
   panel. Each publishes its picks as `dr: 'AABABA'`-style (one letter per P N B R Q K, A = standard, B = draft) and

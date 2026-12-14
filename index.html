@@ -1959,7 +1959,7 @@ const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: '
 const CNAME = { w: 'White', b: 'Black' };
 const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const PROTO = 2; // online protocol = rules version 2 (SPEC §4); peers on another version are never adopted
+const PROTO = 3; // online protocol v:3 (SPEC §4): rules version 2, signed seats; peers on another version are never adopted
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const POW = {};
 const POWT = {};
@@ -2055,10 +2055,12 @@ let panes = 'bot';
 /* oppHere: the opponent is in the live room now; oppRoom: seen there this session; oppDoc: known from the saved game;
    mismatch: same code in the room on another protocol version; vDoc: the saved game is from another version;
    leftAt: when the opponent last left the live room; docAt: when a move last came in through the saved game;
-   unchecked: a host whose code could not be checked against saved games when it was made */
+   unchecked: a host whose code could not be checked against saved games when it was made;
+   key / priv: this seat's key pair (public key, private JWK); opp: the opponent's public key once locked ('' before);
+   full: a guest whose host took another guest (this page only watches) */
 function freshOnline() {
   return { code: '', role: '', side: '', g: 0, s: 0, oppName: '', oppHere: false, oppSeen: false, oppRoom: false, oppDoc: false, docJoined: false, slow: false,
-    mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false };
+    mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false, key: '', priv: null, opp: '', full: false };
 }
 function freshDocInfo() { return { state: 'idle', err: '', t: 0, g: -1, s: -1, turn: '' }; }
 function cur() { return S[S.length - 1]; }
@@ -2119,7 +2121,8 @@ function safeDecode(str) {
 function snapshotData() {
   return {
     v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500),
-    online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen } : null
+    online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
+      key: ON.key, priv: ON.priv, opp: ON.opp } : null
   };
 }
 function readSaved(name) {
@@ -2133,6 +2136,7 @@ function save() {
   try { j = JSON.stringify(snapshotData()); } catch (e) { return; }
   writeSaved('localStorage', j);
   writeSaved('sessionStorage', j);
+  if (G.mode === 'online') keepSeat();
 }
 function cleanSettings(x) {
   const o = Object.assign({}, DEFAULTS);
@@ -2170,6 +2174,10 @@ function restore(d) {
           // two actions in, both sides have played)
           ON.oppName = cleanName(o.oppName);
           ON.oppSeen = o.oppSeen === true || (ON.role === 'guest' && !!ON.side) || ON.g > 1 || ON.s >= 2;
+          // the seat's keys (a seat saved by an older page has none: it gets new ones, see ensureSeatKey)
+          ON.priv = isKey(o.key) ? cleanJwk(o.priv) : null;
+          ON.key = ON.priv ? o.key : '';
+          ON.opp = isKey(o.opp) ? o.opp : '';
           setHistory(states);
           return;
         }
@@ -2705,7 +2713,8 @@ function onlineLine() {
     ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
   if (reconnecting && !dbUp()) return 'Reconnecting…';
   if ((ON.mismatch && !ON.oppHere) || (ON.vDoc && !ON.side)) return MISMATCH;
-  if (ON.role === 'guest' && !ON.side) return noGameYet() ? noGameLine() : 'Looking for game ' + ON.code + '…';
+  if (ON.full && !ON.side) return 'Game ' + ON.code + ' already has two players';
+  if (!ON.side) return noGameYet() ? noGameLine() : 'Looking for game ' + ON.code + '…';
   // only a host whose friend never turned up shares the code (a guest never does: the code is the host's)
   if (!ON.oppSeen && ON.role === 'host') return 'Share code ' + ON.code + ' — waiting for your friend';
   if (ON.oppHere) return 'Playing ' + oppLabel() + ' (online)';
@@ -2770,6 +2779,7 @@ function statusInfo() {
     else if (cutOff()) { out.msg = line; out.sub = cutHow(); }
     else if (!anyUp()) { out.msg = line; out.sub = 'Online game ' + ON.code + ' · ' + connShort(); }
     else if (line === MISMATCH) { out.msg = line; out.sub = 'Online game ' + ON.code; }
+    else if (ON.full && !ON.side) { out.msg = line; out.sub = FULL_HOW; }
     else if (!ON.side) { out.msg = noGameYet() ? 'No game ' + ON.code + ' yet — check the code' : line; out.sub = cap1(lookDetail(false)); }
     else if (ON.role === 'host' && !ON.oppSeen && !reconnecting) {
       if (!sendOk()) { out.msg = 'Your friend can\'t see game ' + ON.code + ' yet'; out.sub = cap1(canSend() ? connShort() : sendProblem()); }
@@ -3269,8 +3279,10 @@ const NONE_HOW = 'Sign in to Claude and open the page from an invite sent to you
 const RO_DB = 'read-only for you — the owner can give you Contributor access to save moves';
 const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated']; // refusals a retry will not fix
 const CUT_MSG = 'Online play stopped on this page — your game is kept here';
+const FULL_HOW = 'Only the two players who started it can play. Ask your friend to create a new game and send you its code.';
 const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
-function hasPlatform() { return typeof window.claude?.use === 'function'; }
+/* online play signs every update (see "seats" below), so it needs Web Crypto (every current browser on an https page) */
+function hasPlatform() { return typeof window.claude?.use === 'function' && hasCrypto(); }
 function roomUp() { return roomState === 'ready'; }
 function dbUp() { return dbState === 'ready'; }
 function anyUp() { return roomUp() || dbUp(); }
@@ -3315,6 +3327,135 @@ function codeProblem(v) {
   if (/[ILO0-9]/.test(v)) return 'Codes never use I, L, O or numbers — check the code';
   if (/[^A-Z]/.test(v) || v.length > 4) return 'Codes are 4 letters — check the code';
   return '';
+}
+
+/* ---- seats (protocol v:3): each seat has a key pair and signs everything it publishes. A page locks its opponent's
+   public key once (a host: the first guest that turns up; a guest: the host that seats it), and from then on only that
+   key, or another tab of its own seat, moves the game on. The private key never leaves this browser: it is kept with the
+   saved game and, per game code, in a small ring (SEATS), so this browser can come back to the game with the code. ---- */
+const CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
+const SIGN = { name: 'ECDSA', hash: 'SHA-256' };
+const SEATS = 'powerchess.seats';
+function hasCrypto() { return !!(window.crypto && window.crypto.subtle); }
+function b64u(buf) {
+  let s = '';
+  for (const c of new Uint8Array(buf)) s += String.fromCharCode(c);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s) {
+  const t = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  const u = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
+  return u;
+}
+function isKey(k) { return typeof k === 'string' && /^B[A-Za-z0-9_-]{86}$/.test(k); } // a raw P-256 public key
+function isSig(x) { return typeof x === 'string' && /^[A-Za-z0-9_-]{86}$/.test(x); }    // an ECDSA P-256 signature
+function cleanJwk(j) {
+  if (!j || typeof j !== 'object') return null;
+  const o = { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d };
+  return o.kty === 'EC' && o.crv === 'P-256' && [o.x, o.y, o.d].every((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v)) ? o : null;
+}
+function newSeat() {
+  return crypto.subtle.generateKey(CURVE, true, ['sign', 'verify'])
+    .then((kp) => Promise.all([crypto.subtle.exportKey('raw', kp.publicKey), crypto.subtle.exportKey('jwk', kp.privateKey)]))
+    .then(([raw, jwk]) => ({ key: b64u(raw), priv: cleanJwk(jwk), opp: '' }));
+}
+/* what a seat signs: everything that says where its game stands */
+function sigText(role, side, g, s, opp, st) { return ['pc', PROTO, ON.code, role, side, g, s, opp, st].join('|'); }
+let signer = { jwk: null, key: null }; // this seat's private key, imported once
+let sigNow = { text: '', sig: '' };     // the signature of the game as this page holds it
+let sigBusy = '';                        // the text being signed
+/* the signature of the game as it stands, or '' while it is being made (then shareState runs again with it) */
+function mySig() {
+  if (!ON.priv) return '';
+  const text = sigText(ON.role, ON.side, ON.g, ON.s, ON.opp, curKey());
+  if (sigNow.text === text) return sigNow.sig;
+  if (sigBusy !== text) {
+    sigBusy = text;
+    if (signer.jwk !== ON.priv) signer = { jwk: ON.priv, key: crypto.subtle.importKey('jwk', ON.priv, CURVE, false, ['sign']) };
+    signer.key.then((k) => crypto.subtle.sign(SIGN, k, new TextEncoder().encode(text))).then((sig) => {
+      if (sigBusy === text) sigBusy = '';
+      sigNow = { text, sig: b64u(sig) };
+      shareState();
+    }, () => { if (sigBusy === text) sigBusy = ''; });
+  }
+  return '';
+}
+const checked = new Map(); // key|sig|text -> true / false, or a promise while the check runs
+/* is c (a seat's publication, see pubOf) signed with its key? true / false, or undefined while checking (`again` runs once
+   the answer is known) */
+function signedBy(c, again) {
+  const text = sigText(c.role, c.side, c.g, c.s, c.opp, c.st);
+  const id = c.key + '|' + c.sig + '|' + text;
+  const v = checked.get(id);
+  if (v === true || v === false) return v;
+  if (v) { if (again) v.then(again); return undefined; }
+  if (checked.size > 500) checked.clear();
+  let p;
+  try {
+    p = crypto.subtle.importKey('raw', unb64u(c.key), CURVE, false, ['verify'])
+      .then((k) => crypto.subtle.verify(SIGN, k, unb64u(c.sig), new TextEncoder().encode(text)));
+  } catch (x) { p = Promise.resolve(false); }
+  const done = p.then((ok) => { checked.set(id, ok === true); }, () => { checked.set(id, false); });
+  checked.set(id, done);
+  if (again) done.then(again);
+  return undefined;
+}
+/* a seat's presence or saved game, shaped alike: { role, key, g, s, name, seated, side, st, opp, sig }; null if it isn't
+   one. A seated publication holds the game (side, state, signature); a guest that hasn't been seated has only its key. */
+function pubOf(o) {
+  if (!o || (o.role !== 'host' && o.role !== 'guest') || !isKey(o.key) || !isCount(o.g) || !isCount(o.s)) return null;
+  const c = { role: o.role, key: o.key, g: o.g, s: o.s, name: o.name, seated: o.side !== undefined || o.st !== undefined || o.sig !== undefined };
+  if (!c.seated) return o.role === 'guest' ? c : null;
+  const opp = o.opp === undefined || o.opp === null ? '' : o.opp;
+  if ((o.side !== 'w' && o.side !== 'b') || typeof o.st !== 'string' || !o.st || o.st.length > 4000 || !isSig(o.sig) || (opp !== '' && !isKey(opp))) return null;
+  return Object.assign(c, { side: o.side, st: o.st, opp, sig: o.sig });
+}
+/* this page's opponent from now on: only its signed updates move the game on */
+function lockOpp(key) { ON.opp = key; save(); shareState(); }
+/* the host took another guest: this page only watches, its board kept as it was */
+function unseat() { ON.side = ''; ON.full = true; ON.oppHere = false; save(); publish(); }
+/* the ring of this browser's seats by game code (newest 20). A seat a page let go of (Leave, another game, the tab closed)
+   is marked left, and Join with its code takes it back; a seat still held by a tab is never taken by another tab's Join
+   (so two tabs of one browser can still host and join each other, for testing). */
+function seatRing() {
+  try { const r = JSON.parse(localStorage.getItem(SEATS)); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; } catch (e) { return {}; }
+}
+function putRing(r) {
+  for (const c of Object.keys(r).sort((a, b) => (r[b].t || 0) - (r[a].t || 0)).slice(20)) delete r[c];
+  try { localStorage.setItem(SEATS, JSON.stringify(r)); } catch (e) { /* storage unavailable: the seat lasts as long as this page */ }
+}
+function keepSeat() {
+  if (!ON.code || !ON.key || !ON.priv) return;
+  const r = seatRing();
+  const was = r[ON.code];
+  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left) return;
+  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, t: Date.now() };
+  putRing(r);
+}
+function leaveSeat() {
+  if (G.mode !== 'online' || !ON.code || !ON.key) return;
+  const r = seatRing();
+  const e = r[ON.code];
+  if (!e || e.key !== ON.key || e.left) return;
+  e.left = true; e.t = Date.now();
+  putRing(r);
+}
+function ringSeat(code) {
+  const s = seatRing()[code];
+  const priv = s && s.left === true && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
+  return priv ? { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '' } : null;
+}
+/* a seat saved by an older page has no keys: make them (its opponent locks them on first sight, as with a new seat) */
+function ensureSeatKey() {
+  if (G.mode !== 'online' || !ON.code || ON.key || !hasCrypto()) return;
+  const code = ON.code;
+  newSeat().then((seat) => {
+    if (G.mode !== 'online' || ON.code !== code || ON.key) return;
+    ON.key = seat.key; ON.priv = seat.priv;
+    save();
+    shareState();
+  }, () => { /* stays without a seat key: nothing it publishes is taken */ });
 }
 
 /* ---- asking for the transports: once each per page load; a null answer is final (the explanation says to reload) ---- */
@@ -3434,8 +3575,13 @@ function publish() {
     patch = { pc: null };
     clearing = true; // pcShared stays true until the clear is taken, so a failed clear is sent again
   } else {
-    const pc = { v: PROTO, code: ON.code, role: ON.role, name: cleanName(G.settings.name), g: ON.g, s: ON.s };
-    if (ON.side) { pc.side = ON.side; pc.st = curKey(); }
+    if (!ON.key) return; // a seat saved by an older page, its new keys still being made (ensureSeatKey publishes then)
+    const pc = { v: PROTO, code: ON.code, role: ON.role, name: cleanName(G.settings.name), key: ON.key, g: ON.g, s: ON.s };
+    if (ON.side) {
+      const sig = mySig();
+      if (!sig) return; // being signed: this runs again with the signature
+      Object.assign(pc, { side: ON.side, st: curKey(), opp: ON.opp, sig });
+    }
     patch = { pc };
     pcShared = true;
   }
@@ -3479,33 +3625,54 @@ function adopt(stNew, animate) {
   save();
   render({ action: act });
 }
-/* The one adopt rule for both channels. c = { role, side, g, s, st, name } from a room peer's presence or from the saved
-   game doc, untrusted. A guest that has no seat yet takes the host's game; otherwise adopt when g is higher, or the same g
-   and s higher (so an older cached doc or a stale peer never wins). Returns true if the game was taken. */
+/* The one adopt rule for both channels; c = a seat's publication (pubOf) whose signature has been checked.
+   - A page without a seat takes the game of its locked opponent or of another tab of its own seat; a new guest (no lock
+     yet) takes it from the first host that hasn't taken another guest, and locks that host's key.
+   - Another tab of this seat moves the game on as it likes: it is this player.
+   - The locked opponent only by its own actions: one action (or a resignation), or an action and then a resignation,
+     since the state this page holds (a channel may skip to the latest); the same g and s with another state only as the
+     crossing of this page's last action with one of theirs (see tieWins); a new game (g + 1 or + 2) fresh from the
+     start, with at most an action and a resignation of theirs in it.
+   Everything else is ignored. Returns true if the game was taken. */
+let refused = '';
 function takeCandidate(c, via) {
-  if (G.mode !== 'online' || !ON.code || !c || typeof c !== 'object') return false;
-  if ((c.role !== 'host' && c.role !== 'guest') || c.role === ON.role) return false;
-  if (!isCount(c.g) || !isCount(c.s) || (c.side !== 'w' && c.side !== 'b')) return false;
-  const seating = ON.role === 'guest' && !ON.side;
-  const same = !seating && c.g === ON.g && c.s === ON.s;
-  if (seating ? c.role !== 'host' : !(c.g > ON.g || (c.g === ON.g && c.s > ON.s) || same)) return false;
+  if (G.mode !== 'online' || !ON.code || !c || !c.seated) return false;
+  const twin = c.role === ON.role && c.key === ON.key;
+  const fromOpp = c.role !== ON.role && !!ON.opp && c.key === ON.opp;
+  const seating = !ON.side;
+  const welcome = !c.opp || c.opp === ON.key; // the other seat hasn't locked someone else
+  if (seating ? !(twin || (welcome && (fromOpp || (!ON.opp && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
   const sNew = safeDecode(c.st);
   if (!sNew) return false;
-  // same g and s but another state: both sides acted at once (say a resign and a move crossed). Both pages settle on the
-  // same one: a finished game wins, otherwise the larger encoded state. The loser's last action is replaced by it, and its
-  // status line says so.
-  if (same && !tieWins(sNew)) return false;
+  const k = E.encode(sNew);
+  if (!seating && k === curKey()) return false;
+  const id = [c.key, c.g, c.s, k, curKey()].join('|');
+  if (id === refused) return false; // judged already (the live room repeats every peer on each change)
+  const same = !seating && c.g === ON.g && c.s === ON.s;
+  let ok = seating;
+  if (!seating) {
+    if (twin) ok = c.g > ON.g || (c.g === ON.g && c.s > ON.s);
+    else if (c.g === ON.g && c.s > ON.s) ok = follows(cur(), k, c.side, c.s - ON.s);
+    else if (same) ok = crossed(k, c.side) && tieWins(sNew);
+    else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(k, c.side, c.s);
+  }
+  if (!ok) { refused = id; return false; }
   const rematchSeen = !seating && c.g > ON.g;
   let lost = null;
   if (same && S.length > 1) {
     lost = { mine: cur(), txt: cur().end ? '' : moveText(S.length - 1) };
     S.pop(); G.history.pop();
   }
-  ON.side = other(c.side); ON.g = c.g; ON.s = c.s;
-  const nm = cleanName(c.name);
-  if (nm) ON.oppName = nm;
-  if (seating) { ON.slow = false; ON.oppSeen = true; clearTimeout(joinTimer); }
-  if (via === 'doc') ON.docAt = Date.now();
+  ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = c.s;
+  if (seating) {
+    if (!twin && !ON.opp) ON.opp = c.key;
+    ON.slow = false; ON.full = false; ON.oppSeen = true; clearTimeout(joinTimer);
+  }
+  if (!twin) {
+    const nm = cleanName(c.name);
+    if (nm) ON.oppName = nm;
+    if (via === 'doc') ON.docAt = Date.now();
+  }
   // a new game replaces the one an open "New game?" or "Resign?" question was about: answering it now would start yet
   // another game (swapping colours back) or resign the new one, so the question closes
   if (rematchSeen && openDlg === D.dlgConfirm) closeDialog();
@@ -3516,6 +3683,33 @@ function takeCandidate(c, via) {
   if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
   else if (via === 'room') saveDoc(); // keep the saved game current even when the other page can't write it
   return true;
+}
+/* does the encoded state k follow from `from` by n actions of `side`? n = 1: one action, or a resignation; n = 2: an action
+   and then a resignation. Nothing follows a finished game. */
+function follows(from, k, side, n) {
+  if (!from || n < 1 || n > 2) return false;
+  try {
+    if (E.status(from).over) return false;
+    if (n === 1 && E.encode(E.resign(from, side)) === k) return true;
+    if (from.turn !== side) return false;
+    for (const a of E.legalActions(from)) {
+      const r = E.apply(from, a);
+      if (n === 1 ? E.encode(r) === k : !E.status(r).over && E.encode(E.resign(r, side)) === k) return true;
+    }
+  } catch (x) { /* a state the engine can't take: nothing follows it */ }
+  return false;
+}
+/* the same g and s: did this page's own last action cross with this one of `side` (both made from the same state)? */
+function crossed(k, side) {
+  if (S.length < 2) return false;
+  const prev = S[S.length - 2], last = cur();
+  const by = last.end ? (last.end.result === '1-0' ? 'b' : 'w') : prev.turn; // who resigned, or who moved
+  return by === ON.side && follows(prev, k, side, 1);
+}
+/* a new game of the opponent's: the start, or at most an action and a resignation of `side` after it */
+function fresh(k, side, n) {
+  const g0 = E.newGame();
+  return n === 0 ? E.encode(g0) === k : follows(g0, k, side, n);
 }
 /* a state that reached the same g and s as ours: does it replace ours? (the same answer on both pages) */
 function tieWins(sNew) {
@@ -3533,14 +3727,20 @@ function crossText(mine, txt, sNew) {
   const by = (sNew.end.result === '1-0' ? 'b' : 'w') === ON.side ? 'your' : opp + '\'s';
   return 'Your ' + txt + ' wasn\'t played — it crossed with ' + by + ' resignation';
 }
+let peersAgain = false;
+/* a signature check finished: look at the live room again */
+function peersLater() {
+  if (peersAgain) return;
+  peersAgain = true;
+  setTimeout(() => { peersAgain = false; if (G.mode === 'online' && ON.code && roomUp()) onPeers({ peers: roomPeers }); }, 0);
+}
 function onPeers(ch) {
   let peers = ch && Array.isArray(ch.peers) ? ch.peers : null;
   if (!peers) { try { peers = room.peers(); } catch (x) { peers = []; } }
   roomPeers = Array.isArray(peers) ? peers : [];
   peersSeen = true;
   if (G.mode !== 'online' || !ON.code) { if (openDlg === D.dlgMode) renderOnlinePane(); return; }
-  let opp = null;
-  let best = null;
+  const pubs = [];
   let otherVersion = false;
   for (const p of roomPeers) {
     if (!p || p.sameTab) continue;
@@ -3548,18 +3748,35 @@ function onPeers(ch) {
     if (!pc || typeof pc !== 'object' || pc.code !== ON.code) continue;
     // same code, other protocol version (an older or newer page): never adopted, but say why nothing happens
     if (pc.v !== PROTO) { if ((pc.role === 'host' || pc.role === 'guest') && pc.role !== ON.role) otherVersion = true; continue; }
-    if ((pc.role !== 'host' && pc.role !== 'guest') || pc.role === ON.role) continue;
-    if (!isCount(pc.g) || !isCount(pc.s)) continue;
-    // untrusted: a seated player (any host, or a guest that publishes a side or state) must carry a valid side and a state
-    // that decodes; garbage is ignored and can never hide the real opponent. A guest that has not joined yet has neither.
-    const seated = pc.role === 'host' || pc.side !== undefined || pc.st !== undefined;
-    if (seated && ((pc.side !== 'w' && pc.side !== 'b') || !safeDecode(pc.st))) continue;
-    if (!best || pc.g > best.g || (pc.g === best.g && pc.s > best.s)) { best = { g: pc.g, s: pc.s }; opp = pc; }
+    // untrusted: anything that isn't a seat's publication (garbage) is ignored, and can never hide the real opponent
+    const c = pubOf(pc);
+    if (c) pubs.push(c);
   }
+  // a seated host takes the first guest that turns up as its opponent, for good: anyone else with this code only watches
+  if (ON.role === 'host' && ON.side && !ON.opp) {
+    const first = pubs.find((c) => c.role === 'guest' && c.key !== ON.key);
+    if (first) lockOpp(first.key);
+  }
+  const twins = pubs.filter((c) => c.role === ON.role && c.key === ON.key && c.seated);
+  const theirs = pubs.filter((c) => c.role !== ON.role && (ON.opp ? c.key === ON.opp : ON.role === 'guest' && c.role === 'host'));
+  // what a seat publishes counts only with its signature: check those first (moments; this runs again when done)
+  for (const c of twins.concat(theirs)) if (c.seated && signedBy(c, peersLater) === undefined) return;
+  let twin = null, opp = null, full = false;
+  for (const c of twins) if (signedBy(c) && (!twin || ahead(c, twin))) twin = c;
+  for (const c of theirs) {
+    if (c.seated && !signedBy(c)) continue;
+    if (ON.role === 'guest' && c.seated && c.opp && c.opp !== ON.key) { full = true; continue; } // took another guest
+    if (!opp || ahead(c, opp)) opp = c;
+  }
+  if (twin) takeCandidate(twin, 'room');
+  if (full && !opp && ON.side) unseat();
+  // a guest seat without a lock (saved by an older page) takes the host it finds as its opponent
+  if (opp && opp.seated && ON.role === 'guest' && ON.side && !ON.opp) lockOpp(opp.key);
   const wasHere = ON.oppHere;
   ON.oppHere = !!opp;
   if (wasHere && !opp) ON.leftAt = Date.now();
   ON.mismatch = !opp && otherVersion;
+  if (full && !opp) ON.full = true;
   if (opp) {
     ON.oppSeen = true;
     ON.oppRoom = true;
@@ -3569,8 +3786,11 @@ function onPeers(ch) {
   }
   refreshAll();
 }
+function ahead(a, b) { return a.g > b.g || (a.g === b.g && a.s > b.s); }
 
-/* ---- saved game doc: games/<CODE> = { v:2, code, g, s, st, host:{name, side}, guest:{name}|null, t } ---- */
+/* ---- saved game doc: games/<CODE> = { v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }
+   by = the seat that wrote it last (its key is host.key or guest.key), opp = the key that seat has locked, sig = that seat's
+   signature (sigText) ---- */
 function docRef(code) { return db.doc('games/' + code); }
 function watchDoc(code) {
   if (!dbUp() || !code) return;
@@ -3611,6 +3831,7 @@ function onDocError(sub, e) {
 }
 function onDocSnap(sub, snap) {
   if (docSub !== sub || G.mode !== 'online' || ON.code !== sub.code) return;
+  sub.snap = snap; // the latest answer: a signature check that ends later goes on with this one only
   let exists = false, cached = false, d = null;
   try {
     exists = typeof snap.exists === 'function' ? snap.exists() === true : snap.exists === true;
@@ -3639,55 +3860,48 @@ function onDocSnap(sub, snap) {
   ON.vDoc = false;
   const host = d.host && typeof d.host === 'object' ? d.host : null;
   const hostSide = host && (host.side === 'w' || host.side === 'b') ? host.side : '';
-  const sNew = hostSide && isCount(d.g) && isCount(d.s) ? safeDecode(d.st) : null;
-  if (!sNew) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
   const guest = d.guest && typeof d.guest === 'object' ? d.guest : null;
-  // this viewer hosted this game on a page that couldn't keep it (storage blocked) and joined its own code: the saved game
-  // names it as the host, names someone else as the guest, and no host is in the live room. Take the host's seat back.
-  if (ON.role === 'guest' && !ON.side && rejoinAsHost(host, guest, hostSide, d, sNew)) return;
+  const by = d.by === 'host' ? host : d.by === 'guest' ? guest : null;
+  // the saved game is the publication of the seat that wrote it last
+  const c = by && hostSide ? pubOf({ role: d.by, key: by.key, g: d.g, s: d.s, side: d.by === 'host' ? hostSide : other(hostSide), st: d.st, opp: d.opp, sig: d.sig, name: by.name }) : null;
+  const sNew = c && c.seated ? safeDecode(c.st) : null;
+  if (!sNew) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
+  // a seated host takes the guest the saved game names, if it has none yet
+  const gKey = guest && isKey(guest.key) ? guest.key : '';
+  if (ON.role === 'host' && ON.side && !ON.opp && gKey !== ON.key && gKey) lockOpp(gKey);
+  const twin = c.role === ON.role && c.key === ON.key;
+  const fromOpp = c.role !== ON.role && !!ON.opp && c.key === ON.opp;
+  const openGuest = ON.role === 'guest' && !ON.opp; // a new guest, or a guest seat saved by an older page
+  // only this game's seats count, and only with their signature (checked once; this runs again when the check is done)
+  const signed = twin || fromOpp || openGuest ? signedBy(c, () => { if (docSub === sub && sub.snap === snap) onDocSnap(sub, snap); }) : false;
+  if (signed === undefined) return;
   const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
-  docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
-  // the other side, as the saved game sees it
-  const c = ON.role === 'guest'
-    ? { role: 'host', side: hostSide, name: host.name, g: d.g, s: d.s, st: d.st }
-    : { role: 'guest', side: other(hostSide), name: guest ? guest.name : '', g: d.g, s: d.s, st: d.st };
-  const known = ON.role === 'guest' || !!guest;
+  if (signed) docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
+  else if (!cached) docInfo.state = 'bad';
+  // for a guest: a host that took another guest is a full game, and so (to a new guest) is one a guest wrote
+  const full = signed && ON.role === 'guest' && !twin && ((!ON.side && c.role === 'guest') || (c.role === 'host' && !!c.opp && c.opp !== ON.key));
+  if (full) { if (ON.side) unseat(); ON.full = true; }
+  const newGuest = openGuest && !ON.side;
+  if (signed && openGuest && ON.side && c.role === 'host') lockOpp(c.key); // a guest seat saved by an older page
+  // the opponent, as the saved game names it
+  const oppRec = ON.role === 'guest' ? host : guest;
+  const known = signed && !full && !!oppRec && (ON.role === 'guest' ? newGuest || host.key === ON.opp : !!gKey && gKey === ON.opp);
   const wasKnown = ON.oppDoc;
   if (known) {
     ON.oppDoc = true;
     ON.oppSeen = true;
-    const nm = cleanName(c.name);
+    const nm = cleanName(oppRec.name);
     if (nm && !ON.oppHere) ON.oppName = nm;
   }
-  const took = takeCandidate(c, 'doc');
-  // the doc is behind this page (a write raced, or the other page can't write), or holds the state that lost a tie to
-  // ours: write what we have
-  const behind = d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
-  if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && !guest))) saveDoc();
+  // a cached answer may be old: a page without a seat waits for the server's (a seat taken from an old game could not
+  // catch up, since the moves in between include its own, which only it can vouch for)
+  const took = signed && !full && !(cached && !ON.side) && takeCandidate(c, 'doc');
+  // the doc is behind this page (a write raced, or the other page can't write), holds the state that lost a tie to ours,
+  // or isn't the work of this game's seats (unsigned, or written by someone else): write what we have
+  const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
+  if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && gKey !== ON.key))) saveDoc();
   if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
   refreshAll();
-}
-function rejoinAsHost(host, guest, hostSide, d, sNew) {
-  const me = cleanName(G.settings.name);
-  const gn = guest ? cleanName(guest.name) : '';
-  if (!me || cleanName(host.name) !== me || !gn || gn === me) return false;
-  for (const p of roomPeers) {
-    const pc = p && !p.sameTab && p.presence && typeof p.presence === 'object' ? p.presence.pc : null;
-    if (pc && typeof pc === 'object' && pc.code === ON.code && pc.role === 'host') return false; // the host is here
-  }
-  ON.role = 'host'; ON.side = hostSide; ON.g = d.g; ON.s = d.s;
-  ON.oppName = gn; ON.oppSeen = true; ON.oppDoc = true; ON.slow = false;
-  clearTimeout(joinTimer);
-  docSaved = ON.code; // the saved game is ours
-  const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
-  docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
-  ON.docAt = Date.now();
-  adopt(sNew, false);
-  publish();
-  if (openDlg === D.dlgMode) closeDialog();
-  flash('Back in your game as ' + CNAME[hostSide]);
-  refreshAll();
-  return true;
 }
 /* move this host's game to a fresh code (the old one belongs to another game); the board is kept */
 async function recode() {
@@ -3706,17 +3920,19 @@ async function recode() {
   flash('Code ' + old + ' was taken — your code is now ' + code);
   refreshAll();
 }
-function docBody() {
+function docBody(sig) {
   const me = cleanName(G.settings.name);
   const opp = cleanName(ON.oppName);
-  const host = ON.role === 'host' ? { name: me, side: ON.side } : { name: opp, side: other(ON.side) };
-  const guest = ON.role === 'guest' ? { name: me } : ON.oppSeen ? { name: opp } : null;
-  return { v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey(), host, guest, t: Date.now() };
+  const host = ON.role === 'host' ? { name: me, side: ON.side, key: ON.key } : { name: opp, side: other(ON.side), key: ON.opp };
+  const guest = ON.role === 'guest' ? { name: me, key: ON.key } : ON.opp ? { name: opp, key: ON.opp } : null;
+  return { v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey(), by: ON.role, opp: ON.opp, sig, host, guest, t: Date.now() };
 }
 /* set the whole doc; one write in flight at a time, and the latest state is written when it finishes */
 function saveDoc() {
-  if (!dbCanSend() || G.mode !== 'online' || !ON.code || !ON.side || ON.unchecked) return;
+  if (!dbCanSend() || G.mode !== 'online' || !ON.code || !ON.side || ON.unchecked || !ON.key) return;
   if (writing) { writeAgain = true; return; }
+  const sig = mySig();
+  if (!sig) return; // being signed: this runs again with the signature
   writing = true;
   writeAgain = false;
   clearTimeout(writeRetry);
@@ -3730,7 +3946,7 @@ function saveDoc() {
     if (writeAgain) saveDoc();
   };
   let p;
-  try { p = Promise.resolve(docRef(code).set(docBody())); } catch (x) { p = Promise.reject(x); }
+  try { p = Promise.resolve(docRef(code).set(docBody(sig))); } catch (x) { p = Promise.reject(x); }
   // a save that never answers must not stop every later save: after 10 s it counts as failed and is tried again
   timeLimit(p, WRITE_MS).then(() => done(''), (e) => done(errCode(e)));
 }
@@ -3740,12 +3956,12 @@ function resetWrites() {
   writeAgain = false;
   clearTimeout(writeRetry);
 }
-/* a seated guest adds its name to the saved game; that also tells us whether this viewer may write */
+/* a seated guest adds itself (name and key) to the saved game; that also tells us whether this viewer may write */
 function joinDoc() {
   if (!dbCanSend() || G.mode !== 'online' || ON.role !== 'guest' || !ON.side) return;
   ON.docJoined = true;
   let p;
-  try { p = Promise.resolve(docRef(ON.code).update({ guest: { name: cleanName(G.settings.name) } })); } catch (x) { p = Promise.reject(x); }
+  try { p = Promise.resolve(docRef(ON.code).update({ guest: { name: cleanName(G.settings.name), key: ON.key } })); } catch (x) { p = Promise.reject(x); }
   const code = ON.code;
   timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) setDbErr(''); }, (e) => {
     if (ON.code !== code) return;
@@ -3841,7 +4057,7 @@ function lookDetail(withSecs) {
   return parts.join(' · ');
 }
 function joinSettled() { return settled(roomState) && settled(dbState) && !(dbUp() && (docInfo.state === 'looking' || docInfo.state === 'idle')); }
-function noGameYet() { return G.mode === 'online' && ON.role === 'guest' && !ON.side && ON.slow && anyUp() && joinSettled(); }
+function noGameYet() { return G.mode === 'online' && !ON.side && !ON.full && ON.slow && anyUp() && joinSettled(); }
 function noGameLine() {
   return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (the owner can move the shared version forward in Share).';
 }
@@ -3912,6 +4128,7 @@ function paneLive() {
   const line = onlineLine();
   if (cutOff()) return [line, cutHow()];
   if (!hasPlatform() || noneHere() || !anyUp() || line === MISMATCH) return [line, ''];
+  if (ON.full && !ON.side) return [line, FULL_HOW];
   if (!ON.side) return noGameYet() ? [noGameLine(), cap1(lookDetail(true)) + oneWayHint()] : ['Looking for game ' + ON.code + '… ' + lookDetail(true), ''];
   if (ON.role === 'host' && !ON.oppSeen && !reconnecting && !sendOk()) return ['Your friend can\'t see game ' + ON.code + ' yet', cap1(canSend() ? connShort() : sendProblem())];
   if (!canSend()) return ['You can watch, but your moves can\'t reach ' + oppLabel(), cap1(sendProblem())];
@@ -3922,16 +4139,19 @@ function paneLive() {
 /* ---- starting, leaving, rematch ---- */
 function armJoinTimer() {
   clearTimeout(joinTimer);
-  joinTimer = setTimeout(() => { if (G.mode === 'online' && ON.role === 'guest' && !ON.side) { ON.slow = true; refreshAll(); } }, 9000);
+  joinTimer = setTimeout(() => { if (G.mode === 'online' && !ON.side) { ON.slow = true; refreshAll(); } }, 9000);
 }
-function startOnline(role, code, side, unchecked) {
+/* seat = { key, priv, opp }: this seat's keys, and the opponent it already locked (coming back to a game) */
+function startOnline(role, code, side, unchecked, seat) {
   cancelBot();
   clearTimeout(joinTimer);
   unwatchDoc();
+  leaveSeat(); // the seat of the game this tab played until now (if any) is free to take back with its code
   G.mode = 'online';
   ON = freshOnline();
   ON.code = code; ON.role = role;
-  if (role === 'host') { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; }
+  ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || '';
+  if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; }
   resetWrites();
   if (dbWrite !== 'denied') dbErr = '';
   docSaved = '';
@@ -3942,7 +4162,7 @@ function startOnline(role, code, side, unchecked) {
   connectAll();
   shareState(); // host: presence + the saved game; a guest announces itself and writes once seated
   if (dbUp()) watchDoc(code);
-  if (role === 'guest') armJoinTimer();
+  if (!ON.side) armJoinTimer();
   renderOnlinePane();
 }
 async function createOnline(hs) {
@@ -3957,11 +4177,31 @@ async function createOnline(hs) {
   while (roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
   let code = '';
   try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
+  let seat = null;
+  try { seat = await newSeat(); } catch (x) { seat = null; }
   busyMsg = '';
   if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t set up your game — reload the page and try again.'; renderOnlinePane(); return; }
   G.settings.flipped = false;
   // saved games couldn't check the code: check it when they answer, before saving anything (see onDocSnap)
-  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable');
+  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable', seat);
+  D.onDone.focus();
+}
+/* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
+async function joinOnline(code) {
+  if (busyMsg) return;
+  const back = ringSeat(code);
+  let seat = back;
+  if (!seat) {
+    busyMsg = 'Joining game ' + code + '…';
+    renderOnlinePane();
+    try { seat = await newSeat(); } catch (x) { seat = null; }
+    busyMsg = '';
+    if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+    if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t join — reload the page and try again.'; renderOnlinePane(); return; }
+  }
+  G.settings.flipped = false;
+  startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
 }
 function leaveOnline() {
@@ -3969,6 +4209,7 @@ function leaveOnline() {
   const was = G.mode === 'online';
   unwatchDoc();
   resetWrites();
+  leaveSeat();
   ON = freshOnline();
   if (was) publish(); // clears our presence
 }
@@ -4061,9 +4302,8 @@ function replaceFromMenu(button, start) {
   closeDialog();
   const online = G.mode === 'online';
   let warning = 'The current game and its move history will be lost.';
-  if (online) warning = ON.role === 'host'
-    ? 'Leaving gives up your host seat. Without a saved game, the code won’t let you return.'
-    : 'If your friend has left and the game isn’t saved, you won’t be able to return.';
+  if (online) warning = (ON.role === 'host' ? 'Leaving gives up your host seat. You can come back to it' : 'You can come back') +
+    ' from this browser with the code while your friend or the saved game still has the game.';
   askConfirm(online ? 'Leave game ' + ON.code + '?' : 'Replace the current game?', warning,
     button.textContent, () => {
       if (panes === 'online') openDialog(D.dlgMode, D.moOnline);
@@ -4239,9 +4479,7 @@ function bindEvents() {
     if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
     replaceFromMenu(D.onJoin, () => whenOnline(() => {
       G.settings.name = cleanName(D.optName.value);
-      G.settings.flipped = false;
-      startOnline('guest', code, '');
-      D.onDone.focus();
+      joinOnline(code);
     }));
   });
   D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
@@ -4312,9 +4550,12 @@ function start(data) {
   }
   try { window.claude?.hot?.snapshot?.(() => snapshotData()); } catch (x) { /* ignore */ }
   if (G.mode === 'online') {
+    keepSeat(); // this tab holds the seat again (a reload, or a tab that took the last save)
+    ensureSeatKey();
     connectAll();
-    if (ON.role === 'guest' && !ON.side) armJoinTimer();
+    if (!ON.side) armJoinTimer();
   }
+  window.addEventListener('pagehide', leaveSeat);
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 1000);
   maybeBot();

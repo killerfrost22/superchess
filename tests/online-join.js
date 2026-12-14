@@ -9,6 +9,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
 const { MOCK_CLAUDE } = require('./mock-claude.js');
+const { seat, signedDoc, pageSeat } = require('./seats');
 
 const E = PowerChess();
 const PAGE = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href;
@@ -273,8 +274,9 @@ async function fullGame(o) {
   if (o.doc) {
     await wait(300);
     const d = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
-    check(L + ': saved game doc games/' + code + ' = {v:2, code, g:2, s:1, st, host:{Ada, b}, guest:{Bo}, t}',
-      !!d && d.v === 2 && d.code === code && d.g === 2 && d.s === 1 && typeof d.st === 'string' && E.decode(d.st).b === r.b && d.host && d.host.name === 'Ada' && d.host.side === 'b' && d.guest && d.guest.name === 'Bo' && typeof d.t === 'number',
+    check(L + ': saved game doc games/' + code + ' = {v:3, code, g:2, s:1, st, by, sig, host:{Ada, b, key}, guest:{Bo, key}, t}',
+      !!d && d.v === 3 && d.code === code && d.g === 2 && d.s === 1 && typeof d.st === 'string' && E.decode(d.st).b === r.b && d.host && d.host.name === 'Ada' && d.host.side === 'b' && d.guest && d.guest.name === 'Bo' && typeof d.t === 'number' &&
+      typeof d.host.key === 'string' && typeof d.guest.key === 'string' && typeof d.sig === 'string' && (d.by === 'host' || d.by === 'guest'),
       d && { v: d.v, code: d.code, g: d.g, s: d.s, host: d.host, guest: d.guest, t: d.t });
     const subs = [await A.evaluate((c) => window.__mock.listenerCount('games/' + c), code), await B.evaluate((c) => window.__mock.listenerCount('games/' + c), code)];
     check(L + ': one doc subscription per page', subs[0] === 1 && subs[1] === 1, subs);
@@ -532,9 +534,11 @@ async function staleCache() {
   exp = E.apply(exp, act(exp, 'move', 'e2', 'e4')); await clickMove(A, 'e2', 'e4'); await waitBoard(B, exp.b);
   exp = E.apply(exp, act(exp, 'move', 'e7', 'e5')); await clickMove(B, 'e7', 'e5'); await waitBoard(A, exp.b);
   await wait(300);
-  // B's tab cache now holds an older copy than B's own saved game
+  // B's tab cache now holds an older copy than B's own saved game (signed by Ada, as she wrote it at the start)
   const old = E.newGame();
-  await B.evaluate(([c, st]) => { const k = '__mockdb_cache'; const all = JSON.parse(sessionStorage.getItem(k) || '{}'); all['games/' + c] = { v: 2, code: c, g: 1, s: 0, st, host: { name: 'Ada', side: 'w' }, guest: null, t: 1 }; sessionStorage.setItem(k, JSON.stringify(all)); }, [code, E.encode(old)]);
+  const ada = await seat((await pageSeat(A)).priv);
+  const stale = await signedDoc(ada, { code, g: 1, s: 0, st: E.encode(old), by: 'host', host: { name: 'Ada', side: 'w', key: ada.key }, guest: null, t: 1 });
+  await B.evaluate(([c, d]) => { const k = '__mockdb_cache'; const all = JSON.parse(sessionStorage.getItem(k) || '{}'); all['games/' + c] = d; sessionStorage.setItem(k, JSON.stringify(all)); }, [code, stale]);
   await B.goto(ub);
   await wait(1200);
   check(L + ': B got the stale cached snapshot', (await B.evaluate(() => window.__mock.snaps.filter((s) => s.fromCache).length)) >= 1);
