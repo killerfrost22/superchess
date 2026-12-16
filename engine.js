@@ -993,7 +993,7 @@ function PowerChess() {
     order.sort(function (x, y) { return rsc[y] - rsc[x]; });
     msp = 0;
     deadline = t0 + tms; stopS = false; nodes = 0;
-    var bestIdx = order[0], bestScore = 0, doneDepth = 0;
+    var bestIdx = order[0], bestScore = 0, doneDepth = 0, tLast = 0, tLast2 = 0;
     for (var d = 1; d <= maxD; d++) {
       var alpha = -INF, iterBest = -1;
       for (j = 0; j < n; j++) {
@@ -1015,7 +1015,14 @@ function PowerChess() {
       if (stopS) break;
       doneDepth = d;
       if (alpha - jit[bestIdx] >= MATE - 1000) break;   // forced mate found: shortest one is final
-      if (Date.now() - t0 > tms * 0.45) break;          // next iteration would not finish
+      // Start the next iteration only if it can finish: it costs at least as much again as everything so far (so
+      // past 45% of the time it can't), and more when the last iterations grew faster (ratios of the times they
+      // finished at, floored at 10 ms so that tiny early iterations don't count).
+      var el = Date.now() - t0, grow = 2;
+      if (d >= 2) grow = Math.max(grow, el / Math.max(tLast, 10));
+      if (d >= 3) grow = Math.max(grow, tLast / Math.max(tLast2, 10));
+      if (el > tms * 0.45 || el * grow > tms) break;
+      tLast2 = tLast; tLast = el;
       var bI = bestIdx;
       order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
     }

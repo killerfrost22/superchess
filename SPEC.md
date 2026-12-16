@@ -104,7 +104,8 @@ Functions on `api`:
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
-  up to `depth` while under `timeMs`, quiescence on captures of every kind (normal, en passant, Leap, Cannon,
+  up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time),
+  quiescence on captures of every kind (normal, en passant, Leap, Cannon,
   Pierce; Leap ones only in its first two plies, since a capturing Leap pays for itself and chains of them would never
   run out of power), Convert and queen promotions (Charge ones too), move ordering
   (MVV-LVA, promotions, killer/history optional). `noise` = random centipawn jitter at the root for weaker

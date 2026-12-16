@@ -134,6 +134,8 @@ for (const [name, fen] of stress) {
   console.log('  ' + name.padEnd(24) + String(ms).padStart(5) + 'ms  ' + ref.legalActions(st).length + ' actions  depth ' + e.searchInfo().depth + '  ' + ref.notation(st, a) + (ok ? '' : '  ILLEGAL'));
   if (!ok) problems.push('Hard returned an illegal action in ' + name);
   if (ms > 1650) problems.push('Hard exceeded timeMs on ' + name + ': ' + ms + 'ms');
+  // depth 5 can't finish here in 1.5 s: Hard keeps its depth-4 move instead of searching on until the limit
+  else if (ms > 1450) problems.push('Hard ran into its time limit on ' + name + ' (' + ms + 'ms) instead of stopping after the last depth that could finish');
 }
 {
   // a tiny time budget still returns a legal action
