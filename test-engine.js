@@ -1114,6 +1114,18 @@ test('bestAction sees capturing Leaps and Charge promotions at the end of its se
   assert.notStrictEqual(api.notation(ch, PowerChess().bestAction(ch, quick)), 'Rxa4');
 });
 
+test('bestAction keeps quiescence bounded when many knights can Leap-capture', () => {
+  // A capturing Leap pays for itself (+1 for the capture, +1 at the next turn), so unbounded chains of them made a
+  // depth-2 search of this position run for minutes, and Hard fell back to depth 1 within its 1.5 s. Quiescence now
+  // looks at capturing Leaps only in its first two plies: depth 3 takes a few hundred thousand nodes.
+  const st = pos('n1n1k1n1/1n1n1n1n/n1n1n1n1/8/8/N1N1N1N1/1N1N1N1N/N1N1K1N1 w - - 0 30', { pw: { w: 10, b: 10 } });
+  const e = PowerChess();
+  e.bestAction(st, { depth: 3, timeMs: 20000, noise: 0 });
+  const info = e.searchInfo();
+  assert.strictEqual(info.depth, 3, 'depth 3 finished');
+  assert.ok(info.nodes < 2000000, 'depth 3 took ' + info.nodes + ' nodes');
+});
+
 test('bestAction: captures the checker rather than walking into mate', () => {
   // White is in check from Re1. Bf1 blocks but allows Rxf1#; Qxe1 Nxe1 Bxb5 is best.
   const st = pos('7k/8/8/Qb6/8/3B1n2/6PP/4r2K w - - 0 1', { pw: { w: 3, b: 3 } });

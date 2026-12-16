@@ -105,7 +105,8 @@ Functions on `api`:
 - `evaluate(state)` → centipawns from the side-to-move's view.
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs`, quiescence on captures of every kind (normal, en passant, Leap, Cannon,
-  Pierce), Convert and queen promotions (Charge ones too), move ordering
+  Pierce; Leap ones only in its first two plies, since a capturing Leap pays for itself and chains of them would never
+  run out of power), Convert and queen promotions (Charge ones too), move ordering
   (MVV-LVA, promotions, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
   positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square

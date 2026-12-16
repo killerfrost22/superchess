@@ -679,7 +679,9 @@ function PowerChess() {
   var KIND_NAME = ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'];
   var LEGACY = ['ward', 'freeze'];  // v1 action types: accepted in saved states (last) and by notation() only
   var F_EP = 1, F_CASTLE = 2;
-  var G_POW = 2, G_CAPS = 4;
+  var G_POW = 2, G_CAPS = 4, G_QLEAP = 8;
+  var QLEAP = 2;                              // quiescence plies that still look at capturing Leaps
+  var LSEEN = new Int32Array(64), lstamp = 0; // Leap targets already listed for the current knight
   // move int: from 0-5 | to 6-11 | mid 12-17 (leap mid / pierce screen) | promo 18-20 | kind 21-23 | flag 24-25
 
   var MAXPLY = 64;
@@ -834,8 +836,8 @@ function PowerChess() {
     return n;
   }
 
-  // mode: G_POW -> include powers; G_CAPS -> captures (Leap, Cannon and Pierce ones too), Convert and queen
-  // promotions (by Charge too) only
+  // mode: G_POW -> include powers; G_CAPS -> captures (Cannon and Pierce ones too, Leap ones with G_QLEAP), Convert
+  // and queen promotions (by Charge too) only
   function gen(n, mode) {
     var s = side, o = s ^ 1, p = pw[s];
     var powers = (mode & G_POW) !== 0, caps = (mode & G_CAPS) !== 0;
@@ -873,7 +875,11 @@ function PowerChess() {
             if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
             else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
           }
-          if (powers && p >= 2) {
+          // Leaps. In quiescence (caps) only capturing ones, each target once (the middle square doesn't change
+          // the position), and only in its first plies (G_QLEAP): a capturing Leap pays for itself (+1 for the
+          // capture, +1 at the next turn), so chains of them would never run out of power.
+          if (powers && p >= 2 && (!caps || (mode & G_QLEAP) !== 0)) {
+            if (caps) lstamp++;
             for (i = 0; i < lst.length; i++) {
               m2 = lst[i];
               if (bd[m2] !== 0) continue;
@@ -882,8 +888,10 @@ function PowerChess() {
                 t = lst2[j];
                 if (t === sq) continue;
                 q = bd[t];
-                if (q === 0 ? !caps : ((q >> 3) === o && (q & 7) !== 6))
+                if (q === 0 ? !caps : ((q >> 3) === o && (q & 7) !== 6)) {
+                  if (caps) { if (LSEEN[t] === lstamp) continue; LSEEN[t] = lstamp; }
                   MB[n++] = sq | (t << 6) | (m2 << 12) | (K_LEAP << 21);
+                }
               }
             }
           }
@@ -1466,13 +1474,13 @@ function PowerChess() {
     return true;
   }
 
-  function qsearch(alpha, beta, pl) {
+  function qsearch(alpha, beta, pl, qd) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
     var stand = evaluate();
     if (stand >= beta || pl >= MAXPLY - 4) return stand;
     if (stand > alpha) alpha = stand;
-    var us = side, start = msp, end = gen(start, G_POW | G_CAPS);
+    var us = side, start = msp, end = gen(start, G_POW | G_CAPS | (qd < QLEAP ? G_QLEAP : 0));
     msp = end;
     scoreMoves(start, end, 0, pl);
     var best = stand;
@@ -1480,7 +1488,7 @@ function PowerChess() {
       var m = pick(i, end);
       make(m);
       if (attacked(ksq[us], side)) { unmake(); continue; }
-      var sc = -qsearch(-beta, -alpha, pl + 1);
+      var sc = -qsearch(-beta, -alpha, pl + 1, qd + 1);
       unmake();
       if (stopS) { msp = start; return 0; }
       if (sc > best) {
@@ -1513,7 +1521,7 @@ function PowerChess() {
     if (depth <= 0) {
       // frontier: a node in check was extended above, so only stalemate needs a look before quiescence
       if (!inChk && !mobile()) return -MATE + pl;
-      return qsearch(alpha, beta, pl);
+      return qsearch(alpha, beta, pl, 0);
     }
     if (pl >= MAXPLY - 4) return evaluate();
 

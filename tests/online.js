@@ -487,12 +487,13 @@ async function scenario4() {
   check('bot: default mode is Medium bot', (await modeLabel(P)).trim() === 'Medium bot', await modeLabel(P));
   const played = [];
   for (let i = 0; i < 3; i++) {
-    await until(P, () => document.getElementById('st-msg').textContent === 'Your move', null, 8000);
+    await until(P, () => /^(Check — y|Y)our move$/.test(document.getElementById('st-msg').textContent), null, 8000);
     played.push(await humanMove(P));
     const n = 1 + (i + 1) * 2;
     await until(P, (k) => { try { return JSON.parse(localStorage.getItem(k[0])).history.length === k[1]; } catch (e) { return false; } }, [KEY, n], 10000);
   }
-  await until(P, () => document.getElementById('st-msg').textContent === 'Your move', null, 8000);
+  // the Medium bot plays with unseeded noise: its reply may give check ("Check — your move")
+  await until(P, () => /^(Check — y|Y)our move$/.test(document.getElementById('st-msg').textContent), null, 8000);
   const saved = await lsData(P);
   check('bot: saved {mode, settings, history} with 7 states after 3 moves + 3 replies', saved && saved.mode === 'bot' && saved.settings && saved.history.length === 7, saved && { mode: saved.mode, n: saved.history.length });
   const last = E.decode(saved.history[6]);
@@ -501,7 +502,7 @@ async function scenario4() {
   await until(P, () => document.getElementById('st-msg').textContent.length > 0, null, 3000);
   check('bot reload: board restored', await waitBoard(P, last.b, 3000), await pageBoard(P));
   check('bot reload: move log restored', (await logText(P)) === logBefore, [logBefore, await logText(P)]);
-  check('bot reload: status "Your move" and mode label kept', (await P.textContent('#st-msg')) === 'Your move' && (await modeLabel(P)).trim() === 'Medium bot', await statusLine(P));
+  check('bot reload: status says it is your move, mode label kept', /^(Check — y|Y)our move$/.test(await P.textContent('#st-msg')) && (await modeLabel(P)).trim() === 'Medium bot', await statusLine(P));
   check('bot reload: power meters restored', (await P.textContent('#panel-bottom .pv')).trim() === String(last.pw.w) && (await P.textContent('#panel-top .pv')).trim() === String(last.pw.b));
   check('bot reload: Undo enabled', await P.isEnabled('#btn-undo'));
   // Reload while the bot is thinking: the bot must still answer after reload.
@@ -509,7 +510,7 @@ async function scenario4() {
   await until(P, () => /thinking/.test(document.getElementById('st-msg').textContent), null, 2000);
   const nMid = await histLen(P);
   await P.reload();
-  check('bot mid-think reload: bot answers after reload', await until(P, (k) => { try { return JSON.parse(localStorage.getItem(k[0])).history.length === k[1] + 1 && document.getElementById('st-msg').textContent === 'Your move'; } catch (e) { return false; } }, [KEY, nMid], 10000), { nMid, now: await histLen(P), st: await statusLine(P) });
+  check('bot mid-think reload: bot answers after reload', await until(P, (k) => { try { return JSON.parse(localStorage.getItem(k[0])).history.length === k[1] + 1 && /^(Check — y|Y)our move$/.test(document.getElementById('st-msg').textContent); } catch (e) { return false; } }, [KEY, nMid], 10000), { nMid, now: await histLen(P), st: await statusLine(P) });
   // Undo after reload goes back to the previous human turn
   const nU = await histLen(P);
   await P.click('#btn-undo');
