@@ -84,9 +84,16 @@ State (plain JSON-able object, treated as immutable by callers):
   ply: number,          // plies played
   caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters (a Revive takes its piece back out)
   last: Action | null,  // the action that produced this state
-  end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign' } // only for resignation; '1/2-1/2' when both resigned at once (online)
+  end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign'|'time' } // resignation ('1/2-1/2' when both resigned at
+                        // once, online) or a time-out (flag)
+  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc } }   // game options (MODES.md); only present when one is on
 }
 ```
+`opt` (MODES.md A, engine part): absent in a standard game, so its state and encoding are exactly rules version 3's.
+`surge`: a normal move earns +2 instead of +1 and both sides start with 3 (MODES.md B). `shuffle`: the game started from a
+shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base and increment in
+seconds, stored for the page, which runs the clocks (MODES.md E). The page does not offer these options yet, and it
+refuses a state that uses them or ended on time (from a peer or a save) until online `v:5`.
 
 Actions (plain objects):
 ```js
@@ -107,14 +114,17 @@ A saved state's `last` may still be a v2 `{ t:'swap', from, target }` (or v1 `wa
 Functions on `api`:
 - `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}`; `MAXP` = 10
 - `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, text}` — display names/rules text (short, plain).
-- `newGame()` → state
+- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, clock }`, each optional; no opts → the standard game.
+  `shuffle` with a `seed` (number or string) is deterministic; without one it is random.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
 - `apply(state, action)` → new state (does not mutate input). Assumes legality.
 - `isLegal(state, action)` → bool (matches against `legalActions` by t/from/to/mid/target/promo)
 - `inCheck(state, side?)` → bool (default side to move)
-- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'fifty'|'material'|'resign'|null, check }`
+- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'fifty'|'material'|'resign'|'time'|null, check }`
 - `resign(state, side)` → new state with `end` set (ply + 1, everything else unchanged)
+- `flag(state, side?)` → like `resign`, for a side whose clock ran out (default: the side to move): it loses, reason
+  `'time'`, unless the other side has only its king, then `'1/2-1/2'`.
 - `notation(stateBefore, action)` → short text. Normal moves in SAN-like form ("e4", "Nxf7", "O-O", "exd6", "e8=Q", "+"/"#" suffix).
   Powers: "Charge e4–e6", "Leap Nb1–c3–e4", "Leap Nb1–c3×e4", "Convert Bc4→d5", "Cannon Ra1×a5", "Pierce Qd1×d7", "Revive Ke1→Nd2" (+ "+"/"#" suffix when it gives check/mate).
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.

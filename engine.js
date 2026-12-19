@@ -7,6 +7,7 @@ function PowerChess() {
    * ================================================================ */
 
   // Rules version 3: a turn spent on a power earns no power; the King's Revive replaces v2's Royal swap.
+  // Game options (MODES.md, rules version 4, engine part): state.opt carries Power Surge, Shuffle start and the clock.
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
   var MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP };   // Revive takes a full meter
@@ -100,6 +101,7 @@ function PowerChess() {
   var bd = new Int8Array(64);
   var side = 0, cs = 0, ep = -1, half = 0, ply = 0;
   var pw = [0, 0];
+  var surge = 0;                  // Power Surge (state.opt.surge): a normal move earns +2 instead of +1
   var ksq = [4, 60];
   var DEAD = new Int8Array(16);   // captured pieces by piece code: what a Revive can bring back
   var hlo = 0, hhi = 0;
@@ -432,7 +434,8 @@ function PowerChess() {
     if (cap !== 0) { DEAD[cap]++; nh = 0; }
     U_CAP[k] = cap; U_CSQ[k] = capSq;
     // (2) the mover gains +1 for a capture, and +1 for a turn spent on a normal move (a power earns none), (3) switch side
-    var gain = (cap !== 0 ? 1 : 0) + (kind === K_MOVE ? 1 : 0);
+    // (Power Surge: +2 for a normal move)
+    var gain = (cap !== 0 ? 1 : 0) + (kind === K_MOVE ? 1 + surge : 0);
     if (gain) pw[s] = pw[s] + gain >= MAXP ? MAXP : pw[s] + gain;
     side = o; ep = nep; half = nh; ply++;
   }
@@ -555,6 +558,7 @@ function PowerChess() {
     for (sq = 0; sq < cb.length; sq++) { c = CODE[cb.charAt(sq)] | 0; if (c > 0 && c < 8) DEAD[c]++; }
     side = st.turn === 'b' ? 1 : 0;
     pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
+    surge = st.opt && st.opt.surge ? 1 : 0;
     cs = csBits(st.cs);
     ep = (typeof st.ep === 'number' && st.ep >= 0 && st.ep < 64) ? st.ep : -1;
     // st.frz / st.wd (v1 Freeze / Ward) are ignored: rules version 2 has no lasting effects
@@ -568,12 +572,45 @@ function PowerChess() {
     return a.join('');
   }
 
-  function exportState(caps, last, end) {
-    return {
+  function exportState(caps, last, end, opt) {
+    var o = {
       b: boardStr(), turn: side ? 'b' : 'w', pw: { w: pw[0], b: pw[1] }, cs: csStr(cs), ep: ep,
       frz: [], wd: [], half: half, ply: ply,
       caps: { w: caps.w, b: caps.b }, last: last, end: end
     };
+    if (opt) o.opt = opt;
+    return o;
+  }
+
+  /* ---------------- game options (MODES.md A) ----------------
+   * A state carries `opt` only when some option is on, so a standard game's state, and its encoding, are exactly
+   * what rules version 3 had. normOpt() returns a fresh, normalised copy, or null for the defaults. */
+  var STD_BACK = 'RNBQKBNR';
+  function normOpt(o) {
+    if (!o || typeof o !== 'object') return null;
+    var clock = o.clock && typeof o.clock === 'object' ? { base: o.clock.base, inc: o.clock.inc } : null;
+    if (!o.surge && !o.shuffle && !clock) return null;
+    return { surge: !!o.surge, shuffle: !!o.shuffle, clock: clock };
+  }
+
+  // A shuffled back rank (MODES.md C): bishops on opposite-coloured squares, never the standard setup. rng() is in [0, 1).
+  function shuffleBack(rng) {
+    for (;;) {
+      var r = new Array(8), free = [], i;
+      r[Math.floor(rng() * 4) * 2] = 'B';          // a dark square: a1, c1, e1, g1
+      r[Math.floor(rng() * 4) * 2 + 1] = 'B';      // a light square: b1, d1, f1, h1
+      var place = function (ch) {
+        free = [];
+        for (i = 0; i < 8; i++) if (!r[i]) free.push(i);
+        r[free[Math.floor(rng() * free.length)]] = ch;
+      };
+      place('Q'); place('N'); place('N');
+      free = [];
+      for (i = 0; i < 8; i++) if (!r[i]) free.push(i);
+      r[free[0]] = 'R'; r[free[1]] = 'K'; r[free[2]] = 'R';   // the king between the rooks, as in any chess setup
+      var back = r.join('');
+      if (back !== STD_BACK) return back;
+    }
   }
 
   // internal move -> public action (uses the board BEFORE the move)
@@ -1084,12 +1121,23 @@ function PowerChess() {
     return r * 8 + f;
   }
 
-  function newGame() {
-    return {
-      b: 'RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr',
-      turn: 'w', pw: { w: 1, b: 1 }, cs: 'KQkq', ep: -1, frz: [], wd: [], half: 0, ply: 0,
+  // newGame(opts?): opts = { surge, shuffle, seed, clock: null | {base, inc} } (MODES.md A-C, E). No opts: the standard game.
+  function newGame(opts) {
+    var opt = normOpt(opts);
+    var back = STD_BACK;
+    if (opt && opt.shuffle) {
+      var seed = opts.seed;   // a number or a string; none: a random setup
+      if (seed === undefined || seed === null) seed = Math.floor(Math.random() * 4294967296);
+      back = shuffleBack(makeRng(seed));
+    }
+    var st = {
+      b: back + 'PPPPPPPP................................pppppppp' + back.toLowerCase(),
+      turn: 'w', pw: opt && opt.surge ? { w: 3, b: 3 } : { w: 1, b: 1 }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
+      frz: [], wd: [], half: 0, ply: 0,
       caps: { w: '', b: '' }, last: null, end: null
     };
+    if (opt) st.opt = opt;
+    return st;
   }
 
   function legalActions(st, opts) {
@@ -1135,7 +1183,7 @@ function PowerChess() {
       var ck = mover === 0 ? 'b' : 'w', ch = mover === 0 ? act.piece : act.piece.toLowerCase(), ci = caps[ck].lastIndexOf(ch);
       if (ci >= 0) caps[ck] = caps[ck].slice(0, ci) + caps[ck].slice(ci + 1);
     }
-    return exportState(caps, act, null);
+    return exportState(caps, act, null, normOpt(st.opt));
   }
 
   function inCheck(st, s) {
@@ -1147,7 +1195,7 @@ function PowerChess() {
   function status(st) {
     load(st);
     var check = attacked(ksq[side], side ^ 1);
-    if (st.end) return { over: true, result: st.end.result, reason: 'resign', check: check };
+    if (st.end) return { over: true, result: st.end.result, reason: st.end.reason === 'time' ? 'time' : 'resign', check: check };
     if (!hasLegal()) {
       // the side to move loses: checkmate, or stalemate (a win for the side that delivered it since v2)
       return { over: true, result: side ? '1-0' : '0-1', reason: check ? 'checkmate' : 'stalemate', check: check };
@@ -1158,13 +1206,16 @@ function PowerChess() {
   }
 
   function cloneState(st) {
-    return {
+    var o = {
       b: st.b, turn: st.turn, pw: { w: st.pw.w, b: st.pw.b }, cs: st.cs, ep: st.ep,
       frz: [], wd: [], half: st.half, ply: st.ply,   // always empty since rules version 2
       caps: { w: st.caps.w, b: st.caps.b },
       last: st.last ? normAction(st.last) : null,
       end: st.end ? { result: st.end.result, reason: st.end.reason } : null
     };
+    var opt = normOpt(st.opt);
+    if (opt) o.opt = opt;
+    return o;
   }
 
   function resign(st, s) {
@@ -1172,6 +1223,16 @@ function PowerChess() {
     var n = cloneState(st);
     n.ply = st.ply + 1;
     n.end = { result: who === 'w' ? '0-1' : '1-0', reason: 'resign' };
+    return n;
+  }
+
+  // flag(state, side): side's clock ran out (MODES.md E). It loses, unless the other side has only its king: then a draw.
+  function flag(st, s) {
+    var who = s === undefined || s === null ? st.turn : (s === 'b' || s === 1 ? 'b' : 'w');
+    var other = who === 'w' ? /[pnbrq]/ : /[PNBRQ]/;
+    var n = cloneState(st);
+    n.ply = st.ply + 1;
+    n.end = { result: !other.test(st.b) ? '1/2-1/2' : who === 'w' ? '0-1' : '1-0', reason: 'time' };
     return n;
   }
 
@@ -1254,6 +1315,16 @@ function PowerChess() {
     } else if (!isInt(a.target, 0, 63)) return false;
     return true;
   }
+  // state.opt: booleans surge / shuffle, clock null or {base: 1..36000 s, inc: 0..600 s}; nothing else
+  function validOpt(o) {
+    if (typeof o !== 'object' || Array.isArray(o)) return false;
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock'].indexOf(k) < 0) return false;
+    if (o.surge !== undefined && typeof o.surge !== 'boolean') return false;
+    if (o.shuffle !== undefined && typeof o.shuffle !== 'boolean') return false;
+    if (o.clock !== undefined && o.clock !== null &&
+      (typeof o.clock !== 'object' || !isInt(o.clock.base, 1, 36000) || !isInt(o.clock.inc, 0, 600))) return false;
+    return true;
+  }
   function validState(o) {
     if (!o || typeof o !== 'object') return false;
     if (typeof o.b !== 'string' || o.b.length !== 64 || !/^[.PNBRQKpnbrqk]{64}$/.test(o.b)) return false;
@@ -1275,8 +1346,10 @@ function PowerChess() {
     if (!/^[PNBRQpnbrq]{0,40}$/.test(o.caps.w) || !/^[PNBRQpnbrq]{0,40}$/.test(o.caps.b)) return false;
     if (o.last !== null && o.last !== undefined && !validAction(o.last)) return false;
     if (o.end !== null && o.end !== undefined) {
-      if (typeof o.end !== 'object' || ['1-0', '0-1', '1/2-1/2'].indexOf(o.end.result) < 0 || o.end.reason !== 'resign') return false;
+      if (typeof o.end !== 'object' || ['1-0', '0-1', '1/2-1/2'].indexOf(o.end.result) < 0) return false;
+      if (o.end.reason !== 'resign' && o.end.reason !== 'time') return false;
     }
+    if (o.opt !== null && o.opt !== undefined && !validOpt(o.opt)) return false;
     return true;
   }
 
@@ -1360,6 +1433,7 @@ function PowerChess() {
     inCheck: inCheck,
     status: status,
     resign: resign,
+    flag: flag,
     notation: notation,
     encode: encode,
     decode: decode,

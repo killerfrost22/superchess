@@ -9,7 +9,8 @@ over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page
 Read these first:
 - `SPEC.md`: the rules (version 3), the engine API, the page behaviour and the online protocol. It is
   the source of truth for the rules.
-- `MODES.md`: the next planned feature (game modes, rules version 4). **Not started.**
+- `MODES.md`: the next planned feature (game modes, rules version 4). The engine has Power Surge, Shuffle start and
+  time-outs (`state.opt`, `newGame(opts)`, `flag`); the page, the power draft, online `v:5` and puzzles are not started.
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
 ## How the code fits together
@@ -95,6 +96,7 @@ The suites that `npm test` runs:
 |---|---|
 | `test-engine.js` | Engine API and rules, including perft counts for standard positions. |
 | `tests/edge-engine.js` | Hand-made edge cases for every power and end condition. |
+| `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`. |
 | `tests/fuzz-engine.js` | Random games checked against an independent reference implementation of the rules. |
 | `tests/bot-engine.js` | Bot strength and speed per preset. Timing-sensitive: a slow machine may need longer limits. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
@@ -146,8 +148,8 @@ running Jekyll.
 
 ## Known issues and next steps
 
-- **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
-  are specified but not built, and they need online protocol `v:5`.
+- **Game modes (MODES.md)**: the engine supports Power Surge, shuffled start and time-outs. Still to build: the page's
+  options and clocks, the power draft, puzzles and online protocol `v:5`.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a
   resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
 - **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page
