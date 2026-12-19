@@ -928,21 +928,21 @@ async function contrastReport(page, selectors) {
         await ctx.close();
       }
     }
-    // system dark (no data-theme) should also read as dark
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', deviceScaleFactor: 1 });
+    // no data-theme: dark by default, even on a system set to light
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
     const page = await ctx.newPage();
-    page.on('pageerror', (e) => errors.push('sysdark pageerror: ' + e.message));
+    page.on('pageerror', (e) => errors.push('default pageerror: ' + e.message));
     await page.goto(URL); await page.waitForSelector('#sq-e2');
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    check('prefers-color-scheme dark with no data-theme gives dark ground', /rgb\(20, 10, 13\)/.test(bg), bg);
+    check('no data-theme gives dark ground, even with prefers-color-scheme light', /rgb\(20, 10, 13\)/.test(bg), bg);
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
     const bg2 = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    check('data-theme=light overrides system dark', /rgb\(251, 247, 242\)/.test(bg2), bg2);
+    check('data-theme=light gives light ground', /rgb\(251, 247, 242\)/.test(bg2), bg2);
     await ctx.close();
   });
 
-  await step('Theme button: dark on demand, kept after a reload, over the viewer\'s theme', async () => {
+  await step('Theme button: light on demand, kept after a reload, over the viewer\'s theme', async () => {
     const LIGHT = 'rgb(251, 247, 242)', DARK = 'rgb(20, 10, 13)';
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
@@ -958,31 +958,30 @@ async function contrastReport(page, selectors) {
       icon: document.getElementById('theme-ic').getAttribute('href'), saved: localStorage.getItem('powerchess.theme'), scheme: document.documentElement.dataset.scheme || ''
     }));
     let v = await look();
-    check('theme: system light reads light and the button offers dark', v.bg === LIGHT && v.label === 'Switch to dark theme' && v.icon === '#i-moon' && v.saved === null, v);
+    check('theme: dark by default (system light) and the button offers light', v.bg === DARK && v.label === 'Switch to light theme' && v.icon === '#i-sun' && v.saved === null, v);
     await page.click('#btn-theme');
     v = await look();
-    check('theme: the button switches to dark and saves it', v.bg === DARK && v.label === 'Switch to light theme' && v.icon === '#i-sun' && v.saved === 'dark', v);
+    check('theme: the button switches to light and saves it', v.bg === LIGHT && v.label === 'Switch to dark theme' && v.icon === '#i-moon' && v.saved === 'light', v);
     await page.reload(); await page.waitForSelector('#sq-e2');
     v = await look();
-    check('theme: dark is kept after a reload', v.bg === DARK && v.label === 'Switch to light theme', v);
+    check('theme: light is kept after a reload', v.bg === LIGHT && v.label === 'Switch to dark theme', v);
     const early = await page.evaluate(() => window.__schemeAtBody);
-    check('theme: the saved choice is on <html> before <body> exists (no light flash)', early === 'dark', early);
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
-    v = await look();
-    check('theme: the player\'s dark beats the viewer\'s light', v.bg === DARK && v.label === 'Switch to light theme', v);
+    check('theme: the saved choice is on <html> before <body> exists (no dark flash)', early === 'light', early);
     await page.click('#btn-theme');
     v = await look();
-    check('theme: switching back to the viewer\'s light drops the saved choice', v.bg === LIGHT && v.saved === null && v.scheme === '', v);
-    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    check('theme: back to dark, the default, drops the saved choice', v.bg === DARK && v.saved === null && v.scheme === '', v);
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
     v = await look();
-    check('theme: with no choice the page and the button follow the viewer', v.bg === DARK && v.label === 'Switch to light theme', v);
+    check('theme: with no choice the page and the button follow the viewer\'s light', v.bg === LIGHT && v.label === 'Switch to dark theme', v);
+    await page.click('#btn-theme');
+    v = await look();
+    check('theme: the player\'s dark beats the viewer\'s light and is saved', v.bg === DARK && v.saved === 'dark' && v.label === 'Switch to light theme', v);
+    await page.click('#btn-theme');
+    v = await look();
+    check('theme: back to the viewer\'s light drops the saved choice', v.bg === LIGHT && v.saved === null && v.scheme === '', v);
     await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
     v = await look();
-    check('theme: with no viewer theme either, the page and the button follow the system (light)', v.bg === LIGHT && v.label === 'Switch to dark theme', v);
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForFunction(() => document.getElementById('btn-theme').getAttribute('aria-label') === 'Switch to light theme', null, { timeout: 3000 }).catch(() => {});
-    v = await look();
-    check('theme: the system turning dark turns the page and the button dark', v.bg === DARK && v.label === 'Switch to light theme', v);
+    check('theme: without the viewer\'s light the page and the button are dark again', v.bg === DARK && v.label === 'Switch to light theme', v);
     await ctx.close();
   });
 

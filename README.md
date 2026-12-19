@@ -13,8 +13,8 @@ player creates a game and sends the other its 4-letter code. On GitHub Pages it 
 MQTT brokers (anyone can see the moves go by, nobody can play them for you); opened as a local file,
 the page has no online play.
 
-The page follows your system's light or dark setting. The moon button in the top bar switches it to the
-dark theme and the sun button back to light; the page remembers your choice.
+The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
+back to dark; the page remembers your choice.
 
 ## Rules in short
 

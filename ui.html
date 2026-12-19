@@ -11,7 +11,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 :root{
-  color-scheme:light dark;
+  color-scheme:dark; /* dark by default, whatever the system's setting (SPEC §3) */
   --ground:light-dark(#fbf7f2,#140a0d);
   --ground-2:light-dark(#f5ece1,#1a0d11);
   --glow:light-dark(#f4e4d8,#2b0d15);
@@ -50,7 +50,6 @@ html,body{height:100%}
   --velvet:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 -.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 :root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
 /* the player's own choice (theme button) beats the viewer's */
 :root[data-scheme=light]{color-scheme:light}
 :root[data-scheme=dark]{color-scheme:dark}
@@ -431,8 +430,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 }
 </style>
 <script>
-/* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved dark theme never flashes light. */
-{ try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer or the system decides */ } }
+/* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved light theme never flashes dark. */
+{ try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer's theme, else dark */ } }
 </script>
 </head>
 <body>
@@ -468,7 +467,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
     <h1>Power Chess</h1>
   </div>
-  <button class="btn icon" id="btn-theme" type="button" title="Switch to dark theme" aria-label="Switch to dark theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-moon"/></svg></button>
+  <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
     <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span id="mode-label">Medium bot</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
@@ -3423,14 +3422,11 @@ function openModeDialog() {
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
 
 /* ================= theme ================= */
-// The viewer sets data-theme on <html>, or nothing and the system decides (SPEC §3). The theme button lays the player's
-// own choice over that as data-scheme, saved under THEME_KEY; the script in <head> applies it before the first paint.
+// Dark by default, whatever the system's setting; the viewer's data-theme=light on <html> makes it light (SPEC §3). The theme
+// button lays the player's own choice over both as data-scheme, saved under THEME_KEY; the script in <head> applies it
+// before the first paint.
 const THEME_KEY = 'powerchess.theme';
-const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-function baseTheme() {
-  const t = document.documentElement.dataset.theme;
-  return t === 'light' || t === 'dark' ? t : darkMq && darkMq.matches ? 'dark' : 'light';
-}
+const baseTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 const shownTheme = () => document.documentElement.dataset.scheme || baseTheme();
 function renderTheme() {
   const dark = shownTheme() === 'dark';
@@ -3441,7 +3437,7 @@ function renderTheme() {
 }
 function toggleTheme() {
   const want = shownTheme() === 'dark' ? 'light' : 'dark';
-  // Picking what the viewer or the system shows anyway drops the choice, so the page follows them again.
+  // Picking what the page shows anyway (the viewer's theme, else dark) drops the choice, so the page follows them again.
   const own = want === baseTheme() ? '' : want;
   if (own) document.documentElement.dataset.scheme = own;
   else delete document.documentElement.dataset.scheme;
@@ -3606,8 +3602,7 @@ function bindEvents() {
   });
   if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));
   D.btnTheme.addEventListener('click', toggleTheme);
-  // the viewer or the system may switch theme at any time: keep the button's label and icon in step
-  if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', renderTheme);
+  // the viewer may switch theme at any time: keep the button's label and icon in step
   new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 

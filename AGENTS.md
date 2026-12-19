@@ -128,8 +128,8 @@ development. They may be stale; check one before relying on it.
 5. Design:
    - colours: crimson housing `#6e0f1f`, ivory and walnut squares, and a cyan power accent (`#14b8c8`
      light, `#46e0ee` dark);
-   - light and dark themes use CSS `light-dark()`: the viewer's `data-theme` or the system picks one, and the theme button's
-     `data-scheme` overrides both (SPEC.md §3);
+   - light and dark themes use CSS `light-dark()`. The page is dark by default, whatever the system's setting; the viewer's
+     `data-theme=light` makes it light, and the theme button's `data-scheme` overrides both (SPEC.md §3);
    - no text under 13 px, and no sideways scrolling at 360 px wide.
 6. Values from other players or saved docs never go into `innerHTML`.
 

@@ -17,7 +17,7 @@ const KEY = 'powerchess.v1';
 const QUICK = process.argv.includes('--quick');
 
 const VIEWPORTS = [[360, 740], [390, 844], [720, 900], [1280, 800], [1600, 1000]];
-const THEMES = ['light', 'dark', 'auto-dark']; // auto-dark = no data-theme, prefers-color-scheme: dark
+const THEMES = ['light', 'dark', 'default']; // default = no data-theme on a system set to light: the page's own default (dark)
 
 let failures = 0, passes = 0;
 const failList = [];
@@ -120,7 +120,7 @@ async function newPage(browser, o) {
   await page.waitForTimeout(250);
   return { ctx, page };
 }
-function themeOpts(theme) { return theme === 'auto-dark' ? { colorScheme: 'dark' } : { theme, colorScheme: 'light' }; }
+function themeOpts(theme) { return { theme, colorScheme: 'light' }; } // newPage sets data-theme only for 'light' and 'dark'
 async function readSave(page) { return page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, KEY); }
 async function histLen(page) { const d = await readSave(page); return d && d.history ? d.history.length : 0; }
 async function curState(page) { const d = await readSave(page); return E.decode(d.history[d.history.length - 1]); }
@@ -916,7 +916,7 @@ function reportContrast(label, rows) {
     await clickSq(page, 'e2'); await clickSq(page, 'e4');
     await page.waitForTimeout(280); // let the .2s panel transition settle; the bot thinks >= 350ms
     const r = await page.evaluate(() => {
-      const CY = [[20, 184, 200], [8, 115, 126], [111, 224, 234]];
+      const CY = [[20, 184, 200], [8, 115, 126], [111, 224, 234], [70, 224, 238], [98, 231, 242], [166, 243, 249]]; // --pw, --pw-ink, --pw-hi: light, then dark
       const isCy = (s) => (s.match(/rgba?\([^)]+\)/g) || []).some((c) => { const p = c.match(/[\d.]+/g).map(Number); return CY.some((q) => Math.abs(p[0] - q[0]) < 6 && Math.abs(p[1] - q[1]) < 6 && Math.abs(p[2] - q[2]) < 6) && (p.length < 4 || p[3] > 0.3); });
       const out = new Set();
       for (const el of document.querySelectorAll('body *')) {
