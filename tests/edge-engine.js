@@ -1,4 +1,5 @@
-// Hand-crafted edge cases for engine.js against SPEC §1–2 (rules version 2: Convert, Pierce, stalemate wins).
+// Hand-crafted edge cases for engine.js against SPEC §1–2 (rules version 3: Revive, the mover's power gain;
+// version 2: Convert, Pierce, stalemate wins).
 // Every expectation below is worked out by hand from SPEC.md. Positions are built from FEN by a local parser
 // (the SPEC state shape), so the only engine functions used are the public API of SPEC §2.
 // Usage: node tests/edge-engine.js   (exits non-zero on any failure)
@@ -18,7 +19,7 @@ function test(name, fn) {
 const S = n => (n.charCodeAt(1) - 49) * 8 + (n.charCodeAt(0) - 97);
 const nm = x => (typeof x === 'number' ? 'abcdefgh'[x & 7] + ((x >> 3) + 1) : x);
 
-// FEN -> SPEC state with power 0/0; pos() then applies o.pw and optional o.ep / o.cs overrides.
+// FEN -> SPEC state with power 0/0; pos() then applies o.pw and optional o.ep / o.cs / o.caps overrides.
 function fromFEN(fen) {
   const [rows, turn, cs, ep, half, full] = fen.trim().split(/\s+/);
   const b = new Array(64).fill('.');
@@ -39,6 +40,7 @@ function pos(fen, o) {
   if (o.pw) st.pw = { w: o.pw.w, b: o.pw.b };
   if (o.ep) st.ep = S(o.ep);
   if (o.cs !== undefined) st.cs = o.cs;
+  if (o.caps) st.caps = { w: o.caps.w || '', b: o.caps.b || '' };
   return st;
 }
 function acts(st, t, from) { return api.legalActions(st).filter(a => (!t || a.t === t) && (from === undefined || a.from === S(from))); }
@@ -56,12 +58,12 @@ function play(st, sp) { return api.apply(st, one(st, sp)); }
 function list(st) { return api.legalActions(st).map(a => api.notation(st, a)).sort(); }
 function stat(st) { const s = api.status(st); return { over: s.over, result: s.result, reason: s.reason, check: s.check }; }
 
-/* ---------------- COST table / power list (v2) ---------------- */
-test('COST is {charge:1, leap:2, convert:4, cannon:4, pierce:3, swap:3}, MAXP 10; POWERS lists the six v2 powers', () => {
-  assert.deepStrictEqual(Object.assign({}, api.COST), { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, swap: 3 });
+/* ---------------- COST table / power list (v3) ---------------- */
+test('COST is {charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}, MAXP 10; POWERS lists the six v3 powers', () => {
+  assert.deepStrictEqual(Object.assign({}, api.COST), { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10 });
   assert.strictEqual(api.MAXP, 10);
   const p = api.POWERS.map(x => x.t + ':' + x.piece + ':' + x.cost).sort();
-  assert.deepStrictEqual(p, ['cannon:R:4', 'charge:P:1', 'convert:B:4', 'leap:N:2', 'pierce:Q:3', 'swap:K:3']);
+  assert.deepStrictEqual(p, ['cannon:R:4', 'charge:P:1', 'convert:B:4', 'leap:N:2', 'pierce:Q:3', 'revive:K:10']);
 });
 test('v2 state: newGame and every applied state have frz [] and wd []', () => {
   let st = api.newGame();
@@ -96,7 +98,7 @@ test('Cannon: capture gives +1 power, resets the clock, clears the castling righ
   assert.strictEqual(n.b[S('h8')], '.');
   assert.strictEqual(n.b[S('h4')], 'R', 'rook does not move');
   assert.strictEqual(n.pw.w, 7, '10 - 4 + 1');
-  assert.strictEqual(n.pw.b, 3);
+  assert.strictEqual(n.pw.b, 2, 'the side that did not move gains nothing');
   assert.strictEqual(n.half, 0);
   assert.strictEqual(n.cs, 'q');
   assert.strictEqual(api.notation(st, a), 'Cannon Rh4×h8');
@@ -125,7 +127,7 @@ test('Convert: pawn switches sides in place, bishop stays; -4 power, no capture 
   assert.strictEqual(n.b[S('d4')], 'B', 'bishop does not move');
   const diff = []; for (let i = 0; i < 64; i++) if (n.b[i] !== st.b[i]) diff.push(nm(i));
   assert.deepStrictEqual(diff, ['c5'], 'only the target square changes');
-  assert.deepStrictEqual(n.pw, { w: 6, b: 3 }, '10 - 4 (no +1), black +1 at its turn start');
+  assert.deepStrictEqual(n.pw, { w: 6, b: 2 }, '10 - 4 (no capture bonus, no turn gain); black untouched');
   assert.deepStrictEqual(n.caps, { w: '', b: '' });
   assert.strictEqual(n.half, 0, 'irreversible: resets the 50-move clock');
   assert.strictEqual(n.turn, 'b');
@@ -144,7 +146,7 @@ test('Black converts: the white pawn becomes a black pawn and moves down the boa
   assert.strictEqual(api.notation(st, a), 'Convert Be3→d2');
   st = api.apply(st, a);
   assert.strictEqual(st.b[S('d2')], 'p');
-  assert.deepStrictEqual(st.pw, { w: 1, b: 0 });
+  assert.deepStrictEqual(st.pw, { w: 0, b: 0 });
   st = play(st, { t: 'move', from: 'h8', to: 'g8' });
   const pr = acts(st, 'move', 'd2');
   assert.deepStrictEqual(pr.map(x => nm(x.to) + x.promo).sort(), ['d1B', 'd1N', 'd1Q', 'd1R'], 'one action per promotion piece');
@@ -194,7 +196,7 @@ test('Convert can give check (the new pawn attacks the king): notation has +', (
 });
 test('Check that only a Convert answers is not mate; without the power it is mate', () => {
   // pawn g2 checks Kh1 (protected by Be4); g1 covered by Nh3; Bf1 is pinned on rank 1 by Ra1 so Bxg2 is illegal;
-  // Swap Kh1<->Bf1 puts the king on f1 (rook a1, pawn g2). Converting g2 keeps the bishop on the pin line.
+  // converting g2 keeps the bishop on the pin line.
   const fen = '7k/8/8/8/4b3/7n/6pP/r4B1K w - - 0 1';
   const st = pos(fen, { pw: { w: 4, b: 0 } });
   assert.deepStrictEqual(list(st), ['Convert Bf1→g2']);
@@ -257,7 +259,7 @@ test('Pierce power accounting: -3 +1 for the capture; clock reset; caps; castlin
   const a = one(st, { t: 'pierce', from: 'a1', over: 'a4', to: 'a8' });
   assert.strictEqual(api.notation(st, a), 'Pierce Qa1×a8+');
   const n = api.apply(st, a);
-  assert.deepStrictEqual(n.pw, { w: 1, b: 5 }, '3 - 3 + 1 = 1; black +1');
+  assert.deepStrictEqual(n.pw, { w: 1, b: 4 }, '3 - 3 + 1 = 1; black untouched');
   assert.strictEqual(n.half, 0);
   assert.strictEqual(n.caps.w.toUpperCase(), 'R');
   assert.strictEqual(n.cs, '', 'black lost the a8 rook and its castling right');
@@ -304,7 +306,7 @@ test('Leap: capture costs 2 and gives +1; notation uses ×', () => {
   assert.strictEqual(api.notation(st, a), 'Leap Nb1–c3×b5');
   const n = api.apply(st, a);
   assert.strictEqual(n.pw.w, 1);
-  assert.strictEqual(n.pw.b, 6);
+  assert.strictEqual(n.pw.b, 5);
   assert.strictEqual(n.half, 0);
 });
 test('Leap can deliver mate (and is reported as checkmate)', () => {
@@ -353,46 +355,80 @@ test('En passant of a charged pawn (white charges e3-e5, black d5xe4 e.p.)', () 
   const n = api.apply(st, a);
   assert.strictEqual(n.b[S('e5')], '.');
   assert.strictEqual(n.b[S('e4')], 'p');
-  assert.strictEqual(n.pw.b, 2, 'black: 1 at turn start + 1 for the capture');
+  assert.strictEqual(n.pw.b, 2, 'black: 0 + 1 for the move + 1 for the capture');
 });
 test('En passant that exposes the king along the rank is illegal', () => {
   const st = pos('4k3/8/8/KPp4r/8/8/8/8 w - c6 0 1');
   assert.strictEqual(find(st, { t: 'move', from: 'b5', to: 'c6' }).length, 0);
 });
 
-/* ---------------- Royal swap ---------------- */
-test('Swap: not with a pawn, not beyond distance 2', () => {
-  // a1 rook distance 4, h1 rook distance 3, d2 pawn; e2 bishop, c3 knight, f1 knight ok
-  const st = pos('7k/8/8/8/8/2N5/3PB3/R3KN1R w - - 0 1', { pw: { w: 3, b: 0 } });
-  assert.deepStrictEqual(targets(st, 'swap'), ['c3', 'e2', 'f1']);
+/* ---------------- Revive (king, a full meter) ---------------- */
+test('Revive: only empty squares next to the king (friends, enemies, distance 2 excluded); edge king', () => {
+  // Kd1 on the edge: c1 own bishop, e2 enemy knight -> c2, d2, e1; f1 is two squares away
+  const st = pos('7k/8/8/8/8/8/4n3/2BK4 w - - 0 1', { pw: { w: 10, b: 0 }, caps: { b: 'N' } });
+  assert.deepStrictEqual(targets(st, 'revive'), ['c2', 'd2', 'e1']);
+  assert.ok(acts(st, 'revive').every(a => a.from === S('d1') && a.piece === 'N' && !a.cap));
+  // boxed in by its own pieces and an enemy one: nothing
+  assert.deepStrictEqual(targets(pos('7k/8/8/8/8/8/PPn5/KR6 w - - 0 1', { pw: { w: 10, b: 0 }, caps: { b: 'Q' } }), 'revive'), []);
 });
-test('Swap: forfeits all of that side\'s castling rights only', () => {
-  const st = pos('r3k2r/8/8/8/8/8/4B3/R3K2R w KQkq - 0 1', { pw: { w: 3, b: 0 } });
-  const n = play(st, { t: 'swap', target: 'e2' });
-  assert.strictEqual(n.cs, 'kq');
-  assert.strictEqual(n.b[S('e2')], 'K');
-  assert.strictEqual(n.b[S('e1')], 'B');
-  assert.strictEqual(api.notation(st, one(st, { t: 'swap', target: 'e2' })), 'Swap Ke1↔e2');
+test('Revive: 9 power, an empty pool, a pawn-only pool or only the other colour\'s letters -> no Revive', () => {
+  const fen = '7k/8/8/8/8/8/8/K7 w - - 0 1';
+  assert.deepStrictEqual(targets(pos(fen, { pw: { w: 10, b: 0 }, caps: { b: 'pPqQ' } }), 'revive'), ['a2', 'b1', 'b2']);
+  assert.deepStrictEqual(targets(pos(fen, { pw: { w: 9, b: 0 }, caps: { b: 'Q' } }), 'revive'), []);
+  assert.deepStrictEqual(targets(pos(fen, { pw: { w: 10, b: 0 } }), 'revive'), []);
+  assert.deepStrictEqual(targets(pos(fen, { pw: { w: 10, b: 0 }, caps: { b: 'PPPPPPPP' } }), 'revive'), []);
+  assert.deepStrictEqual(targets(pos(fen, { pw: { w: 10, b: 0 }, caps: { w: 'QRBN', b: 'qrbnp' } }), 'revive'), []);
+  // the same for Black, whose pool is the lowercase letters in caps.w
+  const bfen = '7k/8/8/8/8/8/8/K7 b - - 0 1';
+  assert.deepStrictEqual(targets(pos(bfen, { pw: { w: 0, b: 10 }, caps: { w: 'Pb' } }), 'revive'), ['g7', 'g8', 'h7']);
+  assert.deepStrictEqual(targets(pos(bfen, { pw: { w: 0, b: 10 }, caps: { w: 'PNBRQ', b: 'nbrq' } }), 'revive'), []);
 });
-test('Swap into check is illegal', () => {
-  // swapping Ke1 with Nc3 puts the king on c3, attacked by the black bishop a5
-  const st = pos('7k/8/8/b7/8/2N5/8/4K3 w - - 0 1', { pw: { w: 3, b: 0 } });
-  assert.strictEqual(find(st, { t: 'swap', target: 'c3' }).length, 0);
+test('Revive: spends the whole meter, no capture bonus; the piece leaves the captures; clock reset; rights kept', () => {
+  const st = pos('r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 57 40', { pw: { w: 3, b: 10 }, caps: { w: 'pnpn', b: 'P' } });
+  const a = one(st, { t: 'revive', to: 'e7' });
+  assert.strictEqual(a.piece, 'N');
+  assert.strictEqual(api.notation(st, a), 'Revive Ke8→Ne7');
+  const n = api.apply(st, a);
+  assert.strictEqual(n.b[S('e7')], 'n');
+  assert.deepStrictEqual(n.pw, { w: 3, b: 0 });
+  assert.deepStrictEqual(n.caps, { w: 'pnp', b: 'P' }, 'the last n leaves caps.w');
+  assert.strictEqual(n.half, 0);
+  assert.strictEqual(n.cs, 'KQkq');
+  assert.deepStrictEqual(n.last, { t: 'revive', from: S('e8'), to: S('e7'), piece: 'N' });
 });
-test('Check that only a Royal swap answers is not mate; without the power it is mate', () => {
-  const fen = '4k3/8/8/8/8/7B/6PP/r6K w - - 0 1';
-  const st = pos(fen, { pw: { w: 3, b: 0 } });
-  assert.deepStrictEqual(list(st), ['Swap Kh1↔h3']);
+test('Revive in check: only the square that blocks; never onto a square that leaves the king attacked', () => {
+  // Bb4 checks Ke1 along b4-d2: of the king's neighbours only d2 blocks
+  const st = pos('7k/8/8/8/1b6/8/8/4K3 w - - 0 1', { pw: { w: 10, b: 0 }, caps: { b: 'R' } });
+  assert.deepStrictEqual(targets(st, 'revive'), ['d2']);
+  // a knight check cannot be blocked: no Revive at all
+  assert.deepStrictEqual(targets(pos('7k/8/8/8/8/3n4/8/4K3 w - - 0 1', { pw: { w: 10, b: 0 }, caps: { b: 'R' } }), 'revive'), []);
+});
+test('Check that only a Revive answers is not mate; without the power it is mate', () => {
+  // Ra1 checks Kh1, boxed in by its pawns: a revived piece on g1 blocks
+  const fen = '4k3/8/8/8/8/8/6PP/r6K w - - 0 1';
+  const st = pos(fen, { pw: { w: 10, b: 0 }, caps: { b: 'Q' } });
+  assert.deepStrictEqual(list(st), ['Revive Kh1→Qg1']);
   const s = api.status(st);
   assert.strictEqual(s.over, false); assert.strictEqual(s.check, true);
-  const s2 = api.status(pos(fen, { pw: { w: 2, b: 0 } }));
-  assert.strictEqual(s2.reason, 'checkmate'); assert.strictEqual(s2.result, '0-1');
+  for (const o of [{ pw: { w: 9, b: 0 }, caps: { b: 'Q' } }, { pw: { w: 10, b: 0 }, caps: { b: 'P', w: 'Q' } }]) {
+    const s2 = api.status(pos(fen, o));
+    assert.strictEqual(s2.reason, 'checkmate', JSON.stringify(o)); assert.strictEqual(s2.result, '0-1');
+  }
+});
+test('A v2 Royal swap in a saved state\'s "last" still decodes and is named, but is never legal', () => {
+  const st = pos('r3k2r/8/8/8/8/8/8/R3K1NR b KQkq - 0 1', { pw: { w: 0, b: 3 } });
+  const saved = Object.assign({}, st, { last: { t: 'swap', from: S('e1'), target: S('g1') } });
+  const d = api.decode(JSON.stringify(saved));
+  assert.deepStrictEqual(d.last, { t: 'swap', from: S('e1'), target: S('g1') });
+  assert.strictEqual(api.notation(st, d.last), 'Swap Ke1↔g1');
+  assert.strictEqual(api.isLegal(pos('4k3/8/8/8/8/8/8/4K1N1 w - - 0 1', { pw: { w: 10, b: 0 } }), { t: 'swap', from: S('e1'), target: S('g1') }), false);
+  assert.throws(() => api.decode(JSON.stringify(Object.assign({}, st, { last: { t: 'swap', from: S('e1') } }))));
 });
 
 /* ---------------- Check / mate ---------------- */
 test('Check answered only by Cannon (diagonally pinned rook fires without moving) is not mate', () => {
   // Ng3+ checks Kh1. Rg2 is pinned by Bd5, so Rxg3 is illegal; Cannon g2->g3 keeps the rook on the pin line.
-  // g1 is covered by Bc5, a swap to h2 by Rh8, a swap to f1 by the knight, Leap via f1 is blocked by Bf1.
+  // g1 is covered by Bc5; Leap via f1 is blocked by Bf1.
   const fen = '7r/k7/8/2bb4/8/6n1/6RN/5B1K w - - 0 1';
   const st = pos(fen, { pw: { w: 4, b: 0 } });
   assert.deepStrictEqual(list(st), ['Cannon Rg2×g3']);
@@ -415,7 +451,7 @@ test('Stalemate: the side NOT to move wins, reason "stalemate", no check', () =>
   assert.strictEqual(api.legalActions(pos('k7/2Q5/8/8/8/8/8/7K b - - 0 1', { pw: { w: 0, b: 10 } })).length, 0);
 });
 test('Stalemate unless a power is affordable (Convert by a pinned bishop is the only legal action)', () => {
-  // Bb8 pinned on rank 8 by Rc8; Ka8's squares covered by Kb6; Swap Ka8<->Bb8 lands next to the rook.
+  // Bb8 pinned on rank 8 by Rc8; Ka8's squares covered by Kb6.
   const fen = 'kbR5/2P5/1K6/8/8/8/8/8 b - - 0 1';
   assert.deepStrictEqual(stat(pos(fen, { pw: { w: 0, b: 3 } })), { over: true, result: '1-0', reason: 'stalemate', check: false });
   const st = pos(fen, { pw: { w: 0, b: 4 } });
@@ -439,17 +475,20 @@ test('Stalemate is decided before the fifty-move and material draws (as checkmat
 });
 
 /* ---------------- Power meter ---------------- */
-test('Power: White starts with 1, Black 0; +1 at each turn start; cap 10; capture +1', () => {
+test('Power: both start with 1; the mover gains +1 for a normal move and +1 for a capture; powers earn no turn gain; cap 10', () => {
   let st = api.newGame();
-  assert.deepStrictEqual(st.pw, { w: 1, b: 0 });
-  st = play(st, { t: 'move', from: 'e2', to: 'e4' });
   assert.deepStrictEqual(st.pw, { w: 1, b: 1 });
-  st = play(st, { t: 'move', from: 'd7', to: 'd5' });
+  st = play(st, { t: 'move', from: 'e2', to: 'e4' });
   assert.deepStrictEqual(st.pw, { w: 2, b: 1 });
+  st = play(st, { t: 'move', from: 'd7', to: 'd5' });
+  assert.deepStrictEqual(st.pw, { w: 2, b: 2 });
   st = play(st, { t: 'move', from: 'e4', to: 'd5' });
-  assert.deepStrictEqual(st.pw, { w: 3, b: 2 });
-  const top = pos('4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', { pw: { w: 10, b: 10 } });
+  assert.deepStrictEqual(st.pw, { w: 4, b: 2 });
+  const top = pos('4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', { pw: { w: 9, b: 10 } });
   assert.deepStrictEqual(play(top, { t: 'move', from: 'e4', to: 'd5' }).pw, { w: 10, b: 10 });
+  // Charge at 1 -> 0, Convert at 4 -> 0: nothing back for a turn spent on a power
+  assert.deepStrictEqual(play(pos('4k3/8/8/8/8/4P3/8/4K3 w - - 0 1', { pw: { w: 1, b: 4 } }), { t: 'charge' }).pw, { w: 0, b: 4 });
+  assert.deepStrictEqual(play(pos('4k3/8/8/3p4/4B3/8/8/4K3 w - - 0 1', { pw: { w: 4, b: 4 } }), { t: 'convert' }).pw, { w: 0, b: 4 });
 });
 test('Fifty-move rule: 100 plies without capture/pawn move -> draw; Charge resets the clock', () => {
   const st = pos('4k3/8/8/8/8/4P3/8/4K2R w - - 99 80', { pw: { w: 1, b: 0 } });
@@ -511,7 +550,8 @@ test('apply does not mutate its input; isLegal tolerates junk and rejects the re
   assert.strictEqual(api.isLegal(st, { t: 'ward', from: S('e2'), target: S('e2') }), false);
   const q = pos('k2r4/8/8/8/8/8/8/3QK3 w - - 0 1', { pw: { w: 10, b: 0 } });
   assert.strictEqual(api.isLegal(q, { t: 'freeze', from: S('d1'), target: S('d8') }), false);
-  assert.ok(api.legalActions(q).every(a => ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'].includes(a.t)));
+  assert.strictEqual(api.isLegal(st, { t: 'swap', from: S('e1'), target: S('e2') }), false);
+  assert.ok(api.legalActions(q).every(a => ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'].includes(a.t)));
 });
 test('SAN disambiguation and special notation', () => {
   const st = pos('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
@@ -522,12 +562,12 @@ test('SAN disambiguation and special notation', () => {
   assert.strictEqual(api.notation(st3, one(st3, { t: 'move', from: 'e8', to: 'c8' })), 'O-O-O');
 });
 test('bestAction: single legal action returns fast; mated or stalemated side gets null', () => {
-  const st = pos('4k3/8/8/8/8/7B/6PP/r6K w - - 0 1', { pw: { w: 3, b: 0 } });
+  const st = pos('4k3/8/8/8/8/8/6PP/r6K w - - 0 1', { pw: { w: 10, b: 0 }, caps: { b: 'N' } });
   const t0 = Date.now();
   const a = api.bestAction(st, { depth: 4, timeMs: 1500, noise: 0 });
   assert.ok(Date.now() - t0 < 50, 'took ' + (Date.now() - t0) + 'ms');
-  assert.strictEqual(a.t, 'swap');
-  assert.strictEqual(api.bestAction(pos('4k3/8/8/8/8/7B/6PP/r6K w - - 0 1', { pw: { w: 2, b: 0 } }), { depth: 4, timeMs: 1500 }), null);
+  assert.deepStrictEqual(a, { t: 'revive', from: S('h1'), to: S('g1'), piece: 'N' });
+  assert.strictEqual(api.bestAction(pos('4k3/8/8/8/8/8/6PP/r6K w - - 0 1', { pw: { w: 9, b: 0 }, caps: { b: 'N' } }), { depth: 4, timeMs: 1500 }), null);
   assert.strictEqual(api.bestAction(pos('k7/2Q5/8/8/8/8/8/7K b - - 0 1', { pw: { w: 0, b: 10 } }), { depth: 4, timeMs: 1500 }), null);
 });
 test('bestAction finds a Leap mate in one (Medium and Hard)', () => {

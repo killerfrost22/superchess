@@ -6,9 +6,10 @@ function PowerChess() {
    * function, so PowerChess.toString() can be shipped to a Web Worker.
    * ================================================================ */
 
-  // Rules version 2: Bishop Convert and Queen Pierce replace v1's Ward and Freeze; stalemate wins.
-  var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, swap: 3 };
+  // Rules version 3: a turn spent on a power earns no power; the King's Revive replaces v2's Royal swap.
+  // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
   var MAXP = 10;
+  var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP };   // Revive takes a full meter
   var POWERS = [
     { t: 'charge', piece: 'P', name: 'Charge', cost: 1,
       text: 'Move a pawn two squares straight ahead from any rank but its first. Both squares must be empty; no capture.' },
@@ -20,8 +21,8 @@ function PowerChess() {
       text: 'Fire along a rank or file without moving. Destroys the first piece within 4 squares if it is an enemy (never a king).' },
     { t: 'pierce', piece: 'Q', name: 'Pierce', cost: 3,
       text: 'The queen jumps over exactly one piece in her line and captures the next piece beyond it, if it is an enemy (never a king).' },
-    { t: 'swap', piece: 'K', name: 'Royal swap', cost: 3,
-      text: 'The king swaps places with a friendly piece (not a pawn) within 2 squares. Allowed in check; ends castling.' }
+    { t: 'revive', piece: 'K', name: 'Revive', cost: MAXP,
+      text: 'Spend a full meter to bring back one of your captured knights, bishops, rooks or queens, picked at random, on an empty square next to the king.' }
   ];
 
   var FILES = 'abcdefgh';
@@ -31,42 +32,41 @@ function PowerChess() {
   (function () { for (var i = 1; i < 15; i++) if (PCH.charAt(i) !== '.') CODE[PCH.charAt(i)] = i; })();
 
   // action kinds (internal move encoding)
-  var K_MOVE = 0, K_CHARGE = 1, K_LEAP = 2, K_CONVERT = 3, K_CANNON = 4, K_PIERCE = 5, K_SWAP = 6;
-  var KIND_NAME = ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'];
-  var LEGACY = ['ward', 'freeze'];  // v1 action types: accepted in saved states (last) and by notation() only
+  var K_MOVE = 0, K_CHARGE = 1, K_LEAP = 2, K_CONVERT = 3, K_CANNON = 4, K_PIERCE = 5, K_REVIVE = 6;
+  var KIND_NAME = ['move', 'charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'];
+  var LEGACY = ['ward', 'freeze', 'swap'];  // v1 / v2 action types: accepted in saved states (last) and by notation() only
   var F_EP = 1, F_CASTLE = 2;
-  var G_POW = 2, G_CAPS = 4, G_QLEAP = 8;
-  var QLEAP = 2;                              // quiescence plies that still look at capturing Leaps
+  var G_POW = 2, G_CAPS = 4, G_QFIRST = 8;
+  var QFIRST = 2;                             // quiescence plies that still look at capturing Leaps and Revives
   var LSEEN = new Int32Array(64), lstamp = 0; // Leap targets already listed for the current knight
-  // move int: from 0-5 | to 6-11 | mid 12-17 (leap mid / pierce screen) | promo 18-20 | kind 21-23 | flag 24-25
+  // move int: from 0-5 | to 6-11 | mid 12-17 (leap mid / pierce screen) | promo 18-20 (or the piece a Revive brings
+  // back) | kind 21-23 | flag 24-25
 
   var MAXPLY = 64;
   var MBSIZE = MAXPLY * 2048;
   var USIZE = 256;
 
   /* ---------------- geometry tables ---------------- */
-  var KN = new Array(64), KG = new Array(64), C2 = new Array(64), DG = new Array(64);
+  var KN = new Array(64), KG = new Array(64), DG = new Array(64);
   var RAY = [[], [], [], [], [], [], [], []];
   var DF = [0, 0, 1, -1, 1, -1, 1, -1];
   var DR = [1, -1, 0, 0, 1, 1, -1, -1];
   (function () {
     var KD = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
     for (var sq = 0; sq < 64; sq++) {
-      var f = sq & 7, r = sq >> 3, kn = [], kg = [], c2 = [], i, ff, rr;
+      var f = sq & 7, r = sq >> 3, kn = [], kg = [], i, ff, rr;
       for (i = 0; i < 8; i++) {
         ff = f + KD[i][0]; rr = r + KD[i][1];
         if (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) kn.push(rr * 8 + ff);
       }
-      for (var dr = -2; dr <= 2; dr++) {
-        for (var df = -2; df <= 2; df++) {
+      for (var dr = -1; dr <= 1; dr++) {
+        for (var df = -1; df <= 1; df++) {
           if (!df && !dr) continue;
           ff = f + df; rr = r + dr;
-          if (ff < 0 || ff > 7 || rr < 0 || rr > 7) continue;
-          c2.push(rr * 8 + ff);
-          if (df >= -1 && df <= 1 && dr >= -1 && dr <= 1) kg.push(rr * 8 + ff);
+          if (ff >= 0 && ff <= 7 && rr >= 0 && rr <= 7) kg.push(rr * 8 + ff);
         }
       }
-      KN[sq] = kn; KG[sq] = kg; C2[sq] = c2;
+      KN[sq] = kn; KG[sq] = kg;
       var dg = [];
       for (var d = 0; d < 8; d++) {
         var ray = [];
@@ -94,12 +94,14 @@ function PowerChess() {
   var ZCL = ztab(16), ZCH = ztab(16), ZEL = ztab(65), ZEH = ztab(65);
   var ZP0L = ztab(11), ZP0H = ztab(11), ZP1L = ztab(11), ZP1H = ztab(11);
   var ZSL = rnd32(), ZSH = rnd32();
+  var ZDL = ztab(256), ZDH = ztab(256);   // captured knights .. queens: piece code * 16 + how many
 
   /* ---------------- position (single shared mutable instance) ---------------- */
   var bd = new Int8Array(64);
   var side = 0, cs = 0, ep = -1, half = 0, ply = 0;
   var pw = [0, 0];
   var ksq = [4, 60];
+  var DEAD = new Int8Array(16);   // captured pieces by piece code: what a Revive can bring back
   var hlo = 0, hhi = 0;
 
   var MB = new Int32Array(MBSIZE);   // move stack
@@ -119,6 +121,11 @@ function PowerChess() {
   function computeKey() {
     var kl = hlo ^ ZCL[cs] ^ ZEL[ep + 1] ^ ZP0L[pw[0]] ^ ZP1L[pw[1]];
     var kh = hhi ^ ZCH[cs] ^ ZEH[ep + 1] ^ ZP0H[pw[0]] ^ ZP1H[pw[1]];
+    // the captured knights, bishops, rooks and queens of both sides: what a Revive can bring back
+    for (var t = 2; t <= 5; t++) {
+      var zw = (t << 4) | (DEAD[t] & 15), zb = ((t + 8) << 4) | (DEAD[t + 8] & 15);
+      kl ^= ZDL[zw] ^ ZDL[zb]; kh ^= ZDH[zw] ^ ZDH[zb];
+    }
     if (side) { kl ^= ZSL; kh ^= ZSH; }
     KEYL = kl; KEYH = kh;
   }
@@ -192,8 +199,33 @@ function PowerChess() {
     return n;
   }
 
-  // mode: G_POW -> include powers; G_CAPS -> captures (Cannon and Pierce ones too, Leap ones with G_QLEAP), Convert
-  // and queen promotions (by Charge too) only
+  // FNV-1a over the characters of str, carrying on from hash a (2166136261 to start)
+  function fnv(a, str) { for (var i = 0; i < str.length; i++) a = Math.imul(a ^ str.charCodeAt(i), 16777619); return a; }
+  // the seeded generator (mulberry32): the number in [0, 1) for its next state a
+  function mb32(a) {
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // Revive: the piece type (2 knight .. 5 queen) that a Revive by the side to move brings back; 0 if none of its
+  // knights, bishops, rooks and queens has been captured. Each captured one is equally likely: r = makeRng(b + ply)()
+  // (the board string, then the ply in decimal) picks number floor(r * n) of the list knights, bishops, rooks, queens.
+  // The position decides, so every engine (both online pages, the bot's Worker) brings back the same piece, and an
+  // Undo cannot draw again.
+  function revivePiece() {
+    var base = side << 3, n = DEAD[base + 2] + DEAD[base + 3] + DEAD[base + 4] + DEAD[base + 5];
+    if (n <= 0) return 0;
+    var a = 2166136261, i, t;
+    for (i = 0; i < 64; i++) a = Math.imul(a ^ PCH.charCodeAt(bd[i]), 16777619);
+    a = fnv(a, '' + ply) >>> 0;
+    var k = Math.floor(mb32((a + 0x6D2B79F5) | 0) * n);
+    for (t = 2; t < 5; t++) { k -= DEAD[base + t]; if (k < 0) return t; }
+    return 5;
+  }
+
+  // mode: G_POW -> include powers; G_CAPS -> captures (Cannon and Pierce ones too, Leap ones with G_QFIRST), Convert,
+  // Revive (with G_QFIRST) and queen promotions (by Charge too) only
   function gen(n, mode) {
     var s = side, o = s ^ 1, p = pw[s];
     var powers = (mode & G_POW) !== 0, caps = (mode & G_CAPS) !== 0;
@@ -232,9 +264,9 @@ function PowerChess() {
             else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
           }
           // Leaps. In quiescence (caps) only capturing ones, each target once (the middle square doesn't change
-          // the position), and only in its first plies (G_QLEAP): a capturing Leap pays for itself (+1 for the
-          // capture, +1 at the next turn), so chains of them would never run out of power.
-          if (powers && p >= 2 && (!caps || (mode & G_QLEAP) !== 0)) {
+          // the position), and only in its first plies (G_QFIRST): a capturing Leap costs only 1 net (+1 for the
+          // capture), so chains of them run long.
+          if (powers && p >= 2 && (!caps || (mode & G_QFIRST) !== 0)) {
             if (caps) lstamp++;
             for (i = 0; i < lst.length; i++) {
               m2 = lst[i];
@@ -316,12 +348,19 @@ function PowerChess() {
               if ((cs & 8) && bd[59] === 0 && bd[58] === 0 && bd[57] === 0 && bd[56] === 12 &&
                   !attacked(60, 0) && !attacked(59, 0) && !attacked(58, 0)) MB[n++] = 60 | (58 << 6) | (F_CASTLE << 24);
             }
-            if (powers && p >= 3) {
-              lst = C2[sq];
+          }
+          // Revive: a full meter brings back the captured piece revivePiece() picks, onto an empty square next to
+          // the king. Kept in quiescence too, since it swings material like a capture, but there only in its first
+          // plies (G_QFIRST) and onto the first square the enemy doesn't attack: one such square tells what the piece
+          // is worth, and up to eight of them at every node where a side holds a full meter would swamp the search.
+          if (powers && p >= MAXP && (!caps || (mode & G_QFIRST) !== 0)) {
+            q = revivePiece();
+            if (q) {
               for (i = 0; i < lst.length; i++) {
-                t = lst[i]; q = bd[t];
-                if (q !== 0 && (q >> 3) === s && (q & 7) !== 1 && (q & 7) !== 6)
-                  MB[n++] = sq | (t << 6) | (K_SWAP << 21);
+                t = lst[i];
+                if (bd[t] !== 0) continue;
+                if (!caps) MB[n++] = sq | (t << 6) | (q << 18) | (K_REVIVE << 21);
+                else if (!attacked(t, o)) { MB[n++] = sq | (t << 6) | (q << 18) | (K_REVIVE << 21); break; }
               }
             }
           }
@@ -384,16 +423,18 @@ function PowerChess() {
         del(from); put(to, pc);
         cs &= CSM[from] & CSM[to];
         break;
-      case K_SWAP:
-        pw[s] -= 3; q = bd[to]; del(from); del(to); put(from, q); put(to, pc); ksq[s] = to;
-        cs &= (s === 0 ? 12 : 3);
+      case K_REVIVE:
+        // a full meter brings the captured piece back onto the empty square `to`: irreversible, so the clock resets
+        pw[s] -= MAXP; q = (s << 3) | ((m >> 18) & 7); DEAD[q]--; put(to, q); nh = 0;
+        cs &= CSM[to];
         break;
     }
-    if (cap !== 0) { nh = 0; pw[s] = pw[s] >= MAXP ? MAXP : pw[s] + 1; }
+    if (cap !== 0) { DEAD[cap]++; nh = 0; }
     U_CAP[k] = cap; U_CSQ[k] = capSq;
-    // (2) switch side, (3) the new side to move gains +1 power
+    // (2) the mover gains +1 for a capture, and +1 for a turn spent on a normal move (a power earns none), (3) switch side
+    var gain = (cap !== 0 ? 1 : 0) + (kind === K_MOVE ? 1 : 0);
+    if (gain) pw[s] = pw[s] + gain >= MAXP ? MAXP : pw[s] + gain;
     side = o; ep = nep; half = nh; ply++;
-    pw[o] = pw[o] >= MAXP ? MAXP : pw[o] + 1;
   }
 
   function unmake() {
@@ -417,8 +458,9 @@ function PowerChess() {
       case K_LEAP: case K_PIERCE: bd[to] = cap; bd[from] = pc; break;
       case K_CONVERT: bd[to] = ((s ^ 1) << 3) | 1; break;
       case K_CANNON: bd[to] = cap; break;
-      case K_SWAP: bd[to] = bd[from]; bd[from] = pc; ksq[s] = from; break;
+      case K_REVIVE: bd[to] = 0; DEAD[(s << 3) | ((m >> 18) & 7)]++; break;
     }
+    if (cap !== 0) DEAD[cap]--;
     cs = U_CS[k]; ep = U_EP[k]; half = U_HALF[k]; pw[0] = U_P0[k]; pw[1] = U_P1[k];
     hlo = U_HL[k]; hhi = U_HH[k]; ply--;
   }
@@ -506,6 +548,11 @@ function PowerChess() {
       }
     }
     if (ksq[0] < 0 || ksq[1] < 0) throw new Error('PowerChess: both kings are required');
+    // the pieces each side has lost (a Revive brings one back): White's in caps.b (taken by Black), Black's in caps.w
+    DEAD.fill(0);
+    var cw = (st.caps && st.caps.w) || '', cb = (st.caps && st.caps.b) || '';
+    for (sq = 0; sq < cw.length; sq++) { c = CODE[cw.charAt(sq)] | 0; if (c > 8) DEAD[c]++; }
+    for (sq = 0; sq < cb.length; sq++) { c = CODE[cb.charAt(sq)] | 0; if (c > 0 && c < 8) DEAD[c]++; }
     side = st.turn === 'b' ? 1 : 0;
     pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
     cs = csBits(st.cs);
@@ -552,6 +599,7 @@ function PowerChess() {
       return a;
     }
     if (kind === K_PIERCE) return { t: 'pierce', from: from, over: (m >> 12) & 63, to: to, cap: true };
+    if (kind === K_REVIVE) return { t: 'revive', from: from, to: to, piece: LET.charAt(promo) };
     return { t: KIND_NAME[kind], from: from, target: to };
   }
 
@@ -592,6 +640,8 @@ function PowerChess() {
       if (over < 0) over = isInt(a.over, 0, 63) ? a.over : 0;
       return from | (pto << 6) | (over << 12) | (K_PIERCE << 21);
     }
+    // the piece that comes back follows from the position, whatever the action names
+    if (kind === K_REVIVE) return from | ((a.to & 63) << 6) | (revivePiece() << 18) | (K_REVIVE << 21);
     return from | ((a.target & 63) << 6) | (kind << 21);
   }
 
@@ -800,6 +850,8 @@ function PowerChess() {
         sc = 20000000 + VAL[bd[to] & 7] * 16 - 5;           // a capture by the queen (MVV-LVA)
       } else if (kind === K_CONVERT) {
         sc = 20000000 + VAL[1] * 32 - 3;                     // a pawn won twice over: theirs gone, ours gained
+      } else if (kind === K_REVIVE) {
+        sc = 19500000 + VAL[promo];                          // a piece back: after the captures (a full meter keeps), before quiet moves
       } else if (kind === K_LEAP && bd[to] !== 0) {
         sc = 20000000 + VAL[bd[to] & 7] * 16 - 4;
       } else if (kind === K_CHARGE && promo) {
@@ -823,7 +875,7 @@ function PowerChess() {
 
   function isQuiet(m) {
     var kind = (m >> 21) & 7;
-    if (kind === K_CANNON || kind === K_PIERCE || kind === K_CONVERT) return false;
+    if (kind === K_CANNON || kind === K_PIERCE || kind === K_CONVERT || kind === K_REVIVE) return false;
     if (kind === K_MOVE) return bd[(m >> 6) & 63] === 0 && ((m >> 24) & 3) !== F_EP && ((m >> 18) & 7) === 0;
     if (kind === K_LEAP) return bd[(m >> 6) & 63] === 0;
     if (kind === K_CHARGE) return ((m >> 18) & 7) === 0;
@@ -836,7 +888,7 @@ function PowerChess() {
     var stand = evaluate();
     if (stand >= beta || pl >= MAXPLY - 4) return stand;
     if (stand > alpha) alpha = stand;
-    var us = side, start = msp, end = gen(start, G_POW | G_CAPS | (qd < QLEAP ? G_QLEAP : 0));
+    var us = side, start = msp, end = gen(start, G_POW | G_CAPS | (qd < QFIRST ? G_QFIRST : 0));
     msp = end;
     scoreMoves(start, end, 0, pl);
     var best = stand;
@@ -940,19 +992,8 @@ function PowerChess() {
 
   function makeRng(seed) {
     if (seed === undefined || seed === null) return Math.random;
-    var a;
-    if (typeof seed === 'number') a = Math.floor(seed) >>> 0;
-    else {
-      var str = String(seed); a = 2166136261;
-      for (var i = 0; i < str.length; i++) a = Math.imul(a ^ str.charCodeAt(i), 16777619);
-      a >>>= 0;
-    }
-    return function () {
-      a = (a + 0x6D2B79F5) | 0;
-      var t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    var a = typeof seed === 'number' ? Math.floor(seed) >>> 0 : fnv(2166136261, String(seed)) >>> 0;
+    return function () { a = (a + 0x6D2B79F5) | 0; return mb32(a); };
   }
 
   var lastInfo = null;
@@ -1021,6 +1062,9 @@ function PowerChess() {
       var el = Date.now() - t0, grow = 2;
       if (d >= 2) grow = Math.max(grow, el / Math.max(tLast, 10));
       if (d >= 3) grow = Math.max(grow, tLast / Math.max(tLast2, 10));
+      // alpha-beta's odd/even effect: the step to an odd depth grows the tree more than the shallow steps before it
+      // show (they are mostly quiescence), so allow twice as much
+      if (d % 2 === 0) grow *= 2;
       if (el > tms * 0.45 || el * grow > tms) break;
       tLast2 = tLast; tLast = el;
       var bI = bestIdx;
@@ -1043,7 +1087,7 @@ function PowerChess() {
   function newGame() {
     return {
       b: 'RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr',
-      turn: 'w', pw: { w: 1, b: 0 }, cs: 'KQkq', ep: -1, frz: [], wd: [], half: 0, ply: 0,
+      turn: 'w', pw: { w: 1, b: 1 }, cs: 'KQkq', ep: -1, frz: [], wd: [], half: 0, ply: 0,
       caps: { w: '', b: '' }, last: null, end: null
     };
   }
@@ -1086,6 +1130,11 @@ function PowerChess() {
     var cap = U_CAP[usp - 1];
     var caps = { w: (st.caps && st.caps.w) || '', b: (st.caps && st.caps.b) || '' };
     if (cap) { if (mover === 0) caps.w += PCH.charAt(cap); else caps.b += PCH.charAt(cap); }
+    if (act.t === 'revive') {
+      // the piece is back on the board, so it leaves the opponent's captures
+      var ck = mover === 0 ? 'b' : 'w', ch = mover === 0 ? act.piece : act.piece.toLowerCase(), ci = caps[ck].lastIndexOf(ch);
+      if (ci >= 0) caps[ck] = caps[ck].slice(0, ci) + caps[ck].slice(ci + 1);
+    }
     return exportState(caps, act, null);
   }
 
@@ -1127,14 +1176,15 @@ function PowerChess() {
   }
 
   function notation(st, a) {
-    // v1 actions (in a saved game's history) are only named, never applied
+    // v1 / v2 actions (in a saved game's history) are only named, never applied
     if (a && a.t === 'ward') return 'Ward B' + name(a.from & 63) + '\u2192' + name(a.target & 63);
     if (a && a.t === 'freeze') return 'Freeze Q' + name(a.from & 63) + '\u2192' + name(a.target & 63);
+    if (a && a.t === 'swap') return 'Swap K' + name(a.from & 63) + '\u2194' + name(a.target & 63);
     load(st);
     var m = fromAction(a);
     var kind = (m >> 21) & 7, from = m & 63, to = (m >> 6) & 63, promo = (m >> 18) & 7;
     var pc = bd[from], ty = pc & 7, txt;
-    var DASH = '\u2013', TIMES = '\u00d7', ARROW = '\u2192', BOTH = '\u2194';
+    var DASH = '\u2013', TIMES = '\u00d7', ARROW = '\u2192';
     if (kind === K_MOVE) {
       var flag = (m >> 24) & 3, capt = flag === F_EP || bd[to] !== 0;
       if (flag === F_CASTLE) txt = to > from ? 'O-O' : 'O-O-O';
@@ -1161,7 +1211,7 @@ function PowerChess() {
     } else if (kind === K_CONVERT) txt = 'Convert B' + name(from) + ARROW + name(to);
     else if (kind === K_CANNON) txt = 'Cannon R' + name(from) + TIMES + name(to);
     else if (kind === K_PIERCE) txt = 'Pierce Q' + name(from) + TIMES + name(to);
-    else txt = 'Swap K' + name(from) + BOTH + name(to);
+    else txt = 'Revive K' + name(from) + ARROW + LET.charAt(promo) + name(to);
     var after = apply(st, a);
     var s2 = status(after);
     if (s2.reason === 'checkmate') txt += '#';
@@ -1176,6 +1226,7 @@ function PowerChess() {
     if (a.to !== undefined && a.to !== null) o.to = a.to;
     if (a.target !== undefined && a.target !== null) o.target = a.target;
     if (a.promo) o.promo = a.promo;
+    if (a.piece) o.piece = a.piece;
     if (a.cap) o.cap = true;
     if (a.castle) o.castle = a.castle;
     if (a.ep) o.ep = true;
@@ -1185,7 +1236,7 @@ function PowerChess() {
   function encode(st) { return JSON.stringify(cloneState(st)); }
 
   function isInt(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
-  // `last` of a saved state; v1 'ward' / 'freeze' actions are still accepted there
+  // `last` of a saved state; v1 'ward' / 'freeze' and v2 'swap' actions are still accepted there
   function validAction(a) {
     if (!a || typeof a !== 'object' || !isInt(a.from, 0, 63)) return false;
     if (KIND_NAME.indexOf(a.t) < 0 && LEGACY.indexOf(a.t) < 0) return false;
@@ -1197,6 +1248,9 @@ function PowerChess() {
       if (!isInt(a.to, 0, 63) || !isInt(a.mid, 0, 63)) return false;
     } else if (a.t === 'pierce') {
       if (!isInt(a.to, 0, 63) || !isInt(a.over, 0, 63)) return false;
+    } else if (a.t === 'revive') {
+      if (!isInt(a.to, 0, 63)) return false;
+      if (a.piece !== undefined && !(typeof a.piece === 'string' && a.piece.length === 1 && 'NBRQ'.indexOf(a.piece) >= 0)) return false;
     } else if (!isInt(a.target, 0, 63)) return false;
     return true;
   }

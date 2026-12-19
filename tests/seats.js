@@ -1,10 +1,10 @@
-/* Node side of online seats (SPEC §4, protocol v:3) for the online tests: key pairs, and presence or saved games signed the
+/* Node side of online seats (SPEC §4, protocol v:4) for the online tests: key pairs, and presence or saved games signed the
    way the page signs them, so a test can play a seat that isn't a page (a stranger, an older or newer page, a forger
    holding a real seat's key). */
 'use strict';
 const { subtle } = globalThis.crypto;
 
-const PROTO = 3;
+const PROTO = 4;
 const CURVE = { name: 'ECDSA', namedCurve: 'P-256' };
 const SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 const b64u = (buf) => Buffer.from(buf).toString('base64url');

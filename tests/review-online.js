@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
-const { seat, signedPc, signedDoc, pageSeat } = require('./seats');
+const { seat, signedPc, signedDoc, pageSeat, PROTO } = require('./seats');
 
 const E = PowerChess();
 const PAGE = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
@@ -863,15 +863,15 @@ async function garbage() {
   const B = await friend('bo', { room: true, db: true }, errs);
   const junk = [
     { pc: 'KXQM' }, { pc: null }, { pc: [1, 2] },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: '1', s: 0, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'x', g: 1, s: 0, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: -1, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1.5, s: 0, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: 'x'.repeat(200000) } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: JSON.stringify({ b: '<img src=x onerror=window.__pwned=1>' }) } },
-    { pc: { v: 3, code: ['KXQM'], role: 'host', side: 'w', g: 1, s: 0, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'HOST', side: 'w', g: 1, s: 0, st: good } },
-    { pc: { v: 3, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, key: 'not a key', sig: 'not a signature' } }
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: '1', s: 0, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'x', g: 1, s: 0, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: 1, s: -1, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: 1.5, s: 0, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: 'x'.repeat(200000) } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: JSON.stringify({ b: '<img src=x onerror=window.__pwned=1>' }) } },
+    { pc: { v: PROTO, code: ['KXQM'], role: 'host', side: 'w', g: 1, s: 0, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'HOST', side: 'w', g: 1, s: 0, st: good } },
+    { pc: { v: PROTO, code: 'KXQM', role: 'host', side: 'w', g: 1, s: 0, st: good, key: 'not a key', sig: 'not a signature' } }
   ];
   junk.forEach((p, i) => hub.inject('junk' + i, p));
   await join(B.page, 'Bo', 'KXQM');
@@ -897,7 +897,7 @@ async function garbage() {
   await join(C.page, 'Cy', 'GGGG');
   await wait(1500);
   note('pane for an array doc', (await pane(C.page)).msg);
-  hub.put('games/GGGG', { v: 3, code: 'GGGG', g: 1, s: 0, st: 'not a state', host: { name: 'Ada', side: 'w' } });
+  hub.put('games/GGGG', { v: PROTO, code: 'GGGG', g: 1, s: 0, st: 'not a state', host: { name: 'Ada', side: 'w' } });
   await wait(800);
   check(L + ': a doc with a bad state does not seat the guest; pane says "unreadable"', /saved games: unreadable/.test((await pane(C.page)).msg), (await pane(C.page)).msg);
   const objHost = await seat();

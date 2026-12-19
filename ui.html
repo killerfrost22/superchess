@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Power Chess</title>
-<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills each turn. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
+<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -248,6 +248,11 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .plist button:hover{border-color:var(--brass)}
 .pips{display:inline-flex;gap:6px;align-items:center;padding:0 2px}
 .pips i{width:10px;height:10px;border-radius:2px;transform:rotate(45deg);background:var(--pw);box-shadow:0 0 0 2px var(--pw-soft),0 0 8px var(--pw-glow)}
+/* a large cost: two rows of five smaller diamonds, the width of five */
+.pblock{display:inline-grid;grid-template-columns:repeat(5,auto);gap:6px 5px;padding:2px 1px}
+.pblock i{width:8px;height:8px}
+.plist .pblock{gap:5px 4px;padding:1px 1px 0}
+.plist .pblock i{width:6px;height:6px}
 .pp-head{display:flex;align-items:center;gap:14px;margin-bottom:10px}
 .medal,.pp-sprite{flex:none;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 38% 30%,var(--crimson-hi),var(--crimson) 58%,var(--crimson-lo));box-shadow:inset 0 0 0 3px var(--brass),inset 0 0 0 6px rgb(0 0 0 / .2),0 12px 24px -14px rgb(80 10 20 / .8)}
 .pp-sprite{width:86px;height:86px}
@@ -547,9 +552,9 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
           <h3>Power meter</h3>
           <div class="bigmeter"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lbl">Example</span><span class="segs lg" id="ex-segs"></span><b class="pv">4</b></div>
           <ul>
-            <li>You gain 1 power at the start of each of your turns. White begins with 1 and Black with none.</li>
-            <li id="ex-capture">Capturing an enemy piece by any means (a move, en passant, Leap, Cannon or Pierce) gives 1 more. Convert takes no piece, so it gives none.</li>
-            <li>The meter holds 10. Using a power spends its cost, and you can only use a power you can afford.</li>
+            <li>Both sides begin with 1 power. A turn spent on a normal move earns 1 more; a turn spent on a power earns none.</li>
+            <li id="ex-capture">Capturing an enemy piece by any means (a move, en passant, Leap, Cannon or Pierce) gives 1 more. Convert and Revive take no piece, so they give none.</li>
+            <li>The meter holds 10. Using a power spends its cost, and you can only use a power you can afford. Revive takes the whole meter.</li>
           </ul>
         </article>
         <article class="card ex">
@@ -655,7 +660,7 @@ const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: '
 const CNAME = { w: 'White', b: 'Black' };
 const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const PROTO = 3; // online protocol v:3 (SPEC §4): rules version 2, signed seats; peers on another version are never adopted
+const PROTO = 4; // online protocol v:4 (SPEC §4): rules version 3, signed seats; peers on another version are never adopted
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const POW = {};
 const POWT = {};
@@ -927,9 +932,12 @@ function setSegs(el, n, animateFrom) {
     }
   }
 }
+/* one diamond per point of cost; a cost above 5 (Revive's full meter) is drawn as a block of rows of five */
 function setPips(el, n) {
   el.textContent = '';
-  for (let i = 0; i < n; i++) el.appendChild(document.createElement('i'));
+  const box = n > 5 ? document.createElement('span') : el;
+  if (box !== el) { box.className = 'pblock'; el.appendChild(box); }
+  for (let i = 0; i < n; i++) box.appendChild(document.createElement('i'));
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', 'Costs ' + n + ' power');
 }
@@ -993,7 +1001,7 @@ function buildGuide() {
   const nm = (t, d) => (POWT[t] && POWT[t].name) || d;
   const li = $('ex-capture');
   if (li) li.textContent = 'Capturing an enemy piece by any means (a move, en passant, ' + nm('leap', 'Leap') + ', ' + nm('cannon', 'Cannon') + ' or ' +
-    nm('pierce', 'Pierce') + ') gives 1 more. ' + nm('convert', 'Convert') + ' takes no piece, so it gives none.';
+    nm('pierce', 'Pierce') + ') gives 1 more. ' + nm('convert', 'Convert') + ' and ' + nm('revive', 'Revive') + ' take no piece, so they give none.';
   for (const p of E.POWERS || []) {
     if (!PNAME[p.piece]) continue;
     const art = document.createElement('article'); art.className = 'pcard';
@@ -1058,7 +1066,6 @@ function movePairs(a) {
     case 'charge': return [[a.from, a.to, 'charge']];
     case 'leap': return [[a.from, a.to, 'leap', a.mid]];
     case 'pierce': return [[a.from, a.to, 'pierce']];
-    case 'swap': return [[a.from, a.target, 'swap'], [a.target, a.from, 'swap']];
     default: return [];
   }
 }
@@ -1119,7 +1126,11 @@ function syncPieces(s, a) {
   void D.pieces.offsetWidth;
   D.pieces.classList.remove('instant');
   for (const m of moving) animateMove(m, anim);
-  if (anim) for (const n of created) { try { n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }); } catch (x) { /* ignore */ } }
+  if (anim) for (const n of created) {
+    // a revived piece appears with the ring that lands on its square (CONVERT timing, like a converted pawn)
+    const kf = a.t === 'revive' && pieceEls.get(a.to) === n ? [{ opacity: 0 }, { opacity: 0, offset: CONVERT.hold }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
+    try { n.animate(kf, kf.length > 2 ? { duration: CONVERT.ms, easing: 'ease-in-out' } : { duration: 240, easing: 'ease-out' }); } catch (x) { /* ignore */ }
+  }
 }
 function animateMove(m, anim) {
   const e = m.e;
@@ -1159,22 +1170,6 @@ function animateMove(m, anim) {
     } catch (x) { e.style.transition = ''; }
     return;
   }
-  if (m.kind === 'swap') {
-    const ghost = e.cloneNode(true);
-    ghost.classList.remove('moving');
-    ghost.style.transition = 'none';
-    ghost.style.transform = Tc(ax, ay);
-    D.pieces.appendChild(ghost);
-    e.style.transition = 'none';
-    e.style.transform = T(m.to);
-    try {
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).onfinish = () => ghost.remove();
-      const an = e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-in' });
-      an.onfinish = an.oncancel = () => { e.style.transition = ''; };
-    } catch (x) { ghost.remove(); e.style.transition = ''; }
-    setTimeout(() => ghost.remove(), 600);
-    return;
-  }
   if (m.kind === 'charge') { e.classList.add('slow'); setTimeout(() => e.classList.remove('slow'), 500); }
   e.style.transform = T(m.to);
 }
@@ -1200,9 +1195,10 @@ function playFx(a) {
     const [x1, y1] = fxPos(a.from), [xm, ym] = fxPos(a.mid), [x2, y2] = fxPos(a.to);
     const d = 'M' + x1 + ' ' + y1 + 'Q' + f1((x1 + xm) / 2) + ' ' + f1((y1 + ym) / 2 - 62) + ' ' + xm + ' ' + ym + 'Q' + f1((xm + x2) / 2) + ' ' + f1((ym + y2) / 2 - 62) + ' ' + x2 + ' ' + y2;
     h = '<path class="fx-arc" pathLength="100" d="' + d + '"/><path class="fx-arc core" pathLength="100" d="' + d + '"/><circle class="fx-node" cx="' + xm + '" cy="' + ym + '" r="10"/>' + (a.cap ? burst(x2, y2) : '');
-  } else if (a.t === 'convert' && isSq(a.target)) {
-    // a ring pulses out of the bishop, travels to the pawn and settles on it while the pawn changes colour
-    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.target);
+  } else if ((a.t === 'convert' && isSq(a.target)) || (a.t === 'revive' && isSq(a.to))) {
+    // a ring pulses out of the bishop (king), travels to the pawn (empty square) and settles on it while the pawn changes
+    // colour (the revived piece fades in)
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.t === 'revive' ? a.to : a.target);
     h = ring('fx-ring', x1, y1, 40) +
       '<g class="fx-cv" style="transform-origin:' + x1 + 'px ' + y1 + 'px;--dx:' + (x2 - x1) + 'px;--dy:' + (y2 - y1) + 'px">' +
       '<circle cx="' + x1 + '" cy="' + y1 + '" r="36"/><circle class="core" cx="' + x1 + '" cy="' + y1 + '" r="36"/></g>' +
@@ -1218,8 +1214,6 @@ function playFx(a) {
     h = '<path class="fx-lance" pathLength="100" d="' + d + '"/><path class="fx-lance core" pathLength="100" d="' + d + '"/>';
     if (isSq(a.over)) { const [xs, ys] = fxPos(a.over); h += '<rect class="fx-screen" x="' + (xs - 43) + '" y="' + (ys - 43) + '" width="86" height="86" rx="12"/>'; }
     h += burst(x2, y2, PIERCE.burst);
-  } else if (a.t === 'swap' && isSq(a.target)) {
-    for (const sq of [a.from, a.target]) { const [x, y] = fxPos(sq); h += ring('fx-ring', x, y, 44); }
   }
   if (!h) return;
   const g = document.createElementNS(SVGNS, 'g');
@@ -1448,7 +1442,7 @@ function statusInfo() {
     out.icon = t.result === '1-0' ? 'w' : t.result === '0-1' ? 'b' : s.turn;
     out.sub = t.result === '1/2-1/2' ? 'Result ½–½' : 'Result ' + String(t.result || '').replace('-', '–');
     if (t.reason === 'stalemate' && (t.result === '1-0' || t.result === '0-1')) {
-      // rules v2: stalemate is a win for the side that delivered it; say why
+      // stalemate is a win for the side that delivered it (since rules v2); say why
       const win = t.result === '1-0' ? 'w' : 'b';
       let why = CNAME[other(win)] + ' has no legal action left';
       if (!out.msg.includes(CNAME[win] + ' wins')) why += ', so ' + CNAME[win] + ' wins';
@@ -1601,7 +1595,7 @@ function renderCard() {
     let why = '';
     if (pow.t === 'charge' && moveMap.has(double)) why = E.name(ui.sel) + '–' + E.name(double) + ' is a free normal move.';
     else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
-    else if (!n) why = 'No legal targets for ' + pow.name + ' right now.';
+    else if (!n) why = noTargetWhy(s, pow);
     D.btnUse.hidden = false;
     D.btnCancel.hidden = true;
     D.btnUseLbl.textContent = 'Use ' + pow.name + ' (' + pow.cost + ')';
@@ -1610,12 +1604,27 @@ function renderCard() {
     D.ppWhy.textContent = why || (n === 1 ? '1 target available.' : n + ' targets available.');
   }
 }
-/* a saved game from rules version 1 may hold its old bishop / queen powers in the history: when the engine cannot
-   name one, the log still shows it the way that page did */
-const LEGACY_POWER = { ward: ['Ward', 'B'], freeze: ['Freeze', 'Q'] };
+/* why an affordable power has no target: Revive needs a captured piece to bring back and an empty square by the king */
+function noTargetWhy(s, pow) {
+  if (pow.t === 'revive') {
+    const me = s.turn;
+    if (![...(s.caps[other(me)] || '')].some((c) => 'NBRQ'.includes(U(c)) && colorOf(c) === me)) return 'None of your knights, bishops, rooks or queens has been captured.';
+    const f = ui.sel & 7, r = ui.sel >> 3;
+    let open = false;
+    for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) {
+      if (!(dr || df) || f + df < 0 || f + df > 7 || r + dr < 0 || r + dr > 7) continue;
+      if (s.b[(r + dr) * 8 + f + df] === '.') open = true;
+    }
+    if (!open) return 'There is no empty square next to your king.';
+  }
+  return 'No legal targets for ' + pow.name + ' right now.';
+}
+/* a saved game from an older rules version may hold its old powers in the history (v1: bishop Ward, queen Freeze;
+   v2: Royal swap): when the engine cannot name one, the log still shows it the way that page did */
+const LEGACY_POWER = { ward: ['Ward', 'B', '→'], freeze: ['Freeze', 'Q', '→'], swap: ['Swap', 'K', '↔'] };
 function legacyText(a) {
   const L = a && LEGACY_POWER[a.t];
-  return L && isSq(a.from) && isSq(a.target) ? L[0] + ' ' + L[1] + E.name(a.from) + '→' + E.name(a.target) : '?';
+  return L && isSq(a.from) && isSq(a.target) ? L[0] + ' ' + L[1] + E.name(a.from) + L[2] + E.name(a.target) : '?';
 }
 /* notation of the action that produced S[i] (cached per pair of encoded states) */
 function moveText(i) {
@@ -2027,7 +2036,7 @@ function codeProblem(v) {
   return '';
 }
 
-/* ---- seats (protocol v:3): each seat has a key pair and signs everything it publishes. A page locks its opponent's
+/* ---- seats (protocol v:4): each seat has a key pair and signs everything it publishes. A page locks its opponent's
    public key once (a host: the first guest that turns up; a guest: the host that seats it), and from then on only that
    key, or another tab of its own seat, moves the game on. The private key never leaves this browser: it is kept with the
    saved game and, per game code, in a small ring (SEATS), so this browser can come back to the game with the code. ---- */
@@ -2821,7 +2830,7 @@ function onPeers(ch) {
 }
 function ahead(a, b) { return a.g > b.g || (a.g === b.g && a.s > b.s); }
 
-/* ---- saved game doc: games/<CODE> = { v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }
+/* ---- saved game doc: games/<CODE> = { v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }
    by = the seat that wrote it last (its key is host.key or guest.key), opp = the key that seat has locked, sig = that seat's
    signature (sigText) ---- */
 function docRef(code) { return db.doc('games/' + code); }

@@ -7,9 +7,9 @@ artifact (its live room and saved games) and on any http(s) copy of the page, su
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
 Read these first:
-- `SPEC.md`: the rules (version 2), the engine API, the page behaviour and the online protocol. It is
+- `SPEC.md`: the rules (version 3), the engine API, the page behaviour and the online protocol. It is
   the source of truth for the rules.
-- `MODES.md`: the next planned feature (game modes, rules version 3). **Not started.**
+- `MODES.md`: the next planned feature (game modes, rules version 4). **Not started.**
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
 ## How the code fits together
@@ -34,12 +34,13 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
 - Squares are 0..63 with `sq = rank*8 + file`, so a1 = 0, h1 = 7, a8 = 56.
 - State is a plain JSON object treated as immutable: board string `b` (64 chars), `turn`, power `pw`,
   castling, en passant, clocks, `ply`, `last` and `end`. Callers never mutate it.
-- Actions are plain objects, either moves or powers. Examples: `{t:'convert', from, target}` and
-  `{t:'pierce', from, over, to, cap:true}`.
+- Actions are plain objects, either moves or powers. Examples: `{t:'convert', from, target}`,
+  `{t:'pierce', from, over, to, cap:true}` and `{t:'revive', from, to, piece}`.
 - The bot is negamax alpha-beta with iterative deepening, quiescence and an endgame mop-up term. The
   presets (depth, time, noise) are in SPEC.md.
 - Rules that surprise people: stalemate is a **win** for the side that delivers it. Powers never
-  capture a king. There is no threefold repetition rule.
+  capture a king. There is no threefold repetition rule. A turn spent on a power earns no power. The King's
+  Revive picks its piece from the position itself (SPEC.md §1), so it is deterministic: never use `Math.random` for it.
 
 ### The page and its runtime
 - **Standalone**: opened as a plain file, the page has no `window.claude`. Bot and two-player modes
@@ -57,19 +58,19 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
 
-### Online protocol (version 3)
+### Online protocol (version 4)
 - **Seats**: each seat has an ECDSA P-256 key pair (Web Crypto) and signs every update; each page locks its opponent's
   public key once (a host the first guest, a guest the host that seats it). Only that key, or another tab of the same
   seat, moves the game on; anyone else with the code only watches.
 - **Two transports**, both carrying the same game:
-  - live room presence: `{pc:{v:3, code, role:'host'|'guest', name, key, g, s, side, st, opp, sig}}`;
-  - a saved-game doc at `games/<CODE>`: `{v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t}`.
+  - live room presence: `{pc:{v:4, code, role:'host'|'guest', name, key, g, s, side, st, opp, sig}}`;
+  - a saved-game doc at `games/<CODE>`: `{v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t}`.
 - **Adopt rule**: from the opponent only its own actions for its own side since the state the page holds (`s + 1`, or
   an action and a resignation at `s + 2`), or a fresh new game (`g + 1` or `+ 2`); from another tab of the same seat,
   anything newer. At the same `g`/`s`, only a crossing with this page's last action: a resignation beats a move, and two
   resignations make a draw. SPEC.md §4 has every case.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
-  show a mismatch message instead of playing. MODES.md plans `v:4`.
+  show a mismatch message instead of playing. MODES.md plans `v:5`.
 
 ## Build and test
 
@@ -144,7 +145,7 @@ running Jekyll.
 ## Known issues and next steps
 
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
-  are specified but not built, and they need online protocol `v:4`.
+  are specified but not built, and they need online protocol `v:5`.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a
   resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
 - **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page

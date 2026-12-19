@@ -1,7 +1,11 @@
-# Power Chess — spec (rules version 2)
+# Power Chess — spec (rules version 3)
+
+Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
+the start of every turn), and both sides start with 1. King Royal swap → **Revive**. Online protocol `v:4`.
+Everything else unchanged.
 
 Version 2 changes (from version 1): Bishop Ward → **Convert**; Queen Freeze → **Pierce**; **stalemate is a win** for the side
-that delivers it (was a draw). Everything else unchanged.
+that delivers it (was a draw).
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side spends **power** (an energy meter, 0–10) to use them. Play vs a bot, two players on one
@@ -13,10 +17,10 @@ Standard chess board, setup and movement, with castling, en passant and promotio
 White moves first. On your turn you take exactly ONE action: a normal move, OR one power.
 
 ### Power meter
-- Each side has power 0..10 (cap 10).
-- At the start of each of your turns you gain +1. White starts the game with 1 (its first turn's gain);
-  Black starts with 0 and gains +1 when its first turn begins.
-- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon) gives the capturer +1 (cap 10).
+- Each side has power 0..10 (cap 10). Both sides start the game with 1.
+- A turn spent on a normal move earns +1 after the move. A turn spent on a power earns nothing.
+- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon, Pierce) gives the capturer +1, on top
+  of the +1 for a normal move. So a normal capture earns +2, a capture by a power +1 (cap 10).
 - Using a power spends its cost. You can only use a power you can afford.
 
 ### The six powers (one per piece type)
@@ -27,7 +31,15 @@ White moves first. On your turn you take exactly ONE action: a normal move, OR o
 | Bishop | **Convert** | 4 | An enemy **pawn** on a square diagonally adjacent to the bishop (one of the 4 touching diagonal squares) switches to your side, staying on its square. The bishop does not move. It now moves as YOUR pawn (your forward direction; if it stands on your pawn starting rank it may double-step; on your 7th rank it promotes on its next step). Not a capture (no +1 power), but it is irreversible, so it resets the 50-move clock. Legal only if your king is not in check afterwards (so it can remove a checking pawn). |
 | Rook | **Cannon** | 4 | The rook fires along one rank or file without moving. The first piece in that direction, if it is within 4 squares, is an enemy and is not a king, is destroyed. (If the first piece is a friend, a king, or further than 4 squares, there is no shot in that direction.) Counts as a capture (+1 power, resets the 50-move clock). |
 | Queen | **Pierce** | 3 | Along any of her 8 lines, the queen passes over empty squares, then jumps over exactly ONE piece of either colour (the *screen*, any piece including a king), then over any empty squares, and captures the next piece if it is an enemy non-king, moving onto its square. No range limit. Counts as a capture (+1 power, resets the 50-move clock). |
-| King | **Royal swap** | 3 | The king swaps squares with a friendly piece that is not a pawn, within 2 squares (Chebyshev ≤ 2). Allowed while in check. Using it forfeits all of that side's castling rights. |
+| King | **Revive** | 10 | Needs a full meter and spends all of it. One of your captured knights, bishops, rooks or queens (never a pawn), picked at random, comes back onto an empty square next to your king that you choose. Not a capture (no +1 power), but it is irreversible, so it resets the 50-move clock. Castling rights are kept. Legal only if your king is not in check afterwards (so in check it must block the check). |
+
+**Revive: which piece comes back.** Each captured knight, bishop, rook and queen of the mover is equally likely, but the
+position decides, so both online pages and the bot always agree and an Undo can't draw again:
+- the pool, in the order knights, bishops, rooks, queens: the mover's pieces among the captures of the opponent
+  (`caps.b` for White's pieces, `caps.w` for Black's; pawns don't count); `n` = its size (no Revive when 0);
+- `r` = the first number of `makeRng(b + ply)` (the board string, then the ply in decimal): FNV-1a 32-bit over that text,
+  then one mulberry32 step, as `bestAction`'s `seed` (§2);
+- the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
 ### Check, mate, draws
 - Check is defined by normal attacks only (pawn diagonals, knight jumps, sliding lines, king adjacency).
@@ -35,12 +47,13 @@ White moves first. On your turn you take exactly ONE action: a normal move, OR o
 - Any action (move or power) that leaves your own king in check is illegal.
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
 - **50-move rule**: 100 plies with no capture (any kind) and no pawn move (incl. Charge) → draw.
-- **Insufficient material**: K v K, K+B v K, K+N v K → draw.
+- **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back).
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
 
 ### Timing of effects (exact)
-- Turn change inside `apply()`: (1) perform the action; (2) switch side; (3) new side-to-move gains +1 power (cap 10).
+- Turn change inside `apply()`: (1) perform the action, paying a power's cost; (2) the mover gains +1 for a capture and +1
+  for a normal move (cap 10); (3) switch side. The side to move gains nothing when its turn begins.
 - There are no lasting effects any more (version 2 removed Ward and Freeze). `frz` and `wd` stay in the state for
   compatibility but are always `[]`; `decode()` of an old saved state clears them.
 
@@ -69,7 +82,7 @@ State (plain JSON-able object, treated as immutable by callers):
   wd: [],               // always empty since version 2 (kept for compatibility)
   half: number,         // 50-move clock in plies
   ply: number,          // plies played
-  caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters
+  caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters (a Revive takes its piece back out)
   last: Action | null,  // the action that produced this state
   end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign' } // only for resignation; '1/2-1/2' when both resigned at once (online)
 }
@@ -83,12 +96,16 @@ Actions (plain objects):
 { t:'convert', from /*bishop*/, target /*enemy pawn square*/ }
 { t:'cannon', from /*rook*/,   target }
 { t:'pierce', from /*queen*/,  over /*screen square*/, to, cap:true }
-{ t:'swap',   from /*king*/,   target }
+{ t:'revive', from /*king*/,   to /*empty square next to it*/, piece:'N'|'B'|'R'|'Q' }
 ```
 Promotion: `legalActions` returns one action per promotion piece (Q, R, B, N).
+Revive: `piece` is the uppercase type letter for both colours (like `promo`). `apply` and `notation` take the piece from
+the position (§1), whatever the action says; `isLegal` matches by t/from/to.
+A saved state's `last` may still be a v2 `{ t:'swap', from, target }` (or v1 `ward` / `freeze`): `decode` accepts it and
+`notation` names it ("Swap Ke1↔g1"), but it is never generated or applied.
 
 Functions on `api`:
-- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, swap:3}`; `MAXP` = 10
+- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}`; `MAXP` = 10
 - `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, text}` — display names/rules text (short, plain).
 - `newGame()` → state
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
@@ -99,19 +116,21 @@ Functions on `api`:
 - `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'fifty'|'material'|'resign'|null, check }`
 - `resign(state, side)` → new state with `end` set (ply + 1, everything else unchanged)
 - `notation(stateBefore, action)` → short text. Normal moves in SAN-like form ("e4", "Nxf7", "O-O", "exd6", "e8=Q", "+"/"#" suffix).
-  Powers: "Charge e4–e6", "Leap Nb1–c3–e4", "Leap Nb1–c3×e4", "Convert Bc4→d5", "Cannon Ra1×a5", "Pierce Qd1×d7", "Swap Ke1↔g1" (+ "+"/"#" suffix when it gives check/mate).
+  Powers: "Charge e4–e6", "Leap Nb1–c3–e4", "Leap Nb1–c3×e4", "Convert Bc4→d5", "Cannon Ra1×a5", "Pierce Qd1×d7", "Revive Ke1→Nd2" (+ "+"/"#" suffix when it gives check/mate).
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
-  up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time),
-  quiescence on captures of every kind (normal, en passant, Leap, Cannon,
-  Pierce; Leap ones only in its first two plies, since a capturing Leap pays for itself and chains of them would never
-  run out of power), Convert and queen promotions (Charge ones too), move ordering
-  (MVV-LVA, promotions, killer/history optional). `noise` = random centipawn jitter at the root for weaker
+  up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
+  to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
+  (normal, en passant, Leap, Cannon, Pierce; Leap ones only in its first two plies, since a capturing Leap costs only 1
+  net and chains of them run long), Convert, Revive (only in its first two plies, onto the first square next to the king
+  the enemy doesn't attack) and queen promotions (Charge ones too), move ordering (MVV-LVA, promotions, Revive after the
+  captures, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
   positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square
   tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate scores by distance.
+  The position key includes the captured pieces a Revive could bring back.
   An engine instance remembers the positions it was asked to search as one game line, and a search node equal to
   one of them inside the reversible window (no capture or pawn move since) scores as a draw, so the bot does not
   go round in circles. A root at or before a remembered ply (Undo, a new game) drops the remembered positions from
@@ -154,7 +173,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   (light from top-left) and a soft cast shadow. White = ivory with dark brown outline; black = deep ebony with a warm light edge.
 - Power effects (all CSS/SVG, off under `prefers-reduced-motion`): Charge = cyan streak; Leap = arc via the mid square;
   Convert = cyan ring pulses from the bishop to the pawn and the pawn cross-fades from enemy colours to yours; Cannon = beam from rook to target and a burst;
-  Pierce = cyan lance from the queen through the screen piece to the target, then the queen slides onto the target with a burst; Swap = both pieces cross-fade.
+  Pierce = cyan lance from the queen through the screen piece to the target, then the queen slides onto the target with a burst;
+  Revive = a cyan ring travels from the king to the target square and the revived piece fades in there.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red.
@@ -195,7 +215,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:3` (rules version 2, signed seats). A peer or saved game with the same code but a different `v` is
+Protocol version is `v:4` (rules version 3, signed seats; `v:3` was the same protocol under rules version 2). A peer or
+saved game with the same code but a different `v` is
 never adopted; the page shows "Your friend is on a different version of the page — both of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
@@ -209,7 +230,7 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 3, code, role, side, g, s, opp, st].join('|')`, where `role`/`side` are the writer's and `opp` is the key it
+  `['pc', 4, code, role, side, g, s, opp, st].join('|')`, where `role`/`side` are the writer's and `opp` is the key it
   has locked ('' before).
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
@@ -219,14 +240,14 @@ neither, the online pane says why and how to get access.
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:3, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', opp, sig } });
+  room.presence({ pc: { v:4, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
   `side`, `st`, `opp` and `sig` are sent once the page has a seat. Peers on this code are the opponent (other role,
   locked key), other tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or
   watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:3, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
+  `{ v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
   wrote it last (its key is `host.key` or `guest.key`), `opp` and `sig` that seat's, as in its presence (`t` = the
   writer's `Date.now()`, display only). Any signed-in viewer can read it; writing needs Contributor ("interact") access or
   above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
@@ -241,7 +262,7 @@ neither, the online pane says why and how to get access.
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
   ABCD"). The host picks a side (default White); `g=1, s=0`, st = a new game; it publishes and saves the game.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:3, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  L, O or numbers — check the code"), publishes `{pc:{v:4, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check

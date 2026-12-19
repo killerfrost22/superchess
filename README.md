@@ -16,8 +16,8 @@ the page has no online play.
 ## Rules in short
 
 Standard chess, with one change: on your turn you take exactly one action, either a normal
-move or one power you can afford. You gain +1 power at the start of each of your turns and
-+1 for every capture.
+move or one power you can afford. Both sides start with 1 power. A turn spent on a normal move
+earns +1 power, a turn spent on a power earns none, and every capture earns +1 more.
 
 | Piece  | Power      | Cost | Effect |
 |--------|------------|------|--------|
@@ -26,7 +26,7 @@ move or one power you can afford. You gain +1 power at the start of each of your
 | Bishop | Convert    | 4 | A diagonally touching enemy pawn switches to your side. |
 | Rook   | Cannon     | 4 | Destroy the first piece along a rank or file if it is an enemy within 4 squares. |
 | Queen  | Pierce     | 3 | Jump over exactly one piece and capture the enemy piece behind it. |
-| King   | Royal swap | 3 | Swap places with a friendly non-pawn piece within 2 squares. |
+| King   | Revive     | 10 | Spend a full meter to bring back one of your captured knights, bishops, rooks or queens, picked at random, next to your king. |
 
 Powers never capture a king. Stalemating your opponent wins the game. The full rules,
 including exact edge cases, are in [SPEC.md](SPEC.md).

@@ -1,11 +1,13 @@
-// Adversarial fuzz test for engine.js against SPEC §1–2 (rules version 2).
+// Adversarial fuzz test for engine.js against SPEC §1–2 (rules version 3).
 // Plays random self-play games (mixed uniformly random actions, power-biased random actions and
 // Easy-bot actions) and, after every action, compares the engine with an INDEPENDENT reference
 // implementation of the SPEC rules written below (legal action set, apply() result, status()).
 // It also checks the explicit invariants listed in the review brief.
 //
-// Rules version 2: Ward/Freeze are gone (frz/wd are always []), the bishop has Convert, the queen has
-// Pierce, and stalemate is a WIN for the side that delivered it.
+// Rules version 3: Ward/Freeze are gone (frz/wd are always []), the bishop has Convert, the queen has
+// Pierce, the king has Revive (full meter: a random captured N/B/R/Q comes back next to the king),
+// stalemate is a WIN for the side that delivered it, and only the mover gains power (+1 per capture,
+// +1 for a normal move).
 //
 // Phase 0 checks the reference itself against the standard perft numbers (powers off) and cross-checks
 // the engine's perft (powers off and on) with it.
@@ -31,8 +33,8 @@ function makeRng(seed) {
 /* ================================================================
  * Reference rules (written from SPEC.md only, independent of engine.js)
  * ================================================================ */
-const COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, swap: 3 };
-const POWER_TYPES = ['charge', 'leap', 'convert', 'cannon', 'pierce', 'swap'];
+const COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10 };
+const POWER_TYPES = ['charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'];
 const ACTION_TYPES = ['move'].concat(POWER_TYPES);
 const MAXP = 10;
 const FILE = sq => sq & 7, RANK = sq => sq >> 3;
@@ -46,6 +48,28 @@ const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [
 const KINGD = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+// Revive pool: the mover's captured N/B/R/Q (letters of the mover's case in the opponent's caps), listed
+// knights, bishops, rooks, queens. The piece is pool[floor(r * n)] with r from FNV-1a(b + ply) + one mulberry32 step.
+function refRevivePool(st) {
+  const s = st.turn, theirs = st.caps[opp(s)] || '';
+  const out = [];
+  for (const T of 'NBRQ') {
+    const L = s === 'w' ? T : T.toLowerCase();
+    for (const c of theirs) if (c === L) out.push(T);
+  }
+  return out;
+}
+function refReviveRandom(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 16777619); h >>>= 0; }
+  return makeRng(h)();
+}
+function refRevivePiece(st) {
+  const pool = refRevivePool(st);
+  if (!pool.length) return null;
+  return pool[Math.floor(refReviveRandom(st.b + String(st.ply)) * pool.length)];
+}
 
 function jumps(sq, deltas) {
   const out = [];
@@ -185,13 +209,9 @@ function refPseudo(st, opts) {
         if (st.cs.includes(qc) && b[home - 1] === '.' && b[home - 2] === '.' && b[home - 3] === '.' && b[home - 4] === rook &&
           !refAttacked(b, home - 1, o) && !refAttacked(b, home - 2, o)) out.push({ t: 'move', from: sq, to: home - 2 });
       }
-      if (p >= COST.swap) {
-        for (let t = 0; t < 64; t++) {
-          if (t === sq || cheb(sq, t) > 2 || colorOf(b[t]) !== s) continue;
-          const tt = typeOf(b[t]);
-          if (tt === 'P' || tt === 'K') continue;
-          out.push({ t: 'swap', from: sq, target: t });
-        }
+      if (p >= COST.revive) {
+        const piece = refRevivePiece(st);
+        if (piece) for (const t of jumps(sq, KINGD)) if (b[t] === '.') out.push({ t: 'revive', from: sq, to: t, piece });
       }
     }
   }
@@ -252,13 +272,17 @@ function refApply(st, a) {
     pw[s] -= COST.pierce; captured = b[a.to];
     b[a.to] = pc; b[a.from] = '.';
     dropRights([a.from, a.to]);
-  } else if (a.t === 'swap') {
-    pw[s] -= COST.swap;
-    const q = b[a.target]; b[a.target] = pc; b[a.from] = q;
-    cs = s === 'w' ? cs.replace('K', '').replace('Q', '') : cs.replace('k', '').replace('q', '');
+  } else if (a.t === 'revive') {
+    pw[s] -= COST.revive;
+    const T = refRevivePiece(st), L = s === 'w' ? T : T.toLowerCase();
+    b[a.to] = L;
+    const i = caps[o].lastIndexOf(L);
+    caps[o] = caps[o].slice(0, i) + caps[o].slice(i + 1);
+    half = 0;
+    dropRights([a.to]);
   }
-  if (captured) { half = 0; pw[s] = Math.min(MAXP, pw[s] + 1); caps[s] += captured; }
-  pw[o] = Math.min(MAXP, pw[o] + 1);
+  if (captured) { half = 0; caps[s] += captured; }
+  pw[s] = Math.min(MAXP, pw[s] + (captured ? 1 : 0) + (a.t === 'move' ? 1 : 0));
   return {
     st: { b: b.join(''), turn: o, pw, cs, ep, frz: [], wd: [], half, ply: st.ply + 1, caps },
     captured
@@ -326,6 +350,7 @@ function aKey(a) {
 module.exports = {
   ref: {
     COST, MAXP, POWER_TYPES, ACTION_TYPES, refAttacked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
+    refRevivePool, refRevivePiece,
     refPerft, refFromFEN, aKey, kingSq, between, sqName
   }
 };
@@ -383,6 +408,7 @@ function main() {
       }
       stats.perft++;
     }
+    check(canon(api.newGame().pw) === canon({ w: 1, b: 1 }), 'newGame starts both meters at 1');
     // with powers: from the start (both sides full) and from Kiwipete with full power
     const startFull = Object.assign({}, start, { pw: { w: 10, b: 10 } });
     const kiwiFull = Object.assign({}, kiwi, { pw: { w: 10, b: 10 } });
@@ -456,19 +482,33 @@ function main() {
     if (a.t === 'pierce') check(isCap, 'pierce always captures', st, a);
     if (a.t === 'convert') check(!isCap, 'convert is not a capture', st, a);
     const cost = a.t === 'move' ? 0 : COST[a.t];
-    // power changes exactly by the rules: mover pays the cost, +1 for a capture (Pierce: +1 -3; Convert: -4, no bonus)
-    check(got.pw[s] === Math.min(MAXP, st.pw[s] - cost + (isCap ? 1 : 0)),
+    // power changes exactly by the rules: mover pays the cost, +1 for a capture, +1 for a normal move, cap 10
+    // (Pierce: +1 -3; Convert: -4, no bonus; Revive: full meter spent -> 0)
+    check(got.pw[s] === Math.min(MAXP, st.pw[s] - cost + (isCap ? 1 : 0) + (a.t === 'move' ? 1 : 0)),
       'power changes exactly by the rules (mover ' + st.pw[s] + ' -> ' + got.pw[s] + ' for ' + a.t + (isCap ? ' with capture' : '') + ')', st, a);
-    check(got.pw[o] === Math.min(MAXP, st.pw[o] + 1), 'new side to move gains exactly +1 (cap 10)', st, a);
-    // 50-move clock: reset by any capture, any pawn move (incl. Charge) and by Convert; otherwise +1
-    const resets = isCap || a.t === 'charge' || a.t === 'convert' || (a.t === 'move' && typeOf(pc) === 'P');
+    if (a.t === 'revive') check(got.pw[s] === 0, 'revive empties the meter', st, a);
+    check(got.pw[o] === st.pw[o], 'the side that did not move gains nothing', st, a);
+    // 50-move clock: reset by any capture, any pawn move (incl. Charge), Convert and Revive; otherwise +1
+    const resets = isCap || a.t === 'charge' || a.t === 'convert' || a.t === 'revive' || (a.t === 'move' && typeOf(pc) === 'P');
     check(got.half === (resets ? 0 : st.half + 1), '50-move clock ' + (resets ? 'reset' : 'incremented') + ' (got ' + got.half + ')', st, a);
     check(got.ply === st.ply + 1 && got.turn === o, 'ply + 1 and turn switches', st, a);
-    check(got.caps[s].length === st.caps[s].length + (isCap ? 1 : 0) && got.caps[o] === st.caps[o], 'caps grows by one letter exactly on a capture', st, a);
+    if (a.t === 'revive') {
+      const L = s === 'w' ? a.piece : a.piece.toLowerCase(), i = st.caps[o].lastIndexOf(L);
+      check(i >= 0 && got.caps[o] === st.caps[o].slice(0, i) + st.caps[o].slice(i + 1) && got.caps[s] === st.caps[s],
+        'revive removes the last ' + L + ' from the opponent\'s caps and nothing else', st, a);
+    } else {
+      check(got.caps[s].length === st.caps[s].length + (isCap ? 1 : 0) && got.caps[o] === st.caps[o], 'caps grows by one letter exactly on a capture', st, a);
+    }
     if (isCap) check(got.caps[s].slice(-1).toUpperCase() === typeOf(st.b[capSq]), 'caps records the captured piece', st, a);
-    check(pieces(got.b) === pieces(st.b) - (isCap ? 1 : 0), 'piece count drops by one exactly on a capture', st, a);
+    check(pieces(got.b) === pieces(st.b) - (isCap ? 1 : 0) + (a.t === 'revive' ? 1 : 0), 'piece count drops by one exactly on a capture (+1 on revive)', st, a);
     const diff = [];
     for (let x = 0; x < 64; x++) if (got.b[x] !== st.b[x]) diff.push(x);
+    if (a.t === 'revive') {
+      check(typeOf(pc) === 'K' && colorOf(pc) === s && cheb(a.from, a.to) === 1 && st.b[a.to] === '.', 'revive: empty square next to the own king', st, a);
+      check(diff.length === 1 && diff[0] === a.to && got.b[a.to] === (s === 'w' ? a.piece : a.piece.toLowerCase()) && 'NBRQ'.includes(a.piece),
+        'revive places exactly the named N/B/R/Q on the target and changes nothing else', st, a);
+      check(got.ep === -1, 'revive clears en passant', st, a);
+    }
     if (a.t === 'convert') {
       check(cheb(a.from, a.target) === 1 && FILE(a.from) !== FILE(a.target) && RANK(a.from) !== RANK(a.target), 'convert target is diagonally adjacent', st, a);
       check(typeOf(pc) === 'B' && st.b[a.target] === (s === 'w' ? 'p' : 'P'), 'convert: own bishop on an enemy pawn', st, a);
@@ -521,6 +561,7 @@ function main() {
       if (a.t === 'leap') check(!!a.cap === (st.b[a.to] !== '.'), 'leap.cap flag correct', st, a);
       if (a.t === 'pierce') check(a.cap === true, 'pierce.cap flag is true', st, a);
       if (a.t === 'convert') check(!a.cap, 'convert has no cap flag', st, a);
+      if (a.t === 'revive') check(a.piece === refRevivePiece(st), 'revive.piece is the position\'s random pick', st, a);
       let got;
       try { got = api.apply(st, a); } catch (e) { fail('apply threw: ' + e.message, st, a); continue; }
       const exp = refApply(st, a).st;
@@ -531,14 +572,15 @@ function main() {
     // 2b. pseudo-legal powers that the reference rejects must be rejected by isLegal too (own king left in check)
     for (const a of refPseudo(st)) {
       if (rKeys.has(aKey(a))) continue;
-      if (a.t === 'convert' || a.t === 'pierce') {
+      if (a.t === 'convert' || a.t === 'pierce' || a.t === 'revive') {
         cv(a.t + ' rejected: own king would be in check');
         check(!api.isLegal(st, a), 'isLegal rejects a ' + a.t + ' that leaves the own king in check', st, a);
       }
     }
     // 3. notation never throws; suffixes consistent (sample)
     const sample = acts.length <= 12 ? acts : Array.from({ length: 12 }, () => acts[Math.floor(rng() * acts.length)]);
-    for (const a of acts) if ((a.t === 'convert' || a.t === 'pierce') && !sample.includes(a)) sample.push(a);
+    for (const a of acts) if ((a.t === 'convert' || a.t === 'pierce' || a.t === 'revive') && !sample.includes(a)) sample.push(a);
+    const s = st.turn;
     for (const a of sample) {
       let txt;
       try { txt = api.notation(st, a); } catch (e) { fail('notation threw: ' + e.message, st, a); continue; }
@@ -547,7 +589,14 @@ function main() {
       if (s2.reason === 'checkmate') check(/#$/.test(txt), 'notation ends with # on mate: ' + txt, st, a);
       else if (s2.check) check(/\+$/.test(txt), 'notation ends with + on check: ' + txt, st, a);
       else check(!/[+#]$/.test(txt), 'notation has no +/# without check: ' + txt, st, a);
-      const prefix = { charge: 'Charge ', leap: 'Leap N', convert: 'Convert B', cannon: 'Cannon R', pierce: 'Pierce Q', swap: 'Swap K' }[a.t];
+      const prefix = { charge: 'Charge ', leap: 'Leap N', convert: 'Convert B', cannon: 'Cannon R', pierce: 'Pierce Q', revive: 'Revive K' }[a.t];
+      if (a.t === 'revive') {
+        check(new RegExp('^Revive K' + sqName(a.from) + '→' + refRevivePiece(st) + sqName(a.to) + '[+#]?$').test(txt), 'revive notation "Revive Ke1→Nd2": ' + txt, st, a);
+        // the action's piece field is ignored: notation recomputes it
+        const other = 'NBRQ'.split('').find(x => x !== a.piece);
+        check(api.notation(st, Object.assign({}, a, { piece: other })) === txt, 'revive notation ignores the action\'s piece field', st, a);
+        if (s2.check) cv('revive giving check');
+      }
       if (prefix) check(txt.indexOf(prefix) === 0, 'power notation prefix ' + prefix + ': ' + txt, st, a);
       if (a.t === 'convert') check(new RegExp('^Convert B' + sqName(a.from) + '→' + sqName(a.target) + '[+#]?$').test(txt), 'convert notation "Convert Bc4→d5": ' + txt, st, a);
       if (a.t === 'pierce') check(new RegExp('^Pierce Q' + sqName(a.from) + '×' + sqName(a.to) + '[+#]?$').test(txt), 'pierce notation "Pierce Qd1×d7": ' + txt, st, a);
@@ -559,7 +608,7 @@ function main() {
       check(af.length === acts.filter(a => a.from === sq).length, 'actionsFrom agrees with legalActions', st);
     }
     // coverage of the tricky situations (so a PASS means they were actually exercised)
-    const s = st.turn, o = opp(s), ks = kingSq(st.b, s);
+    const o = opp(s), ks = kingSq(st.b, s);
     const inChkNow = refAttacked(st.b, ks, o);
     const startR = s === 'w' ? 1 : 6, seventhR = s === 'w' ? 6 : 1;
     if (acts.some(a => a.ep)) cv('en passant available');
@@ -568,7 +617,12 @@ function main() {
     if (acts.some(a => a.t === 'charge' && a.promo)) cv('charge promotion available');
     if (acts.some(a => a.t === 'leap' && a.cap)) cv('leap capture available');
     if (acts.some(a => a.t === 'cannon')) cv('cannon shot available');
-    if (acts.some(a => a.t === 'swap')) cv('swap available');
+    if (acts.some(a => a.t === 'revive')) {
+      cv('revive available');
+      if (s === 'b') cv('black revive available');
+      if (new Set(refRevivePool(st)).size > 1) cv('revive from a multi-type pool');
+      if (inChkNow) cv('revive blocks a check');
+    }
     for (const a of acts) {
       if (a.t === 'convert') {
         cv('convert available');
@@ -589,7 +643,7 @@ function main() {
       }
     }
     if (inChkNow && acts.length && acts.every(a => a.t !== 'move')) cv('in check and only powers answer it');
-    if (inChkNow && acts.some(a => a.t === 'swap')) cv('in check with a swap available');
+    if (inChkNow && st.pw[s] >= COST.revive && refRevivePool(st).length) cv('in check with a revive pool and full meter');
     // 5. status agrees with the reference
     const stt = api.status(st);
     const rs = refStatus(st, ref);
@@ -612,9 +666,12 @@ function main() {
     let st = api.newGame();
     // a third of the games start with full power for both sides to exercise every power early
     if (g % 3 === 1) st.pw = { w: 10, b: 10 };
+    // some games fill the meters again later so that Revive (which needs captured pieces) gets played
+    const refill = g % 5 === 2;
     const style = g % 4;   // 0: uniform random, 1: power-biased random, 2: random vs Easy bot, 3: Easy vs Easy with random sprinkles
     let ended = 'limit';
     for (let ply = 0; ply < MAX_PLIES; ply++) {
+      if (refill && ply > 0 && ply % 20 === 0) { st = JSON.parse(JSON.stringify(st)); st.pw = { w: 10, b: 10 }; }
       checkState(st);
       const acts = checkActions(st, rng);
       // deeper checks of the engine's internal make/unmake chain (used by perft and the search)
@@ -650,6 +707,7 @@ function main() {
         }
         a = pool[Math.floor(rng() * pool.length)];
       }
+      if (!useBot && acts.some(x => x.t === 'revive') && rng() < 0.5) a = acts.filter(x => x.t === 'revive')[0];
       stats.chosen[a.t] = (stats.chosen[a.t] || 0) + 1;
       st = api.apply(st, a);
       stats.plies++;
@@ -726,6 +784,21 @@ function main() {
         half: r() < 0.1 ? 100 : Math.floor(r() * 100), ply: 40 + Math.floor(r() * 40) * 2 + (turn === 'b' ? 1 : 0), caps: { w: '', b: '' }, last: null, end: null };
       // seeded set-ups are pointless without the power to use them
       if (r() < 0.5) st.pw[turn] = Math.max(st.pw[turn], 4);
+      if (r() < 0.35) st.pw[turn] = MAXP;
+      // captured pieces: mixed N/B/R/Q and pawns, sometimes empty, sometimes with wrong-case noise
+      const capsFor = (taker) => {
+        if (r() < 0.2) return '';
+        const victim = opp(taker);
+        let c = '';
+        const n = 1 + Math.floor(r() * 6);
+        for (let i = 0; i < n; i++) {
+          const T = pick('PPNBRQ'.split(''));
+          const wrong = r() < 0.1;
+          c += (victim === 'w') !== wrong ? T : T.toLowerCase();
+        }
+        return c;
+      };
+      st.caps = { w: capsFor('w'), b: capsFor('b') };
       // castling rights only where king and rook are home
       let cs = '';
       if (b[4] === 'K' && b[7] === 'R' && r() < 0.7) cs += 'K';
@@ -760,6 +833,8 @@ function main() {
       if (acts.length === 0) rcv(refAttacked(st.b, ks, opp(st.turn)) ? 'checkmate' : 'stalemate');
       if (acts.some(a => a.t === 'convert')) rcv('convert available');
       if (acts.some(a => a.t === 'pierce')) rcv('pierce available');
+      if (acts.some(a => a.t === 'revive')) rcv('revive available');
+      if (st.pw[st.turn] === MAXP && refRevivePool(st).length && refAttacked(st.b, ks, opp(st.turn))) rcv('in check with revive pool');
       if (i % 4 === 0) {
         const e2 = api.perft(st, 2), rr = refPerft(st, 2);
         check(e2 === rr, 'random position perft(2) = ' + e2 + ', reference ' + rr, st);
@@ -784,12 +859,18 @@ function main() {
     check(JSON.stringify(api.decode(api.encode(r))) === JSON.stringify(r), 'resigned state round-trips', r);
   });
 
-  // COST table and power list (v2)
+  // Revive must actually have been exercised
+  for (const k of ['revive available', 'black revive available', 'revive from a multi-type pool', 'revive blocks a check',
+    'revive giving check', 'in check with a revive pool and full meter']) check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  check(stats.chosen.revive > 0, 'coverage: no revive was ever played in a game');
+  check(rpCov['revive available'] > 0, 'coverage: no random position with a revive');
+
+  // COST table and power list (v3)
   guard('COST', () => {
     check(canon(api.COST) === canon(COST) && api.MAXP === MAXP, 'api.COST / MAXP match the SPEC: ' + JSON.stringify(api.COST));
     const pw = (api.POWERS || []).map(p => p.t + ':' + p.piece + ':' + p.cost).sort().join(',');
-    const want = [['charge', 'P'], ['leap', 'N'], ['convert', 'B'], ['cannon', 'R'], ['pierce', 'Q'], ['swap', 'K']].map(([t, pc]) => t + ':' + pc + ':' + COST[t]).sort().join(',');
-    check(pw === want, 'api.POWERS lists the six v2 powers with their pieces and costs: ' + pw);
+    const want = [['charge', 'P'], ['leap', 'N'], ['convert', 'B'], ['cannon', 'R'], ['pierce', 'Q'], ['revive', 'K']].map(([t, pc]) => t + ':' + pc + ':' + COST[t]).sort().join(',');
+    check(pw === want, 'api.POWERS lists the six v3 powers with their pieces and costs: ' + pw);
   });
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);

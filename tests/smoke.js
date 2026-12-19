@@ -53,6 +53,17 @@ const CONV = mk([
   'PPPP.PPP',
   'RN.QK.NR'
 ], { pw: { w: 8, b: 4 } });
+// White has a full meter and has lost a knight and a bishop (in Black's captures): Revive onto f1 or e2, next to the king.
+const REV = mk([
+  'r...k..r',
+  'ppp..ppp',
+  '...n....',
+  '........',
+  '........',
+  '....P...',
+  'PPPP.PPP',
+  'R.BQK..R'
+], { pw: { w: 10, b: 10 }, caps: { w: '', b: 'NB' } });
 // A v1 save (rules version 1): a local game with Ward and Freeze in its history, saved right after a Freeze.
 const V1_SAVE = JSON.stringify(require('./fixtures/v1-save.json'));
 
@@ -186,6 +197,7 @@ async function contrastReport(page, selectors) {
     await checkScreenMatches(page, E.newGame(), 'start');
     check('32 piece sprites', (await page.$$eval('#pieces .pc', (e) => e.length)) === 32);
     check('white power meter shows 1', (await text(page, '#panel-bottom .pv')) === '1');
+    check('black power meter shows 1', (await text(page, '#panel-top .pv')) === '1');
     await clickSq(page, 'e2');
     check('e2 selected', /selected/.test(await page.getAttribute('#sq-e2', 'aria-label')));
     check('e4 shows legal-move dot', /\bmv\b/.test(await classes(page, '#sq-e4')));
@@ -195,6 +207,7 @@ async function contrastReport(page, selectors) {
     check('history has 2 states after e4', await waitHist(page, 2));
     let s = await curState(page);
     check('e4 has white pawn, e2 empty', s.b[sq('e4')] === 'P' && s.b[sq('e2')] === '.');
+    check('e4 (a normal move) earns White 1 power, Black gains none', s.pw.w === 2 && s.pw.b === 1, s.pw);
     check('bot thinking shown', await visible(page, '#panel-top .thinking') || (await histLen(page)) >= 3);
     check('board locked while bot thinks', /locked/.test(await classes(page, '#board')) || (await histLen(page)) >= 3);
     check('bot replied', await waitHist(page, 3, 6000));
@@ -204,6 +217,7 @@ async function contrastReport(page, selectors) {
     const legal = E.legalActions(s1).some((a) => E.encode(E.apply(s1, a)) === d.history[2]);
     check('bot reply is a legal action', legal);
     check('thinking indicator gone', !(await visible(page, '#panel-top .thinking')));
+    check('meters show the engine power after the bot reply', (await text(page, '#panel-bottom .pv')) === String(s2.pw.w) && (await text(page, '#panel-top .pv')) === String(s2.pw.b) && s2.pw.w === 2, s2.pw);
     await checkScreenMatches(page, s2, 'after bot reply');
     const log = await page.$$eval('#moves li', (els) => els.map((e) => e.textContent));
     check('move log row 1 has e4 and a black move', log.length === 1 && /^1\.e4\S+/.test(log[0].replace(/\s+/g, '')), log);
@@ -218,18 +232,19 @@ async function contrastReport(page, selectors) {
     /* ---------- select each piece type ---------- */
     console.log('\n# Powers card for each piece type');
     // Play into a position where every piece is selectable: just inspect start-ish position after e4
-    const expect = { e4: ['Charge', 'pawn'], b1: ['Leap', 'knight'], f1: ['Convert', 'bishop'], a1: ['Cannon', 'rook'], d1: ['Pierce', 'queen'], e1: ['Royal swap', 'king'] };
+    const expect = { e4: ['Charge', 'pawn'], b1: ['Leap', 'knight'], f1: ['Convert', 'bishop'], a1: ['Cannon', 'rook'], d1: ['Pierce', 'queen'], e1: ['Revive', 'king'] };
     for (const [n, [pw, pn]] of Object.entries(expect)) {
       await clickSq(page, n);
       const name = await text(page, '#pp-name');
       const kicker = await text(page, '#pp-kicker');
       const btn = await text(page, '#btn-use-lbl');
-      const cost = E.COST[{ Charge: 'charge', Leap: 'leap', Convert: 'convert', Cannon: 'cannon', Pierce: 'pierce', 'Royal swap': 'swap' }[pw]];
+      const cost = E.COST[{ Charge: 'charge', Leap: 'leap', Convert: 'convert', Cannon: 'cannon', Pierce: 'pierce', Revive: 'revive' }[pw]];
       const pips = await page.$$eval('#pp-pips i', (e) => e.length);
       check(n + ' (' + pn + ') card shows ' + pw, name === pw && kicker.includes(pn) && btn === 'Use ' + pw + ' (' + cost + ')' && pips === cost, { name, kicker, btn, pips });
       const why = await text(page, '#pp-why');
       const disabled = await page.isDisabled('#btn-use');
       check(n + ' use button state has a reason when disabled', !disabled || why.length > 5, { disabled, why });
+      if (pw === 'Revive') check('Revive (cost 10) disabled at low power: "Not enough power: need 10, have 2."', disabled && why === 'Not enough power: need 10, have 2.' && pips === 10 && (await page.getAttribute('#pp-pips', 'aria-label')) === 'Costs 10 power', { disabled, why, pips });
       await clickSq(page, n); // deselect
     }
     check('idle card after deselect', await visible(page, '#pc-idle') && !(await visible(page, '#pc-piece')));
@@ -340,7 +355,7 @@ async function contrastReport(page, selectors) {
   });
 
   /* ---------- 2. powers through the UI ---------- */
-  await step('Powers: Charge, Convert, Leap, Cannon, Pierce, Swap via the UI', async () => {
+  await step('Powers: Charge, Convert, Leap, Cannon, Pierce, Revive via the UI', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'powers' });
     const data = saveData('local', [RICH]);
     const before = RICH;
@@ -463,19 +478,32 @@ async function contrastReport(page, selectors) {
     check('screen mark gone after firing', (await screenOf()).length === 0);
     await checkScreenMatches(page, s, 'after pierce');
 
-    // Swap
+    // Revive: a full meter but nothing captured yet, then a king hemmed in by its own pieces
     await seed(page, data);
     await clickSq(page, 'e1');
-    check('Royal swap card', (await text(page, '#pp-name')) === 'Royal swap' && (await text(page, '#btn-use-lbl')) === 'Use Royal swap (3)');
+    check('Revive card, full meter but no piece lost: disabled with its reason',
+      (await text(page, '#pp-name')) === 'Revive' && (await text(page, '#btn-use-lbl')) === 'Use Revive (10)' && await page.isDisabled('#btn-use') &&
+      (await text(page, '#pp-why')) === 'None of your knights, bishops, rooks or queens has been captured.', await text(page, '#pp-why'));
+    await seed(page, saveData('local', [Object.assign(E.newGame(), { pw: { w: 10, b: 1 }, caps: { w: '', b: 'R' } })]));
+    await clickSq(page, 'e1');
+    check('Revive with no empty square next to the king: says so', await page.isDisabled('#btn-use') && (await text(page, '#pp-why')) === 'There is no empty square next to your king.', await text(page, '#pp-why'));
+
+    // Revive: brings back the knight or bishop the position picks, on an empty square next to the king
+    await seed(page, saveData('local', [REV]));
+    await clickSq(page, 'e1');
+    check('Revive card ready', (await text(page, '#pp-name')) === 'Revive' && (await text(page, '#btn-use-lbl')) === 'Use Revive (10)' && !(await page.isDisabled('#btn-use')) && (await text(page, '#pp-why')) === '2 targets available.', await text(page, '#pp-why'));
     await page.click('#btn-use');
-    check('Swap targets d1 g1', JSON.stringify(await ptTargets(page)) === '["d1","g1"]', await ptTargets(page));
-    await clickSq(page, 'g1');
+    check('Revive targets e2 f1, cyan (empty squares next to the king)', JSON.stringify(await ptTargets(page)) === '["e2","f1"]', await ptTargets(page));
+    check('f1 announced as a Revive target', /^f1, empty, Revive target/.test(await page.getAttribute('#sq-f1', 'aria-label')), await page.getAttribute('#sq-f1', 'aria-label'));
+    const capsBefore = await page.$$eval('#panel-top .caps svg', (e) => e.length);
+    const rv = E.legalActions(REV).find((a) => a.t === 'revive' && a.to === sq('f1'));
+    await clickSq(page, 'f1');
     s = await curState(page);
-    check('Swap: king g1, knight e1', s.b[sq('g1')] === 'K' && s.b[sq('e1')] === 'N');
-    check('Swap: white castling rights gone', s.cs === 'kq', s.cs);
-    check('Swap: cost 3', s.pw.w === 7);
-    check('Swap logged', /Swap Ke1↔g1/.test(await text(page, '#moves')));
-    await checkScreenMatches(page, s, 'after swap');
+    check('Revive: the picked piece stands on f1, king stays on e1', s.b[sq('f1')] === rv.piece && s.b[sq('e1')] === 'K' && s.last.t === 'revive' && s.turn === 'b', { f1: s.b[sq('f1')], want: rv.piece });
+    check('Revive: spends the whole meter', s.pw.w === 0 && (await text(page, '#panel-bottom .pv')) === '0', s.pw);
+    check('Revive: taken off Black\'s captures', s.caps.b === 'NB'.replace(rv.piece, '') && (await page.$$eval('#panel-top .caps svg', (e) => e.length)) === capsBefore - 1, { caps: s.caps, capsBefore });
+    check('Revive logged in accent', new RegExp('Revive Ke1→' + rv.piece + 'f1').test(await text(page, '#moves')) && (await page.$$eval('#moves .mv.pw', (e) => e.length)) === 1, await text(page, '#moves'));
+    await checkScreenMatches(page, s, 'after revive');
     await ctx.close();
   });
 

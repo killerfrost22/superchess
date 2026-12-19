@@ -9,7 +9,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const PowerChess = require('../engine.js');
 const E = PowerChess();
-const { seat, signedPc } = require('./seats');
+const { seat, signedPc, PROTO } = require('./seats');
 
 const URL = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href; // PAGE=/abs/other.html to test a patched build
 const KEY = 'powerchess.v1';
@@ -208,8 +208,8 @@ async function scenario1() {
   check('create: code is 4 letters from ABCDEFGHJKMNPQRSTUVWXYZ', /^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/.test(code), code);
   check('create: dialog says "Share code XXXX — waiting for your friend"', msg === 'Share code ' + code + ' — waiting for your friend', msg);
   const hostPc = (await A.evaluate(() => window.__mock.mine())).pc || {};
-  check('create: host presence pc {v:3, code, role:host, side:w, name:Ada, g:1, s:0, key, sig}',
-    hostPc.v === 3 && hostPc.code === code && hostPc.role === 'host' && hostPc.side === 'w' && hostPc.name === 'Ada' && hostPc.g === 1 && hostPc.s === 0 &&
+  check('create: host presence pc {v:4, code, role:host, side:w, name:Ada, g:1, s:0, key, sig}',
+    hostPc.v === PROTO && hostPc.code === code && hostPc.role === 'host' && hostPc.side === 'w' && hostPc.name === 'Ada' && hostPc.g === 1 && hostPc.s === 0 &&
     typeof hostPc.key === 'string' && typeof hostPc.sig === 'string' && hostPc.opp === '', hostPc);
   let hostSt = null; try { hostSt = E.decode(hostPc.st); } catch (e) { /* */ }
   check('create: host presence st decodes to a new game', hostSt && hostSt.b === E.newGame().b && hostSt.ply === 0, hostPc.st && hostPc.st.slice(0, 80));
@@ -221,8 +221,8 @@ async function scenario1() {
   const joined = await until(B, () => document.getElementById('dlg-mode').hidden && /Waiting for Ada/.test(document.getElementById('st-msg').textContent), null, 5000);
   check('join: guest dialog closes and status says "Waiting for Ada"', joined, await statusLine(B));
   const guestFirst = (await A.evaluate(() => window.__mock.seen.map((x) => x.presence && x.presence.pc).filter(Boolean)))[0] || {};
-  check('join: guest first presence is {v:3, code, role:guest, name:Bo, g:0, s:0, key} (no side/st)',
-    guestFirst.v === 3 && guestFirst.code === code && guestFirst.role === 'guest' && guestFirst.name === 'Bo' && guestFirst.g === 0 && guestFirst.s === 0 && typeof guestFirst.key === 'string' && !('st' in guestFirst), guestFirst);
+  check('join: guest first presence is {v:4, code, role:guest, name:Bo, g:0, s:0, key} (no side/st)',
+    guestFirst.v === PROTO && guestFirst.code === code && guestFirst.role === 'guest' && guestFirst.name === 'Bo' && guestFirst.g === 0 && guestFirst.s === 0 && typeof guestFirst.key === 'string' && !('st' in guestFirst), guestFirst);
   await until(A, () => /Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 3000);
   check('join: host status "Your move" + "Playing Bo (online)"', /^Your move \| Playing Bo \(online\)$/.test(await statusLine(A)), await statusLine(A));
   check('join: guest sub-status "Playing Ada (online)"', /Playing Ada \(online\)/.test(await statusLine(B)), await statusLine(B));
@@ -422,12 +422,12 @@ async function scenario3() {
   check('setup: B joined', joined);
   const huge = '<img src=x onerror="window.__pwned=1">' + 'W'.repeat(200000);
   const garbage = [
-    ['evil-host', { pc: { v: 3, code, role: 'host', side: 'w', name: huge, g: 99, s: 99, st: '<script>window.__pwned=1</script>' } }],
-    ['evil-guest', { pc: { v: 3, code, role: 'guest', side: 'b', name: '<b onmouseover=alert(1)>Mallory</b>', g: 99, s: 99, st: '{"b":"garbage"}' } }],
-    ['evil-2kings', { pc: { v: 3, code, role: 'guest', side: 'b', name: ['x'], g: '7', s: null, st: JSON.stringify(Object.assign(E.newGame(), { b: 'KK' + E.newGame().b.slice(2) })) } }],
+    ['evil-host', { pc: { v: PROTO, code, role: 'host', side: 'w', name: huge, g: 99, s: 99, st: '<script>window.__pwned=1</script>' } }],
+    ['evil-guest', { pc: { v: PROTO, code, role: 'guest', side: 'b', name: '<b onmouseover=alert(1)>Mallory</b>', g: 99, s: 99, st: '{"b":"garbage"}' } }],
+    ['evil-2kings', { pc: { v: PROTO, code, role: 'guest', side: 'b', name: ['x'], g: '7', s: null, st: JSON.stringify(Object.assign(E.newGame(), { b: 'KK' + E.newGame().b.slice(2) })) } }],
     ['evil-str', { pc: '<script>window.__pwned=1</script>' }],
     ['evil-null', null],
-    ['evil-num', { pc: { v: 3, code, role: 'host', st: 12345, g: 1e9, s: -1, side: 'x', name: 42 } }],
+    ['evil-num', { pc: { v: PROTO, code, role: 'host', st: 12345, g: 1e9, s: -1, side: 'x', name: 42 } }],
     ['evil-v1', { pc: { v: 1, code, role: 'host', side: 'w', name: 'Old', g: 500, s: 0, st: E.encode(E.newGame()) } }],
     ['evil-v4', { pc: { v: 4, code, role: 'guest', side: 'b', name: 'New', g: 500, s: 9, st: E.encode(E.newGame()) } }]
   ];
@@ -784,13 +784,13 @@ async function scenario9() {
   check('guest + v1 host: the open dialog says it too', await until(B, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 2000), await B.textContent('#on-msg'));
   await until(B, () => !!window.__mock.mine().pc, null, 2000); // Join makes the seat's keys first, then announces itself
   const bPc = (await B.evaluate(() => window.__mock.mine())).pc || {};
-  check('guest + v1 host: not seated, nothing adopted', !bPc.side && !('st' in bPc) && bPc.v === 3 && (await pageBoard(B)) === E.newGame().b, bPc);
+  check('guest + v1 host: not seated, nothing adopted', !bPc.side && !('st' in bPc) && bPc.v === PROTO && (await pageBoard(B)) === E.newGame().b, bPc);
   await wait(9500);
   check('guest + v1 host: still the version message (not "No game found")', (await B.textContent('#st-msg')) === MISMATCH, await statusLine(B));
   await B.evaluate(() => window.__mock.remove('old-host'));
-  await B.evaluate((st) => window.__mock.inject('new-host', { pc: { v: 4, code: 'KXQM', role: 'host', side: 'b', name: 'Future', g: 1, s: 0, st } }), E.encode(E.newGame()));
-  check('guest + v4 host: same message, not adopted', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) && !((await B.evaluate(() => window.__mock.mine())).pc || {}).side, await statusLine(B));
-  await B.evaluate(() => window.__mock.remove('new-host'));
+  await B.evaluate((st) => window.__mock.inject('v3-host', { pc: { v: 3, code: 'KXQM', role: 'host', side: 'b', name: 'Rules v2', g: 1, s: 0, st } }), E.encode(E.newGame()));
+  check('guest + v3 host (rules v2 page): same message, not adopted', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) && !((await B.evaluate(() => window.__mock.mine())).pc || {}).side, await statusLine(B));
+  await B.evaluate(() => window.__mock.remove('v3-host'));
   // a host on that code (a seat that signs, like a page) whose game just ended in stalemate: adopted, and stalemate reads as
   // a win for White
   const smB = '.'.repeat(64).split(''); smB[E.sq('h8')] = 'k'; smB[E.sq('g6')] = 'K'; smB[E.sq('f7')] = 'Q';
