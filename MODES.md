@@ -1,5 +1,9 @@
 # Power Chess — game modes (rules version 4)
 
+**Status.** Engine: options in the state (A, without `pw`), Power Surge (B), Shuffle start (C) and `api.flag` (E) are
+built and tested in `tests/modes-engine.js`. Not started: the power draft (D, and `opt.pw`), the page's options and clocks
+(E, H), online `v:5` (F) and puzzles (G).
+
 Adds five options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
 
@@ -16,7 +20,8 @@ opt: {
 }
 ```
 - `api.newGame(opts?)` takes `{surge, shuffle, seed, pw, clock}`; missing fields take the defaults above. A state with no
-  `opt` (saved by v3) decodes to the defaults.
+  `opt` (saved by v3) decodes to the defaults. A state with every option at its default carries no `opt` at all, so a
+  standard game's encoding stays exactly v3's.
 - `legalActions` uses the mover's own `opt.pw[side]` map: each piece type has exactly ONE power per side.
 - `encode` must stay under 1500 bytes; encode `pw` compactly (e.g. one letter per piece type).
 

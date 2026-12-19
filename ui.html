@@ -829,6 +829,9 @@ function validState(s) {
   if (!isInt(s.half) || !isInt(s.ply) || s.ply < 0) return false;
   if (s.b.split('K').length !== 2 || s.b.split('k').length !== 2) return false;
   if (s.caps && (typeof s.caps.w !== 'string' || typeof s.caps.b !== 'string')) return false;
+  // game options and time-outs (MODES.md) are engine-only until the page offers them with online v:5:
+  // a state that uses them, from a peer or a save, is refused, so every game here is still rules version 3
+  if (s.opt || (s.end && s.end.reason !== 'resign')) return false;
   return true;
 }
 function safeDecode(str) {
