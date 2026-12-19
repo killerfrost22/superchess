@@ -1,0 +1,359 @@
+/* Online play from a web server (GitHub Pages): with no window.claude, an http(s) page gets the live room and saved games
+   from the relay (SPEC §4 "Relay"), MQTT over WebSockets to public brokers. Each page loads the built index.html over http
+   from a local server in its own browser context, and every WebSocket is routed (Playwright routeWebSocket) to in-process
+   fake MQTT brokers, one per relay broker, so nothing reaches the network. The brokers answer with different delays, so
+   the copies of each message arrive in a different order through each.
+   Usage: node tests/online-relay.js      ONLY=play,split to run some cases. Exit code 0 = all checks passed. */
+'use strict';
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const PowerChess = require('../engine.js');
+
+const E = PowerChess();
+const FILE = path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'));
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
+const HOSTS = ['broker.hivemq.com:8884', 'public.cloud.shiftr.io']; // the page's RELAY brokers
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- harness ---------------- */
+const results = [];
+function check(name, ok, detail) {
+  results.push({ name, ok: !!ok });
+  console.log((ok ? '  PASS ' : '  FAIL ') + name + (!ok && detail !== undefined ? '  -> ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''));
+  return !!ok;
+}
+function watchErrors(page, tag, sink) {
+  page.on('pageerror', (e) => sink.push(tag + ' pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') sink.push(tag + ' console: ' + m.text()); });
+}
+async function until(page, fn, arg, ms) {
+  try { await page.waitForFunction(fn, arg, { timeout: ms || 5000, polling: 50 }); return true; } catch (e) { return false; }
+}
+const txt = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
+const statusLine = async (page) => (await txt(page, '#st-msg')) + ' | ' + (await txt(page, '#st-sub'));
+const pane = (page) => page.evaluate(() => {
+  const t = (id) => { const el = document.getElementById(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; };
+  return { unavail: document.getElementById('on-unavail').hidden ? '' : t('on-unavail'), msg: document.getElementById('on-live').hidden ? '' : t('on-msg'), room: t('on-room'), db: t('on-db') };
+});
+async function pageBoard(page) {
+  return page.evaluate(() => {
+    const L = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
+    let b = '';
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const el = document.getElementById('sq-' + 'abcdefgh'[f] + (r + 1));
+      if (!el) return null;
+      const part = el.getAttribute('aria-label').split(', ')[1];
+      if (part === 'empty') b += '.'; else { const [c, p] = part.split(' '); b += c === 'white' ? L[p].toUpperCase() : L[p]; }
+    }
+    return b;
+  });
+}
+async function waitBoard(page, b, ms) {
+  return until(page, (want) => {
+    const L = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
+    let s = '';
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const el = document.getElementById('sq-' + 'abcdefgh'[f] + (r + 1));
+      if (!el) return false;
+      const part = el.getAttribute('aria-label').split(', ')[1];
+      if (part === 'empty') s += '.'; else { const [c, p] = part.split(' '); s += c === 'white' ? L[p].toUpperCase() : L[p]; }
+    }
+    return s === want;
+  }, b, ms || 6000);
+}
+const topName = (page) => txt(page, '#panel-top .pn');
+const bottomSide = (page) => page.evaluate(() => document.getElementById('panel-bottom').dataset.side);
+function act(state, t, from, to) {
+  const f = E.sq(from), x = E.sq(to);
+  const a = E.legalActions(state).find((y) => y.t === t && y.from === f && (y.to === x || y.target === x));
+  if (!a) throw new Error('test bug: no legal ' + t + ' ' + from + '-' + to);
+  return a;
+}
+async function clickMove(page, from, to) { await page.click('#sq-' + from); await page.click('#sq-' + to); }
+async function usePower(page, from, target) { await page.click('#sq-' + from); await page.click('#btn-use'); await page.click('#sq-' + target); }
+async function openOnline(page) {
+  if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await page.click('#btn-mode');
+  await page.click('#mo-online');
+}
+async function create(A, name) {
+  await openOnline(A);
+  await A.fill('#opt-name', name);
+  await A.click('#on-create');
+  const ok = await until(A, () => !document.getElementById('on-live').hidden, null, 12000);
+  return ok ? (await txt(A, '#on-code')) : '';
+}
+async function join(B, name, code) {
+  await openOnline(B);
+  await B.fill('#opt-name', name);
+  await B.fill('#opt-code', code);
+  await B.click('#on-join');
+  return until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000);
+}
+function noErrors(errs, label) { check(label + ': no page/console errors', errs.length === 0, errs.slice(0, 4)); }
+
+/* ---------------- fake MQTT 3.1.1 brokers: exact-topic subscriptions, retained messages, QoS 0 and 1 ---------------- */
+function frame(h, ...parts) {
+  const body = Buffer.concat(parts.map((p) => Buffer.from(p)));
+  const len = [];
+  let x = body.length;
+  do { let d = x % 128; x = Math.floor(x / 128); if (x) d |= 128; len.push(d); } while (x);
+  return Buffer.concat([Buffer.from([h, ...len]), body]);
+}
+const utf = (s) => { const b = Buffer.from(s, 'utf8'); return Buffer.concat([Buffer.from([b.length >> 8, b.length & 255]), b]); };
+class Broker {
+  constructor(host, latency) {
+    this.host = host; this.latency = latency;
+    this.conns = new Set(); this.retained = new Map(); this.blocked = new Set(); this.dials = {};
+  }
+  attach(ws, who) {
+    this.dials[who] = (this.dials[who] || 0) + 1;
+    if (this.blocked.has(who)) { ws.close().catch(() => {}); return; } // out of reach for this page
+    const c = { ws, who, subs: new Set(), buf: Buffer.alloc(0), open: true };
+    this.conns.add(c);
+    ws.onMessage((m) => { if (c.open) this.data(c, Buffer.isBuffer(m) ? m : Buffer.from(m)); });
+    ws.onClose(() => { c.open = false; this.conns.delete(c); });
+  }
+  send(c, buf) { setTimeout(() => { if (c.open) c.ws.send(buf); }, this.latency); }
+  data(c, chunk) {
+    const b = Buffer.concat([c.buf, chunk]);
+    let i = 0;
+    for (;;) {
+      let n = 0, mul = 1, j = i + 1, done = false;
+      while (j < b.length && j - i <= 4) { const d = b[j++]; n += (d & 127) * mul; mul *= 128; if (d < 128) { done = true; break; } }
+      if (!done || b.length - j < n) break;
+      this.packet(c, b[i], b.subarray(j, j + n));
+      i = j + n;
+    }
+    c.buf = Buffer.from(b.subarray(i));
+  }
+  packet(c, h, body) {
+    const type = h >> 4;
+    if (type === 1) this.send(c, Buffer.from([0x20, 2, 0, 0])); // CONNECT -> CONNACK
+    else if (type === 8) { // SUBSCRIBE -> SUBACK, then each topic's retained message
+      const topics = [];
+      for (let o = 2; o < body.length;) { const l = body.readUInt16BE(o); topics.push(body.toString('utf8', o + 2, o + 2 + l)); o += 3 + l; }
+      this.send(c, frame(0x90, body.subarray(0, 2), Buffer.alloc(topics.length)));
+      for (const t of topics) { c.subs.add(t); if (this.retained.has(t)) this.send(c, frame(0x31, utf(t), this.retained.get(t))); }
+    } else if (type === 10) { // UNSUBSCRIBE -> UNSUBACK
+      for (let o = 2; o < body.length;) { const l = body.readUInt16BE(o); c.subs.delete(body.toString('utf8', o + 2, o + 2 + l)); o += 2 + l; }
+      this.send(c, frame(0xb0, body.subarray(0, 2)));
+    } else if (type === 3) { // PUBLISH: kept if retained, handed to every subscriber (the sender too)
+      const l = body.readUInt16BE(0), t = body.toString('utf8', 2, 2 + l), qos = (h >> 1) & 3;
+      let o = 2 + l;
+      if (qos) { this.send(c, frame(0x40, body.subarray(o, o + 2))); o += 2; }
+      const payload = Buffer.from(body.subarray(o));
+      if (h & 1) { if (payload.length) this.retained.set(t, payload); else this.retained.delete(t); }
+      for (const d of this.conns) if (d.subs.has(t)) this.send(d, frame(0x30, utf(t), payload));
+    } else if (type === 12) this.send(c, Buffer.from([0xd0, 0])); // PINGREQ -> PINGRESP
+  }
+  kill(who) { for (const c of [...this.conns]) if (c.who === who) { c.open = false; this.conns.delete(c); c.ws.close().catch(() => {}); } }
+  doc(code) {
+    for (const [t, p] of this.retained) if (t.endsWith('/doc/games/' + code)) return JSON.parse(p.toString('utf8'));
+    return null;
+  }
+  holds(who) { return [...this.conns].some((c) => c.who === who); }
+}
+const freshBrokers = () => new Map(HOSTS.map((h, i) => [h, new Broker(h, i ? 15 : 45)]));
+const dialed = (brokers, who) => HOSTS.map((h) => brokers.get(h).dials[who] || 0);
+
+let browser, base;
+async function relayContext(who, brokers) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx.routeWebSocket(/.*/, (ws) => {
+    const b = brokers.get(new URL(ws.url()).host);
+    if (b) b.attach(ws, who); else ws.close().catch(() => {});
+  });
+  return ctx;
+}
+async function pair(brokers, errs) {
+  const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
+  const A = await ca.newPage(); watchErrors(A, 'A', errs);
+  const B = await cb.newPage(); watchErrors(B, 'B', errs);
+  await A.goto(base); await B.goto(base);
+  return { A, B, close: async () => { await ca.close(); await cb.close(); } };
+}
+
+/* ======================================================================
+   A short game between two pages through both brokers: create, join, moves both ways and a power, the saved game
+   on both brokers, the guest away and back, a resignation.
+   ====================================================================== */
+async function play() {
+  const L = 'play', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  let exp = E.newGame();
+  await wait(500);
+  check(L + ': a page that hasn\'t opened online play connects to nothing', dialed(brokers, 'A').concat(dialed(brokers, 'B')).every((n) => n === 0), [dialed(brokers, 'A'), dialed(brokers, 'B')]);
+
+  await A.click('#btn-mode');
+  check(L + ': the online choice offers codes (no "Requires the published page.")', (await txt(A, '#online-hint')) === 'Share a 4-letter code, or join with one.', await txt(A, '#online-hint'));
+  const code = await create(A, 'Ada');
+  check(L + ': A created a game with a valid code', /^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/.test(code), code);
+  if (!code) { noErrors(errs, L); await close(); return; }
+  const pa = await pane(A);
+  check(L + ': host pane says "Share code ' + code + ' — waiting for your friend"', pa.msg === 'Share code ' + code + ' — waiting for your friend', pa.msg);
+  check(L + ': host pane: live room "connected · only you have this page open"', pa.room === 'connected · only you have this page open', pa.room);
+  check(L + ': host pane: saved games "on"', pa.db === 'on', pa.db);
+  check(L + ': A connected to both brokers', HOSTS.every((h) => brokers.get(h).holds('A')), dialed(brokers, 'A'));
+  await A.click('#on-done');
+
+  const seated = await join(B, 'Bo', code);
+  check(L + ': B joins: dialog closes, "Waiting for Ada"', seated, await statusLine(B));
+  if (!seated) { noErrors(errs, L); await close(); return; }
+  check(L + ': B plays Black, board flipped', (await bottomSide(B)) === 'b');
+  check(L + ': A sees Bo', await until(A, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A));
+
+  exp = E.apply(exp, act(exp, 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  check(L + ': B "Your move"', await until(B, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000), await statusLine(B));
+  check(L + ': A "Waiting for Bo | Playing Bo (online)"', await until(A, () => document.getElementById('st-msg').textContent === 'Waiting for Bo' && document.getElementById('st-sub').textContent.startsWith('Playing Bo (online)'), null, 4000), await statusLine(A));
+  exp = E.apply(exp, act(exp, 'move', 'd7', 'd6'));
+  await clickMove(B, 'd7', 'd6');
+  check(L + ': A sees d7-d6', await waitBoard(A, exp.b), await pageBoard(A));
+  exp = E.apply(exp, act(exp, 'charge', 'e4', 'e6'));
+  await usePower(A, 'e4', 'e6');
+  check(L + ': B sees the Charge e4-e6', await waitBoard(B, exp.b), await pageBoard(B));
+
+  await B.click('#btn-mode');
+  check(L + ': guest pane: live room "connected · 2 people have this page open"', await until(B, () => document.getElementById('on-room').textContent === 'connected · 2 people have this page open', null, 4000), (await pane(B)).room);
+  await B.keyboard.press('Escape');
+  await wait(300);
+  for (const h of HOSTS) {
+    const env = brokers.get(h).doc(code), d = env && env.d;
+    check(L + ': ' + h + ' keeps the saved game games/' + code + ' as {d: {code, g:1, s:3, st, host Ada, guest Bo}, v, by}',
+      !!d && d.code === code && d.g === 1 && d.s === 3 && E.decode(d.st).b === exp.b && d.host && d.host.name === 'Ada' &&
+      d.guest && d.guest.name === 'Bo' && Number.isSafeInteger(env.v) && /^[a-z0-9]{6,16}$/.test(env.by), env && { v: env.v, by: env.by, g: d && d.g, s: d && d.s });
+  }
+
+  exp = E.apply(exp, act(exp, 'move', 'g8', 'f6'));
+  await clickMove(B, 'g8', 'f6');
+  check(L + ': A sees Ng8-f6', await waitBoard(A, exp.b), await pageBoard(A));
+
+  // B goes away, A moves, B comes back: a new page load picks the game up from the relay. (Routed sockets drop what a
+  // page sends while it unloads, so its 'bye' can't be seen here.)
+  await B.goto('about:blank');
+  exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  await clickMove(A, 'g1', 'f3');
+  await wait(400);
+  await B.goto(base);
+  check(L + ': B back: resynced the move it missed', await waitBoard(B, exp.b, 12000), await pageBoard(B));
+  check(L + ': B back: Black, "Your move"', await until(B, () => document.getElementById('st-msg').textContent === 'Your move' && document.getElementById('panel-bottom').dataset.side === 'b', null, 8000), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
+  await clickMove(B, 'b8', 'c6');
+  check(L + ': A sees Nb8-c6 after B came back', await waitBoard(A, exp.b), await pageBoard(A));
+
+  await B.click('#btn-resign');
+  await B.click('#dc-ok');
+  check(L + ': A "Bo resigned — you win"', await until(A, () => document.getElementById('st-msg').textContent === 'Bo resigned — you win', null, 6000), await statusLine(A));
+  noErrors(errs, L);
+  await close();
+}
+
+/* ======================================================================
+   Two pages that share only one broker still meet: A can't reach the first broker at all.
+   ====================================================================== */
+async function split() {
+  const L = 'split', errs = [], brokers = freshBrokers();
+  brokers.get(HOSTS[0]).blocked.add('A');
+  const { A, B, close } = await pair(brokers, errs);
+  let exp = E.newGame();
+  const code = await create(A, 'Ada');
+  check(L + ': A creates a game through the one broker it reaches', /^[A-Z]{4}$/.test(code), code);
+  if (!code) { noErrors(errs, L); await close(); return; }
+  check(L + ': A tried the first broker and is held only by the second', dialed(brokers, 'A')[0] >= 1 && !brokers.get(HOSTS[0]).holds('A') && brokers.get(HOSTS[1]).holds('A'), dialed(brokers, 'A'));
+  await A.click('#on-done');
+  check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B));
+  check(L + ': A sees Bo', await until(A, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A));
+  exp = E.apply(exp, act(exp, 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+  await clickMove(B, 'e7', 'e5');
+  check(L + ': A sees e7-e5', await waitBoard(A, exp.b), await pageBoard(A));
+  await wait(300);
+  const docs = HOSTS.map((h) => brokers.get(h).doc(code));
+  check(L + ': both brokers end up with the current game saved (s:2)', docs.every((env) => env && env.d.s === 2 && E.decode(env.d.st).b === exp.b), docs.map((env) => env && { v: env.v, s: env.d.s }));
+  noErrors(errs, L);
+  await close();
+}
+
+/* ======================================================================
+   A page whose connections drop says it is reconnecting, comes back by itself, and catches up with the move it missed.
+   ====================================================================== */
+async function drop() {
+  const L = 'drop', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  let exp = E.newGame();
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await close(); return; }
+  await A.click('#on-done');
+  check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'd2', 'd4'));
+  await clickMove(A, 'd2', 'd4');
+  check(L + ': B sees d2-d4', await waitBoard(B, exp.b), await pageBoard(B));
+  exp = E.apply(exp, act(exp, 'move', 'g8', 'f6'));
+  await clickMove(B, 'g8', 'f6');
+  check(L + ': A sees Ng8-f6', await waitBoard(A, exp.b), await pageBoard(A));
+
+  for (const b of brokers.values()) { b.blocked.add('B'); b.kill('B'); }
+  check(L + ': B says it is reconnecting', await until(B, () => document.getElementById('st-sub').textContent.startsWith('Reconnecting…'), null, 6000), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'c2', 'c4'));
+  await clickMove(A, 'c2', 'c4');
+  await wait(1500);
+  check(L + ': B hasn\'t seen c2-c4 while cut off', (await pageBoard(B)) !== exp.b);
+  for (const b of brokers.values()) b.blocked.delete('B');
+  check(L + ': B reconnects and catches up with c2-c4', await waitBoard(B, exp.b, 25000), await pageBoard(B));
+  check(L + ': B "Your move" again', await until(B, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e6'));
+  await clickMove(B, 'e7', 'e6');
+  check(L + ': A sees e7-e6 from the reconnected page', await waitBoard(A, exp.b), await pageBoard(A));
+  noErrors(errs, L);
+  await close();
+}
+
+/* ======================================================================
+   The page opened as a file keeps online play off and opens no connection.
+   ====================================================================== */
+async function file() {
+  const L = 'file', errs = [], brokers = freshBrokers();
+  const ctx = await relayContext('F', brokers);
+  const P = await ctx.newPage(); watchErrors(P, 'F', errs);
+  await P.goto(pathToFileURL(FILE).href);
+  await P.click('#btn-mode');
+  check(L + ': the online choice says "Requires the published page."', (await txt(P, '#online-hint')) === 'Requires the published page.', await txt(P, '#online-hint'));
+  await P.click('#mo-online');
+  check(L + ': the online pane says "Online play works on the published page."', (await pane(P)).unavail === 'Online play works on the published page.', (await pane(P)).unavail);
+  await wait(500);
+  check(L + ': no connection to any broker', dialed(brokers, 'F').every((n) => n === 0), dialed(brokers, 'F'));
+  noErrors(errs, L);
+  await ctx.close();
+}
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(FILE)); } else { res.writeHead(404); res.end(); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = 'http://127.0.0.1:' + server.address().port + '/';
+  browser = await chromium.launch();
+  const cases = { play, split, drop, file };
+  try {
+    for (const [name, fn] of Object.entries(cases)) {
+      if (ONLY.length && !ONLY.includes(name)) continue;
+      console.log('== ' + name);
+      await fn();
+    }
+  } catch (e) {
+    check('no harness exception', false, String(e && e.stack || e));
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  const failed = results.filter((r) => !r.ok);
+  console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed' + (failed.length ? '\nFAIL:\n' + failed.map((r) => '  ' + r.name).join('\n') : ''));
+  process.exit(failed.length ? 1 : 0);
+})();

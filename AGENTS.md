@@ -2,8 +2,9 @@
 
 Power Chess is an original chess variant: standard chess, plus every piece type has one power that
 costs energy from a 0–10 meter. It is a single self-contained web page. You can play the bot
-(Easy/Medium/Hard), two players on one device, or online with a friend. Online play only works when the
-page runs as a claude.ai artifact.
+(Easy/Medium/Hard), two players on one device, or online with a friend. Online play works on the claude.ai
+artifact (its live room and saved games) and on any http(s) copy of the page, such as GitHub Pages, through a relay
+over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
 Read these first:
 - `SPEC.md`: the rules (version 2), the engine API, the page behaviour and the online protocol. It is
@@ -43,6 +44,9 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
 ### The page and its runtime
 - **Standalone**: opened as a plain file, the page has no `window.claude`. Bot and two-player modes
   work; the online pane explains that online play needs the published page.
+- **Served over http(s) without claude.ai** (GitHub Pages, a local server): `relay()` gives the page
+  `use('room')` and `use('db')` with claude.ai's shapes, over public MQTT brokers. The rest of the online
+  code doesn't know the difference. Nothing connects until online play is opened.
 - **On claude.ai**: the page uses `window.claude.use('room')` (live presence) and
   `window.claude.use('db')` (saved games). Either may resolve `null`, and the page must keep working.
   Hot reload uses `window.claude?.hot`.
@@ -96,9 +100,11 @@ The suites that `npm test` runs:
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
+| `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped connections). |
 
 How the browser tests work:
-- They open `index.html` over `file://` in Playwright's Chromium.
+- They open `index.html` over `file://` in Playwright's Chromium, except `online-relay.js`, which serves it over http
+  from the test and routes its WebSockets to fake brokers, so no test reaches the network.
 - `tests/mock-claude.js` injects a fake `window.claude` for the online tests, configured by the page's
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
@@ -115,7 +121,8 @@ development. They may be stale; check one before relying on it.
 3. Rebuild index.html and run `npm test` before you commit. Commit ui.html, engine.js and index.html
    together.
 4. The page must stay a single file with no build-time dependencies beyond `build.js`. The only
-   external resource is Google Fonts (Cinzel, Alegreya Sans), and the page must still work without it.
+   external resources are Google Fonts (Cinzel, Alegreya Sans), which the page must work without, and the
+   relay's brokers on an http(s) page without claude.ai.
 5. Design:
    - colours: crimson housing `#6e0f1f`, ivory and walnut squares, and a cyan power accent (`#14b8c8`
      light, `#46e0ee` dark);
@@ -130,9 +137,9 @@ capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a re
 `index.html` and the owner publishes it.
 
 GitHub Pages serves the same `index.html` from `main` at https://killerfrost22.github.io/superchess/.
-It has no `window.claude`, so it offers the bot and two players on one device, not online play. Every
-push to `main` republishes it: push only a rebuilt, tested `index.html`. `.nojekyll` makes Pages serve
-the files as they are, without running Jekyll.
+It has no `window.claude`, so online play goes through the relay. Every push to `main` republishes it:
+push only a rebuilt, tested `index.html`. `.nojekyll` makes Pages serve the files as they are, without
+running Jekyll.
 
 ## Known issues and next steps
 

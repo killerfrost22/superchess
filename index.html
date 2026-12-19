@@ -3297,8 +3297,9 @@ const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated'
 const CUT_MSG = 'Online play stopped on this page — your game is kept here';
 const FULL_HOW = 'Only the two players who started it can play. Ask your friend to create a new game and send you its code.';
 const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
-/* online play signs every update (see "seats" below), so it needs Web Crypto (every current browser on an https page) */
-function hasPlatform() { return typeof window.claude?.use === 'function' && hasCrypto(); }
+/* online play signs every update (see "seats" below), so it needs Web Crypto (every current browser on an https page).
+   claude.ai gives the transports; any other http(s) page gets them from the relay (below). */
+function hasPlatform() { return (typeof window.claude?.use === 'function' || relayHere()) && hasCrypto(); }
 function roomUp() { return roomState === 'ready'; }
 function dbUp() { return dbState === 'ready'; }
 function anyUp() { return roomUp() || dbUp(); }
@@ -3474,10 +3475,338 @@ function ensureSeatKey() {
   }, () => { /* stays without a seat key: nothing it publishes is taken */ });
 }
 
+/* ---- relay (SPEC §4, "Relay"): a page served over http(s) without window.claude (GitHub Pages, a local server) gets the
+   live room and saved games from public MQTT brokers, behind the same use('room') / use('db') shapes as claude.ai's. It
+   connects to every RELAY broker at once and sends everything to each, so two pages meet on any broker both can reach.
+   A broker is as untrusted as any other player: what it carries is signed and checked exactly as on claude.ai. ---- */
+const RELAY = [
+  { url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { url: 'wss://public.cloud.shiftr.io', user: 'public', pass: 'public' } // shiftr.io's public instance, with its published login
+];
+const RELAY_BEAT = 20000;  // presence goes out again this often, so the others know the page is still open
+const RELAY_GONE = 75000;  // a page not heard from for this long has gone (a background tab sends less often)
+const RELAY_SETTLE = 1500; // a broker replays a saved game within this long of confirming the subscription
+const RELAY_ACK = 9000;    // a save that no broker has confirmed in this long has failed
+const RELAY_SKEW = 86400000; // a save stamped further ahead than this is dropped, so nobody can push the clock out of reach
+function relayHere() { return typeof window.claude?.use !== 'function' && /^https?:$/.test(location.protocol) && typeof WebSocket === 'function'; }
+/* one broker: MQTT 3.1.1 over a WebSocket, QoS 0 subscriptions and QoS 1 saves. It reconnects with back-off and subscribes
+   again; on.up(link) once a connection is accepted, on.down(link) when it drops, on.message(link, topic, bytes). */
+function mqttLink(cfg, clientId, on) {
+  const te = new TextEncoder(), td = new TextDecoder();
+  const L = { up: false };
+  const subs = new Map();  // topic -> called after every SUBACK for it (each reconnection subscribes again)
+  const asked = new Map(); // SUBSCRIBE packet id -> topic
+  const acks = new Map();  // QoS 1 PUBLISH packet id -> { ok, no }
+  let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0;
+  const nextId = () => (pid = pid % 65535 + 1);
+  const u16 = (v) => [v >> 8, v & 255];
+  const utf = (s) => { const b = te.encode(s), out = new Uint8Array(b.length + 2); out.set(u16(b.length)); out.set(b, 2); return out; };
+  function packet(h, ...parts) {
+    let n = 0;
+    for (const p of parts) n += p.length;
+    const head = [h];
+    for (let x = n; ; x >>>= 7) { head.push((x & 127) | (x > 127 ? 128 : 0)); if (x <= 127) break; }
+    const out = new Uint8Array(head.length + n);
+    out.set(head);
+    let o = head.length;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+  const send = (bytes) => { try { ws.send(bytes); } catch (x) { /* closing: onclose follows */ } };
+  function dial() {
+    let s;
+    try { s = new WebSocket(cfg.url, ['mqtt']); } catch (x) { retry(); return; }
+    ws = s;
+    s.binaryType = 'arraybuffer';
+    inbuf = new Uint8Array(0);
+    const slow = setTimeout(() => { if (!L.up) cut(s); }, 15000); // no CONNACK: start again
+    s.onopen = () => { if (ws === s) send(connectPacket()); };
+    s.onmessage = (ev) => { if (ws === s && ev.data instanceof ArrayBuffer) read(s, new Uint8Array(ev.data)); };
+    s.onclose = () => { clearTimeout(slow); cut(s); };
+  }
+  /* this connection is over (closed, unanswered or garbled): let it go at once, without waiting for a closing handshake
+     over a dead link, and dial again */
+  function cut(s) {
+    if (ws !== s) return;
+    s.onopen = s.onmessage = s.onclose = null;
+    try { s.close(); } catch (x) { /* already closed */ }
+    lost();
+  }
+  function connectPacket() {
+    let flags = 2; // clean session
+    const tail = [utf(clientId)];
+    if (cfg.user) { flags |= 128; tail.push(utf(cfg.user)); }
+    if (cfg.pass) { flags |= 64; tail.push(utf(cfg.pass)); }
+    return packet(0x10, utf('MQTT'), [4, flags, 0, 120], ...tail); // MQTT 3.1.1, keep-alive 120 s (background tabs ping once a minute)
+  }
+  function retry() { setTimeout(dial, wait * (0.75 + Math.random() / 2)); wait = Math.min(wait * 2, 30000); }
+  function lost() {
+    const was = L.up;
+    ws = null;
+    L.up = false;
+    clearInterval(beat);
+    asked.clear();
+    for (const a of acks.values()) a.no();
+    acks.clear();
+    if (was) on.down(L);
+    retry();
+  }
+  function read(s, chunk) {
+    lastIn = Date.now();
+    let b = chunk;
+    if (inbuf.length) { b = new Uint8Array(inbuf.length + chunk.length); b.set(inbuf); b.set(chunk, inbuf.length); }
+    let i = 0;
+    while (i < b.length) {
+      let n = 0, mul = 1, j = i + 1, done = false;
+      while (j < b.length && j - i <= 4) { const d = b[j++]; n += (d & 127) * mul; mul *= 128; if (d < 128) { done = true; break; } }
+      if (!done) { if (j - i > 4) { cut(s); return; } break; } // a malformed length, or the rest is still coming
+      if (b.length - j < n) break;
+      handle(s, b[i], b.subarray(j, j + n));
+      i = j + n;
+    }
+    inbuf = b.slice(i);
+  }
+  function handle(s, h, body) {
+    const type = h >> 4;
+    if (type === 2) { // CONNACK
+      if (body[1] !== 0) { cut(s); return; }
+      L.up = true;
+      wait = 1000;
+      pingAt = 0;
+      clearInterval(beat);
+      beat = setInterval(() => {
+        if (pingAt && lastIn < pingAt) { cut(s); return; } // nothing back since the last ping, a beat or more ago
+        pingAt = Date.now();
+        send(Uint8Array.of(0xc0, 0)); // PINGREQ
+      }, 20000);
+      for (const t of subs.keys()) subscribe(t);
+      on.up(L);
+    } else if (type === 3) { // PUBLISH
+      const tl = (body[0] << 8) | body[1];
+      const qos = (h >> 1) & 3;
+      let o = 2 + tl;
+      if (qos) { if (qos === 1) send(Uint8Array.of(0x40, 2, body[o], body[o + 1])); o += 2; } // PUBACK
+      on.message(L, td.decode(body.subarray(2, 2 + tl)), body.subarray(o));
+    } else if (type === 4) { // PUBACK
+      const k = (body[0] << 8) | body[1], a = acks.get(k);
+      if (a) { acks.delete(k); a.ok(); }
+    } else if (type === 9) { // SUBACK
+      const k = (body[0] << 8) | body[1], t = asked.get(k);
+      asked.delete(k);
+      if (t !== undefined && body[2] !== 0x80 && subs.has(t)) subs.get(t)();
+    }
+  }
+  function subscribe(t) { const k = nextId(); asked.set(k, t); send(packet(0x82, u16(k), utf(t), [0])); }
+  L.sub = (t, acked) => { subs.set(t, acked || (() => {})); if (L.up) subscribe(t); };
+  L.unsub = (t) => { if (subs.delete(t) && L.up) send(packet(0xa2, u16(nextId()), utf(t))); };
+  L.pub = (t, text, retain) => { if (L.up) send(packet(retain ? 0x31 : 0x30, utf(t), te.encode(text))); };
+  L.save = (t, text) => new Promise((ok, no) => {
+    if (!L.up) { no(); return; }
+    const k = nextId();
+    acks.set(k, { ok, no });
+    send(packet(0x33, utf(t), u16(k), te.encode(text))); // QoS 1, retained
+  });
+  dial();
+  return L;
+}
+let relayApi = null;
+function relay() {
+  if (relayApi) return relayApi;
+  // one namespace per site: https://killerfrost22.github.io/superchess/ -> powerchess/killerfrost22.github.io/superchess
+  const root = 'powerchess/' + (location.host + location.pathname.replace(/\/(index\.html)?$/, '')).replace(/[#+]/g, '_');
+  const ROOM = root + '/room', DOCS = root + '/doc/';
+  const me = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const ID = /^[a-z0-9]{6,16}$/;
+  const td = new TextDecoder();
+  const fail = (code, message) => Object.assign(new Error(message), { code });
+  const later = (fn) => setTimeout(fn, 0);
+  const call = (fn, arg) => { try { fn(arg); } catch (e) { setTimeout(() => { throw e; }, 0); } }; // a page handler's error surfaces; the relay goes on
+  let links = [];
+  const up = () => links.some((l) => l.up);
+  const ready = []; // use() answers waiting for the first broker
+
+  /* -- live room: a page says 'hello' on ROOM when a broker takes it (everyone answers with their 'state'), sends its
+     'state' again every RELAY_BEAT and 'bye' when it goes. Its messages are numbered, so the copy another broker brings,
+     or an older message arriving late, is dropped. -- */
+  let mine = {}, myAt = Date.now(), n = 0;
+  const peers = new Map(); // id -> { pt: presence as text, at: when it last changed, seen }
+  const heard = new Map(); // id -> { n: its last message number, seen } (kept a while after its 'bye')
+  const cbs = [];
+  const entry = (id, pt, at, isMe) => ({ peer: id, by: null, isMe, sameTab: isMe, kind: 'viewer', guest: false, presence: JSON.parse(pt), updatedAt: at });
+  const list = () => [entry(me, JSON.stringify(mine), myAt, true)].concat([...peers].map(([id, o]) => entry(id, o.pt, o.at, false)));
+  const emit = (joined, left, updated) => later(() => { const all = list(); for (const fn of cbs.slice()) call(fn, { peers: all, joined, left, updated }); });
+  const note = (t, p) => JSON.stringify(p ? { t, id: me, n: ++n, p } : { t, id: me, n: ++n });
+  const say = (t, p) => { const m = note(t, p); for (const l of links) l.pub(ROOM, m, false); };
+  function onRoom(text) {
+    let m;
+    try { m = JSON.parse(text); } catch (x) { return; }
+    if (!m || typeof m.id !== 'string' || !ID.test(m.id) || m.id === me || !Number.isSafeInteger(m.n)) return;
+    const h = heard.get(m.id), now = Date.now();
+    if (h ? m.n <= h.n : heard.size >= 2000) return; // already heard (another broker's copy), older, or a flood
+    heard.set(m.id, { n: m.n, seen: now });
+    const o = peers.get(m.id);
+    if (m.t === 'bye') { if (o) { peers.delete(m.id); emit([], [entry(m.id, o.pt, o.at, false)], []); } return; }
+    if ((m.t !== 'hello' && m.t !== 'state') || (!o && peers.size >= 200)) return;
+    const pt = JSON.stringify(m.p && typeof m.p === 'object' && !Array.isArray(m.p) ? m.p : {});
+    if (pt.length > 4096) return;
+    const at = o && o.pt === pt ? o.at : now;
+    peers.set(m.id, { pt, at, seen: now });
+    if (!o) emit([entry(m.id, pt, at, false)], [], []);
+    else if (o.pt !== pt) emit([], [], [entry(m.id, pt, at, false)]);
+    if (m.t === 'hello') say('state', mine);
+  }
+  function sweep() {
+    const now = Date.now();
+    for (const [id, o] of peers) if (now - o.seen > RELAY_GONE) { peers.delete(id); emit([], [entry(id, o.pt, o.at, false)], []); }
+    for (const [id, h] of heard) if (now - h.seen > 2 * RELAY_GONE) heard.delete(id);
+  }
+  const room = {
+    presence(patch) {
+      const next = Object.assign({}, mine);
+      for (const k of Object.keys(patch || {})) { if (patch[k] === null || patch[k] === undefined) delete next[k]; else next[k] = patch[k]; }
+      const text = JSON.stringify(next);
+      if (text.length > 4096) return Promise.reject(fail('invalid_argument', 'Presence is over 4 KiB'));
+      mine = JSON.parse(text);
+      myAt = Date.now();
+      emit([], [], [entry(me, text, myAt, true)]);
+      if (!up()) return Promise.reject(fail('unavailable', 'No relay is connected'));
+      say('state', mine);
+      return Promise.resolve();
+    },
+    peers: list,
+    onPeers(fn) {
+      cbs.push(fn);
+      later(() => { if (cbs.includes(fn)) { const all = list(); call(fn, { peers: all, joined: all.slice(), left: [], updated: [] }); } });
+      return () => { const i = cbs.indexOf(fn); if (i >= 0) cbs.splice(i, 1); };
+    },
+    connected: up
+  };
+
+  /* -- saved games: a document is a retained message on DOCS + path, {d: data, v, by}. v is a hybrid clock (the writer's
+     time, but always past every v it has seen), so the latest save wins on every page whichever broker brings it. A broker
+     that missed saves (it was out of reach) is sent the latest by the next page that finds its copy behind. -- */
+  let clock = 0;
+  const docs = new Map(); // path -> { path, topic, cur: {v, by, text} | null, known, cbs, gets, settle, held: Map(link -> {v, by}) }
+  const newer = (a, b) => !b || a.v > b.v || (a.v === b.v && a.by > b.by);
+  const snapOf = (D) => { const t = D.cur && D.cur.text; return { exists: !!t, data: () => (t ? JSON.parse(t).d : undefined), metadata: { fromCache: false, hasPendingWrites: false } }; };
+  const tell = (D) => { const s = snapOf(D); for (const fn of D.cbs) later(() => { if (D.cbs.has(fn)) call(fn, s); }); };
+  function docOf(path) {
+    let D = docs.get(path);
+    if (D) return D;
+    D = { path, topic: DOCS + path, cur: null, known: false, cbs: new Set(), gets: [], settle: 0, held: new Map() };
+    docs.set(path, D);
+    for (const l of links) l.sub(D.topic, () => subscribed(D, l));
+    return D;
+  }
+  /* a broker replays its copy just after it confirms the subscription: the first answer waits for that, and a broker
+     whose copy turns out to be behind is sent the latest */
+  function subscribed(D, l) {
+    if (!D.known && !D.settle) {
+      D.settle = setTimeout(() => {
+        D.settle = 0;
+        if (docs.get(D.path) !== D) return;
+        D.known = true;
+        tell(D);
+        for (const g of D.gets.splice(0)) g();
+      }, RELAY_SETTLE);
+    }
+    setTimeout(() => { if (docs.get(D.path) === D && l.up && D.cur && newer(D.cur, D.held.get(l))) { D.held.set(l, D.cur); l.pub(D.topic, D.cur.text, true); } }, RELAY_SETTLE);
+  }
+  function onDoc(D, l, text) {
+    let e;
+    try { e = JSON.parse(text); } catch (x) { return; }
+    if (!e || !e.d || typeof e.d !== 'object' || Array.isArray(e.d) || !Number.isSafeInteger(e.v) || e.v > Date.now() + RELAY_SKEW ||
+      typeof e.by !== 'string' || !ID.test(e.by)) return;
+    const env = { v: e.v, by: e.by, text };
+    clock = Math.max(clock, e.v);
+    if (l && newer(env, D.held.get(l))) D.held.set(l, env);
+    if (!newer(env, D.cur)) return;
+    D.cur = env;
+    if (D.known) tell(D);
+  }
+  function save(path, data) {
+    clock = Math.max(Date.now(), clock + 1);
+    const text = JSON.stringify({ d: data, v: clock, by: me });
+    if (text.length > 65536) return Promise.reject(fail('invalid_argument', 'The document is over 64 KiB'));
+    const live = links.filter((l) => l.up);
+    if (!live.length) return Promise.reject(fail('unavailable', 'No relay is connected'));
+    const D = docs.get(path);
+    if (D) onDoc(D, null, text);
+    return new Promise((ok, no) => {
+      let left = live.length, timer = 0, done = false;
+      const end = (f, x) => { if (!done) { done = true; clearTimeout(timer); f(x); } };
+      timer = setTimeout(() => end(no, fail('timeout', 'No relay confirmed the save')), RELAY_ACK);
+      for (const l of live) l.save(DOCS + path, text).then(() => end(ok), () => { if (--left === 0) end(no, fail('unavailable', 'The relays dropped the save')); });
+    });
+  }
+  function release(D) {
+    if (D.cbs.size || D.gets.length || docs.get(D.path) !== D) return;
+    docs.delete(D.path);
+    clearTimeout(D.settle);
+    for (const l of links) l.unsub(D.topic);
+  }
+  const whenKnown = (D, fn) => { if (D.known) later(fn); else D.gets.push(fn); };
+  const isDoc = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const db = {
+    doc(path) {
+      if (typeof path !== 'string' || !/^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(path)) throw fail('invalid_argument', 'Bad document path');
+      return {
+        get: () => new Promise((ok) => { const D = docOf(path); whenKnown(D, () => { ok(snapOf(D)); release(D); }); }),
+        set: (data) => (isDoc(data) ? save(path, data) : Promise.reject(fail('invalid_argument', 'Documents are objects'))),
+        update(patch) {
+          if (!isDoc(patch)) return Promise.reject(fail('invalid_argument', 'Documents are objects'));
+          const D = docOf(path);
+          return new Promise((ok, no) => whenKnown(D, () => {
+            const cur = D.cur && JSON.parse(D.cur.text).d;
+            release(D);
+            if (cur) save(path, Object.assign(cur, patch)).then(ok, no); else no(fail('not_found', 'No such document'));
+          }));
+        },
+        onSnapshot(fn) {
+          const D = docOf(path);
+          D.cbs.add(fn);
+          if (D.known) { const s = snapOf(D); later(() => { if (D.cbs.has(fn)) call(fn, s); }); }
+          return () => { D.cbs.delete(fn); release(D); };
+        }
+      };
+    }
+  };
+
+  function onMessage(l, topic, bytes) {
+    if (bytes.length > 65536) return;
+    if (topic === ROOM) onRoom(td.decode(bytes));
+    else if (topic.startsWith(DOCS) && bytes.length) { const D = docs.get(topic.slice(DOCS.length)); if (D) onDoc(D, l, td.decode(bytes)); }
+  }
+  function start() {
+    if (links.length) return;
+    links = RELAY.map((cfg) => mqttLink(cfg, 'pc-' + me, {
+      up(l) { l.pub(ROOM, note('hello', mine), false); while (ready.length) ready.shift()(); },
+      down(l) { for (const D of docs.values()) D.held.delete(l); },
+      message: onMessage
+    }));
+    for (const l of links) l.sub(ROOM);
+    setInterval(() => { if (up()) say('state', mine); sweep(); }, RELAY_BEAT);
+    addEventListener('pagehide', () => say('bye'));
+  }
+  relayApi = {
+    use(name) {
+      if (name !== 'room' && name !== 'db') return Promise.resolve(null);
+      start();
+      const api = name === 'room' ? room : db;
+      // answers once a broker takes the page (or after 10 s: the page then says it is reconnecting while the links retry)
+      return new Promise((ok) => { if (up()) ok(api); else { ready.push(() => ok(api)); setTimeout(() => ok(api), 10000); } });
+    }
+  };
+  return relayApi;
+}
+
 /* ---- asking for the transports: once each per page load; a null answer is final (the explanation says to reload) ---- */
 /* resolves { api } or { api: null, err } (null = not granted to this viewer; err = use() itself failed) */
 function useCap(name) {
-  try { return Promise.resolve(window.claude.use(name)).then((x) => ({ api: x || null, err: '' }), (e) => ({ api: null, err: errCode(e) })); } catch (x) { return Promise.resolve({ api: null, err: errCode(x) }); }
+  try {
+    const plat = typeof window.claude?.use === 'function' ? window.claude : relay();
+    return Promise.resolve(plat.use(name)).then((x) => ({ api: x || null, err: '' }), (e) => ({ api: null, err: errCode(e) }));
+  } catch (x) { return Promise.resolve({ api: null, err: errCode(x) }); }
 }
 function connectAll() { connectRoom(); connectDb(); }
 function connectRoom() {
@@ -4082,7 +4411,8 @@ function lookDetail(withSecs) {
 function joinSettled() { return settled(roomState) && settled(dbState) && !(dbUp() && (docInfo.state === 'looking' || docInfo.state === 'idle')); }
 function noGameYet() { return G.mode === 'online' && !ON.side && !ON.full && ON.slow && anyUp() && joinSettled(); }
 function noGameLine() {
-  return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (the owner can move the shared version forward in Share).';
+  return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (' +
+    (relayHere() ? 'reload it to get the latest' : 'the owner can move the shared version forward in Share') + ').';
 }
 function roomShort() {
   if (roomUp()) return reconnecting ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
@@ -4373,7 +4703,7 @@ function renderOnlinePane() {
 }
 function openModeDialog() {
   const set = G.settings;
-  D.onlineHint.textContent = hasPlatform() ? 'Share a 4-letter code, or join with one.' : 'Requires the published Claude page.';
+  D.onlineHint.textContent = hasPlatform() ? 'Share a 4-letter code, or join with one.' : 'Requires the published page.';
   for (const r of document.querySelectorAll('input[name=diff]')) r.checked = r.value === set.diff;
   for (const r of document.querySelectorAll('input[name=side]')) r.checked = r.value === set.sideChoice;
   for (const r of document.querySelectorAll('input[name=hostside]')) r.checked = r.value === set.hostSide;

@@ -123,7 +123,8 @@ Hard `{depth:5, timeMs:1500, noise:0}`.
 ## 3. Page (`index.html`, one file)
 
 Built by `node build.js`: inlines `engine.js` into `ui.html` at the marker `/*__ENGINE__*/` and writes `index.html`.
-No external requests except Google Fonts (fonts.googleapis.com / fonts.gstatic.com). No other libraries.
+No external requests except Google Fonts (fonts.googleapis.com / fonts.gstatic.com) and, on a page served over http(s)
+without `window.claude`, the relay's MQTT brokers once online play is opened (§4 "Relay"). No other libraries.
 
 ### Platform notes (claude.ai artifact page)
 - Runs in a sandboxed frame: no alert/confirm/prompt (build dialogs in-page), no downloads, no window.open.
@@ -135,8 +136,9 @@ No external requests except Google Fonts (fonts.googleapis.com / fonts.gstatic.c
 - Theme: the viewer sets `data-theme="dark"|"light"` or nothing (then prefers-color-scheme decides) on `<html>`. All three must read well.
   Use `:root{color-scheme:light dark; --x: light-dark(a,b)}` plus `:root[data-theme=light]{color-scheme:light}` and `:root[data-theme=dark]{color-scheme:dark}`.
 - Must work at 360–400px wide and ~700px wide beside a chat, with no sideways scroll; html/body height 100% (not 100vh).
-- Online play uses the `room` and `db` capabilities (see §4). `claude.use` may be missing entirely (opened as a local file) —
-  then the mode choice explains that the published Claude page is required, with no name or code fields. Offline modes still work.
+- Online play uses the `room` and `db` capabilities (see §4). Served over http(s) without `claude.use` (GitHub Pages, a
+  local server), the page gets them from the relay (§4 "Relay"). Opened as a local file it has neither: the mode choice
+  says "Requires the published page.", with no name or code fields. Offline modes still work.
 - Put the script last in body, wrap it in `{ }`, bind events in script, declare before use.
 - Play must be possible with the fallback fonts while Google Fonts loads. Loading the fonts must not move the board.
 
@@ -296,6 +298,27 @@ neither, the online pane says why and how to get access.
   takes, then publishes its game again. Moves made meanwhile go out through the saved game, or once the room is back.
 - Access lost while the page is open (`revoked`, `unauthenticated`): the page says what to do (ask whoever shared the page
   to share it again, or sign in), then reload.
+
+### Relay (a page served without claude.ai)
+A page served over http(s) without `window.claude` (https://killerfrost22.github.io/superchess/, or a local server) gets
+`use('room')` and `use('db')` with the same shapes from a relay over public MQTT 3.1.1 brokers (WebSockets, `RELAY` in
+ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects until online play is opened.
+- The page connects to every broker at once and sends everything to each, so two pages meet on any broker both reach. A
+  broker that drops is dialled again with back-off (1 s up to 30 s) and subscribed again; meanwhile `connected()` is false.
+- Topics live under `powerchess/<host><path>` (`powerchess/killerfrost22.github.io/superchess`), so every site has its
+  own room and saved games.
+- **Live room**: topic `…/room`, not retained. A page says `{t:'hello', id, n, p}` when a broker takes it (everyone answers
+  with their `state`), sends `{t:'state', id, n, p}` (its presence, at most 4 KiB) on every change and every 20 s, and
+  `{t:'bye', id, n}` on pagehide. `id` is random per page load; `n` counts up, so the second broker's copy and anything
+  older are dropped. A page not heard from for 75 s has gone.
+- **Saved games**: a document is the retained message on `…/doc/<path>`, `{d: data, v, by}`. `v` is the writer's clock,
+  always past every `v` it has seen; the highest `(v, by)` wins on every page, and a `v` more than a day ahead is dropped.
+  A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`). A document's first
+  answer waits 1.5 s after the subscription is confirmed, for the retained copy; a broker whose copy is behind is sent the
+  latest.
+- Anyone can publish to a public broker, so the relay is as untrusted as any other player: updates count only when signed
+  by a seat of the game, as on claude.ai. Someone can still flood or block the topics; then online play stalls, it can't
+  be cheated.
 
 ### What the page shows
 - Status: "Share code KXQM — waiting for your friend", "Playing Ada (online)", "Playing Ada through the saved game",

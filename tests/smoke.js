@@ -710,7 +710,7 @@ async function contrastReport(page, selectors) {
     await clickSq(page, 'e2'); await clickSq(page, 'e4');
     check('bot replied', await waitHist(page, 3, 6000));
     await page.click('#btn-mode');
-    check('the online choice names the published Claude page', /published Claude page/.test(await text(page, '#mo-online')));
+    check('the online choice names the published page', /Requires the published page/.test(await text(page, '#mo-online')), await text(page, '#mo-online'));
     await page.click('#mo-online');
     check('online unavailable note', await visible(page, '#on-unavail') && /published page/.test(await text(page, '#on-unavail')));
     check('no unusable name or code fields', await page.isHidden('#opt-name') && await page.isHidden('#opt-code'));
