@@ -6,9 +6,10 @@ Each side fills a power meter (0–10) and spends it on powers. Play against a b
 
 ## Play
 
-Open `index.html` in any modern browser. It is a single self-contained file: the bot and
-two players on one device work anywhere. Online play with a friend uses the claude.ai
-artifact runtime, so it only works on the published claude.ai page.
+Play it at **https://killerfrost22.github.io/superchess/**, or open `index.html` in any modern
+browser. It is a single self-contained file: the bot and two players on one device work anywhere.
+Online play with a friend uses the claude.ai artifact runtime, so it only works on the published
+claude.ai page, not on GitHub Pages.
 
 ## Rules in short
 

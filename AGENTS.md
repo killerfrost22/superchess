@@ -129,6 +129,11 @@ The live game is a claude.ai artifact that the owner publishes through Claude. T
 capabilities `room`, `db` and `ui`. Other agents cannot publish it: deliver a rebuilt, tested
 `index.html` and the owner publishes it.
 
+GitHub Pages serves the same `index.html` from `main` at https://killerfrost22.github.io/superchess/.
+It has no `window.claude`, so it offers the bot and two players on one device, not online play. Every
+push to `main` republishes it: push only a rebuilt, tested `index.html`. `.nojekyll` makes Pages serve
+the files as they are, without running Jekyll.
+
 ## Known issues and next steps
 
 - **Game modes (MODES.md)**: Power Surge, timed games, shuffled start, power draft and puzzles. These
