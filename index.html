@@ -51,6 +51,9 @@ html,body{height:100%}
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
+/* the player's own choice (theme button) beats the viewer's */
+:root[data-scheme=light]{color-scheme:light}
+:root[data-scheme=dark]{color-scheme:dark}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background-color:var(--ground);background-image:radial-gradient(1200px 560px at 50% -300px,var(--glow),transparent 72%);background-repeat:no-repeat;color:var(--ink);font:400 17px/1.5 var(--sans);font-variant-numeric:lining-nums;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
@@ -62,7 +65,7 @@ h1,h2,h3,p{margin:0}
 
 /* ---------- header ---------- */
 claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width:100%;padding:10px clamp(12px,2.6vw,28px);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand{flex:none;display:flex;align-items:center;gap:12px;margin-right:auto}
 .crest{width:42px;height:42px;flex:none;color:var(--pw)}
 .brand h1{font:700 clamp(32px,3.1vw,40px)/1 var(--serif);color:var(--crimson-ink);white-space:nowrap;letter-spacing:0}
 .tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -75,6 +78,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .btn.power:hover:not(:disabled){background:linear-gradient(#8ff0f7,var(--pw-hi));border-color:light-dark(#0f98a6,#33c4d1)}
 .btn.power:disabled{background:var(--card-2);border-color:var(--line-2);color:var(--ink-2);box-shadow:none;opacity:1}
 .btn.icon{padding:0;width:44px}
+#btn-theme{flex:none;margin:-1px 0} /* on the title's row it must not make the row taller than the 42px crest */
 .tb .chev{width:16px;height:16px;opacity:.7}
 #mode-label{overflow:hidden;text-overflow:ellipsis}
 
@@ -86,8 +90,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .log{grid-area:log}
 .board-col,.status,.powers,.log{width:var(--bw);justify-self:center}
 @media (min-width:960px){
-  /* Let the mode label shrink instead of wrapping the toolbar when the fonts change. */
-  .tools{flex:1 1 0;flex-wrap:nowrap;justify-content:flex-end}
+  /* One row: the mode label shrinks instead of wrapping the toolbar when the fonts change. */
+  claude-header{flex-wrap:nowrap;column-gap:6px}
+  .tools{flex-wrap:nowrap}
   .tb:not(.mode){flex:none}
   .play{--bw:clamp(420px,min(calc(100vw - 470px),calc(100svh - 200px)),860px);grid-template-columns:var(--bw) minmax(300px,360px);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"board status" "board card" "board log";justify-content:center;column-gap:28px;align-items:start;padding-top:8px;padding-bottom:10px}
   .board-col{gap:4px}
@@ -95,6 +100,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
   .status,.powers,.log{width:auto;justify-self:stretch}
   /* contain:size keeps the move list out of the grid's height: the log fills what the board column leaves and scrolls inside */
   .log{align-self:stretch;min-height:190px;overflow:hidden;contain:size}
+}
+/* room for the theme button beside the full toolbar: the mode button drops its icon, as on phones */
+@media (min-width:960px) and (max-width:1039px){
+  .tb.mode .mode-ic{display:none}
 }
 /* stacked layout: while a piece's power is shown, the Powers card sits right under the board */
 @media (max-width:959px){
@@ -355,7 +364,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 
 /* ---------- narrow ---------- */
 @media (max-width:959px){
-  .brand{flex-basis:100%}
+  /* the theme button shares the title's row; the game controls get a row of their own */
+  claude-header{column-gap:10px}
   .tools{flex-basis:100%;flex-wrap:nowrap}
 }
 @media (max-width:700px), (orientation:landscape) and (max-height:540px){
@@ -420,6 +430,10 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
+<script>
+/* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved dark theme never flashes light. */
+{ try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer or the system decides */ } }
+</script>
 </head>
 <body>
 <!--sprites:start-->
@@ -445,6 +459,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 2v3M14.5 2v3M9.5 19v3M14.5 19v3M2 9.5h3M2 14.5h3M19 9.5h3M19 14.5h3"/><path d="M12.8 8.4 9.8 12.6h3l-1.6 3"/></g></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.6 20c.7-3.7 3.2-5.6 6.4-5.6s5.7 1.9 6.4 5.6"/><circle cx="17.2" cy="9" r="2.6"/><path d="M16.8 14.4c2.5.2 4.1 2 4.7 4.8"/></g></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></g></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a7.5 7.5 0 0 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
 </svg>
 
 <claude-header>
@@ -452,6 +468,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
     <h1>Power Chess</h1>
   </div>
+  <button class="btn icon" id="btn-theme" type="button" title="Switch to dark theme" aria-label="Switch to dark theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-moon"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
     <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span id="mode-label">Medium bot</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
@@ -2056,7 +2073,7 @@ const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false,
 
 const D = {};
 ['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
-  'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic',
+  'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
   'dlg-mode', 'dm-close', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
@@ -4778,6 +4795,33 @@ function openModeDialog() {
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
 
+/* ================= theme ================= */
+// The viewer sets data-theme on <html>, or nothing and the system decides (SPEC §3). The theme button lays the player's
+// own choice over that as data-scheme, saved under THEME_KEY; the script in <head> applies it before the first paint.
+const THEME_KEY = 'powerchess.theme';
+const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function baseTheme() {
+  const t = document.documentElement.dataset.theme;
+  return t === 'light' || t === 'dark' ? t : darkMq && darkMq.matches ? 'dark' : 'light';
+}
+const shownTheme = () => document.documentElement.dataset.scheme || baseTheme();
+function renderTheme() {
+  const dark = shownTheme() === 'dark';
+  const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  D.btnTheme.title = label;
+  D.btnTheme.setAttribute('aria-label', label);
+  D.themeIc.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+}
+function toggleTheme() {
+  const want = shownTheme() === 'dark' ? 'light' : 'dark';
+  // Picking what the viewer or the system shows anyway drops the choice, so the page follows them again.
+  const own = want === baseTheme() ? '' : want;
+  if (own) document.documentElement.dataset.scheme = own;
+  else delete document.documentElement.dataset.scheme;
+  try { if (own) localStorage.setItem(THEME_KEY, own); else localStorage.removeItem(THEME_KEY); } catch (e) { /* storage unavailable: the choice lasts as long as this page */ }
+  renderTheme();
+}
+
 /* ================= events ================= */
 function bindEvents() {
   D.hit.addEventListener('click', (e) => {
@@ -4934,6 +4978,10 @@ function bindEvents() {
     }
   });
   if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));
+  D.btnTheme.addEventListener('click', toggleTheme);
+  // the viewer or the system may switch theme at any time: keep the button's label and icon in step
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', renderTheme);
+  new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
 /* ================= boot ================= */
@@ -4942,6 +4990,7 @@ function start(data) {
   buildCard();
   buildGuide();
   bindEvents();
+  renderTheme();
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
     // just reloading another tab must never replace the shared save.

@@ -154,6 +154,10 @@ without `window.claude`, the relay's MQTT brokers once online play is opened (§
   after the page's own tools; with no platform it is just an unknown inline element — style it `display:flex`).
 - Theme: the viewer sets `data-theme="dark"|"light"` or nothing (then prefers-color-scheme decides) on `<html>`. All three must read well.
   Use `:root{color-scheme:light dark; --x: light-dark(a,b)}` plus `:root[data-theme=light]{color-scheme:light}` and `:root[data-theme=dark]{color-scheme:dark}`.
+  The player can override it with the theme button: the choice goes on `<html>` as `data-scheme="dark"|"light"`, whose
+  `:root[data-scheme=…]` rules come after the `data-theme` ones and win. It is saved in localStorage under `powerchess.theme`
+  and applied by a small script in `<head>`, before the first paint. Picking the theme the viewer or the system shows
+  anyway drops the choice, so the page follows them again.
 - Must work at 360–400px wide and ~700px wide beside a chat, with no sideways scroll; html/body height 100% (not 100vh).
 - Online play uses the `room` and `db` capabilities (see §4). Served over http(s) without `claude.use` (GitHub Pages, a
   local server), the page gets them from the relay (§4 "Relay"). Opened as a local file it has neither: the mode choice
@@ -180,7 +184,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   king in check glows red.
 
 ### Layout
-- Top bar (`<claude-header>`): title "Power Chess", buttons: New game, mode switcher, Flip, Undo (bot/local only), Resign.
+- Top bar (`<claude-header>`): title "Power Chess", a theme button (a moon, "Switch to dark theme", or a sun, "Switch to
+  light theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode switcher, Flip, Undo
+  (bot/local only), Resign.
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.

@@ -942,6 +942,50 @@ async function contrastReport(page, selectors) {
     await ctx.close();
   });
 
+  await step('Theme button: dark on demand, kept after a reload, over the viewer\'s theme', async () => {
+    const LIGHT = 'rgb(251, 247, 242)', DARK = 'rgb(20, 10, 13)';
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
+    await ctx.addInitScript(STUB);
+    // the scheme on <html> when <body> first exists: a saved choice must be there before anything paints
+    await ctx.addInitScript(() => {
+      new MutationObserver((r, mo) => { if (document.body) { window.__schemeAtBody = document.documentElement.dataset.scheme || ''; mo.disconnect(); } }).observe(document, { childList: true, subtree: true });
+    });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push('theme pageerror: ' + e.message));
+    await page.goto(URL); await page.waitForSelector('#sq-e2');
+    const look = () => page.evaluate(() => ({
+      bg: getComputedStyle(document.body).backgroundColor, label: document.getElementById('btn-theme').getAttribute('aria-label'),
+      icon: document.getElementById('theme-ic').getAttribute('href'), saved: localStorage.getItem('powerchess.theme'), scheme: document.documentElement.dataset.scheme || ''
+    }));
+    let v = await look();
+    check('theme: system light reads light and the button offers dark', v.bg === LIGHT && v.label === 'Switch to dark theme' && v.icon === '#i-moon' && v.saved === null, v);
+    await page.click('#btn-theme');
+    v = await look();
+    check('theme: the button switches to dark and saves it', v.bg === DARK && v.label === 'Switch to light theme' && v.icon === '#i-sun' && v.saved === 'dark', v);
+    await page.reload(); await page.waitForSelector('#sq-e2');
+    v = await look();
+    check('theme: dark is kept after a reload', v.bg === DARK && v.label === 'Switch to light theme', v);
+    const early = await page.evaluate(() => window.__schemeAtBody);
+    check('theme: the saved choice is on <html> before <body> exists (no light flash)', early === 'dark', early);
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    v = await look();
+    check('theme: the player\'s dark beats the viewer\'s light', v.bg === DARK && v.label === 'Switch to light theme', v);
+    await page.click('#btn-theme');
+    v = await look();
+    check('theme: switching back to the viewer\'s light drops the saved choice', v.bg === LIGHT && v.saved === null && v.scheme === '', v);
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    v = await look();
+    check('theme: with no choice the page and the button follow the viewer', v.bg === DARK && v.label === 'Switch to light theme', v);
+    await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    v = await look();
+    check('theme: with no viewer theme either, the page and the button follow the system (light)', v.bg === LIGHT && v.label === 'Switch to dark theme', v);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.getElementById('btn-theme').getAttribute('aria-label') === 'Switch to light theme', null, { timeout: 3000 }).catch(() => {});
+    v = await look();
+    check('theme: the system turning dark turns the page and the button dark', v.bg === DARK && v.label === 'Switch to light theme', v);
+    await ctx.close();
+  });
+
   /* ---------- 9. sprites render ---------- */
   await step('Sprites resolve', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'sprites' });

@@ -241,6 +241,8 @@ async function layoutAudit(page) {
     out.bottomPanelVisible = pb.bottom <= vh + 0.5;
     const h1 = document.querySelector('claude-header h1');
     out.h1 = { fs: parseFloat(getComputedStyle(h1).fontSize), family: getComputedStyle(h1).fontFamily };
+    const hr = h1.getBoundingClientRect(), th = document.getElementById('btn-theme').getBoundingClientRect();
+    out.theme = { dy: Math.round(Math.abs((th.top + th.bottom) / 2 - (hr.top + hr.bottom) / 2)), left: Math.round(th.left), right: Math.round(th.right), w: Math.round(th.width), h: Math.round(th.height) };
     out.headerDisplay = getComputedStyle(document.querySelector('claude-header')).display;
     // text audit
     const tn = A.textNodes();
@@ -372,6 +374,7 @@ function reportContrast(label, rows) {
         check(name + ': header is flex', L.headerDisplay === 'flex', L.headerDisplay);
         check(name + ': title 32-44px', L.h1.fs >= 32 && L.h1.fs <= 44, L.h1.fs);
         check(name + ': title uses Cinzel', /Cinzel/.test(L.h1.family), L.h1.family);
+        check(name + ': theme button on the title\'s row, on screen, 44px', L.theme.dy <= 2 && L.theme.left >= 0 && L.theme.right <= w && L.theme.w >= 44 && L.theme.h >= 44, L.theme);
         check(name + ': no visible text below 13px', L.small.length === 0, L.small.slice(0, 8).join(' | '));
         check(name + ': no clipped text', L.clipped.length === 0, L.clipped.slice(0, 6).join(' | '));
         check(name + ': no overlapping text', L.overlaps.length === 0, L.overlaps.join(' | '));
