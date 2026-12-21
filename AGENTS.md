@@ -81,6 +81,7 @@ Setup (once):
 ```sh
 npm install                       # installs Playwright (exact version pinned in package.json)
 npx playwright install chromium   # browser used by the page tests
+npx playwright install webkit     # optional: Safari's engine, for PW_BROWSER=webkit
 ```
 
 | Command | What it does |
@@ -97,10 +98,15 @@ The suites that `npm test` runs:
 | `test-engine.js` | Engine API and rules, including perft counts for standard positions. |
 | `tests/edge-engine.js` | Hand-made edge cases for every power and end condition. |
 | `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`. |
+| `tests/playtest-engine.js` | The games from the playtest report, replayed move by move: every action it reported, both power meters after each ply and each Revive's piece. |
 | `tests/fuzz-engine.js` | Random games checked against an independent reference implementation of the rules. |
 | `tests/bot-engine.js` | Bot strength and speed per preset. Timing-sensitive: a slow machine may need longer limits. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
 | `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark. Writes `shots/`. |
+| `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
+| `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
+| `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
+| `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
@@ -109,10 +115,19 @@ The suites that `npm test` runs:
 How the browser tests work:
 - They open `index.html` over `file://` in Playwright's Chromium, except `online-relay.js`, which serves it over http
   from the test and routes its WebSockets to fake brokers, so no test reaches the network.
+- `PW_BROWSER=webkit` runs smoke, visual, playtest-page, release-page and a11y-page in WebKit instead (`tests/browser.js`
+  picks the browser; the online suites always use Chromium). WebKit follows Safari's default keyboard mode, where plain Tab
+  skips buttons, so smoke.js and visual.js press Option+Tab there, and the page must keep its own focus traps working
+  with plain Tab. Playwright's Firefox doesn't start on macOS 27 ("Could not find profile folder"); `PW_BROWSER=firefox`
+  works where it does.
 - `tests/mock-claude.js` injects a fake `window.claude` for the online tests, configured by the page's
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
   the same change.
+
+`tests/live-relay.js` plays a real online game on https://killerfrost22.github.io/superchess/ through the public brokers:
+host in Chromium, guest in WebKit, a third page watching, a guest reload, resignation and rematch. It needs the network,
+so `npm test` doesn't run it. Run it after a push: its first check fails until GitHub Pages serves the local `index.html`.
 
 Other scripts in `tests/` that `npm test` does not run are one-off probes and screenshot helpers from
 development. They may be stale; check one before relying on it.
@@ -146,8 +161,29 @@ It has no `window.claude`, so online play goes through the relay. Every push to 
 push only a rebuilt, tested `index.html`. `.nojekyll` makes Pages serve the files as they are, without
 running Jekyll.
 
+## Desktop build (`desktop/`)
+
+An Electron shell around the built page, for a future Steam release. Offline modes only (bot, two players on one
+device), no Steamworks yet. It has its own `package.json` (Electron and electron-builder, pinned) and reuses the root's
+Playwright for its test.
+- `desktop/scripts/copy-page.js` runs the root `build.js`, then copies `index.html` to `desktop/app/index.html`
+  (ignored by git). `npm start`, `npm run dist` and `npm test` all run it first.
+- `desktop/main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
+  desktop version yet." The renderer is sandboxed (context isolation, no Node, no preload), every permission is
+  denied, new windows are refused, links open in the system browser, and every request except `file:`, `blob:`,
+  `data:` and Google Fonts is cancelled. Saved games live in the app's localStorage under userData;
+  `POWERCHESS_USER_DATA` points userData elsewhere (the test uses it).
+- `cd desktop && npm install`, then `npm start` (run the app), `npm run dist` (an unsigned, unpacked app for this OS in
+  `desktop/dist/`, the folder form SteamPipe uploads) and `npm test` (`desktop/test.js`: Playwright's Electron
+  driver against `electron .` and, when `dist/` has one, the packaged app). `npm test` at the root doesn't run it.
+
 ## Known issues and next steps
 
+- **Steam release**: the desktop build has no Steamworks (app ID, depots, SteamPipe scripts, overlay, cloud saves: the
+  saves are in localStorage, so Steam Cloud needs a file save or a userData path rule), no icons, no code signing or
+  notarization, and no Electron fuses yet. Only the macOS arm64 build has been made and tested; Windows, Linux and
+  Steam Deck builds need their own runs. The fonts come from Google Fonts; bundling them (OFL) would make the app
+  fully offline.
 - **Game modes (MODES.md)**: the engine supports Power Surge, shuffled start and time-outs. Still to build: the page's
   options and clocks, the power draft, puzzles and online protocol `v:5`.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a

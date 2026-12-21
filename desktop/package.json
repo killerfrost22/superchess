@@ -1,0 +1,42 @@
+{
+  "name": "power-chess-desktop",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Power Chess desktop build: Electron wrapping the single-file page, offline modes only.",
+  "author": "killerfrost22",
+  "main": "main.js",
+  "scripts": {
+    "copy-page": "node scripts/copy-page.js",
+    "start": "node scripts/copy-page.js && electron .",
+    "dist": "node scripts/copy-page.js && electron-builder --dir",
+    "test": "node test.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.killerfrost22.powerchess",
+    "productName": "Power Chess",
+    "files": [
+      "main.js",
+      "app/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "mac": {
+      "target": "dir",
+      "category": "public.app-category.board-games",
+      "identity": null
+    },
+    "win": {
+      "target": "dir"
+    },
+    "linux": {
+      "target": "dir",
+      "category": "Game"
+    }
+  }
+}
