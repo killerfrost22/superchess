@@ -1,16 +1,19 @@
 // End-to-end smoke test for the built index.html (engine + UI together).
 // Run: node tests/smoke.js   (exits non-zero on any failure)
 'use strict';
-const { chromium } = require('playwright');
+const { launch, NAME } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const E = require('../engine.js')();
 
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-const SHOTS = path.resolve(__dirname, '../shots');
+const SHOTS = path.resolve(__dirname, '../shots', NAME === 'chromium' ? '' : NAME); // other browsers keep their own shots
 fs.mkdirSync(SHOTS, { recursive: true });
 const KEY = 'powerchess.v1';
+// WebKit follows Safari on macOS: plain Tab only reaches text fields and tabindex elements, Option+Tab reaches every
+// control (as plain Tab does with Full Keyboard Access on). Walk the controls with Option+Tab there.
+const TAB = NAME === 'webkit' ? 'Alt+Tab' : 'Tab';
 const STUB = () => { window.claude = { use: async (n) => null }; };
 
 let failures = 0, passes = 0;
@@ -80,7 +83,7 @@ async function newPage(browser, opts) {
   const tag = opts.tag || 'page';
   page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
   page.on('pageerror', (e) => errors.push(tag + ' pageerror: ' + e.message));
-  await page.goto(URL);
+  await page.goto(URL + (opts.query || ''));
   await page.waitForSelector('#sq-e2');
   return { ctx, page };
 }
@@ -184,7 +187,8 @@ async function contrastReport(page, selectors) {
 
 /* ================= main ================= */
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
+  console.log('browser: ' + NAME);
 
   /* ---------- 1. default load, first move, bot reply ---------- */
   await step('Load: fresh game vs Medium bot, e2-e4 by clicks, bot replies', async () => {
@@ -659,7 +663,7 @@ async function contrastReport(page, selectors) {
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     let id = '';
     for (let i = 0; i < 40; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(TAB);
       id = await page.evaluate(() => document.activeElement && document.activeElement.id);
       if (/^sq-/.test(id)) break;
     }
@@ -688,11 +692,24 @@ async function contrastReport(page, selectors) {
     await page.keyboard.press('Escape');
     check('Esc deselects', !/selected/.test(await page.getAttribute('#sq-g1', 'aria-label')));
     // dialog focus trap
-    await page.click('#btn-mode');
-    for (let i = 0; i < 25; i++) await page.keyboard.press('Tab');
-    check('focus trapped in mode dialog', await page.evaluate(() => document.getElementById('dlg-mode').contains(document.activeElement)));
+    // WebKit (like Safari on macOS) doesn't focus a button on click, so a mouse-opened dialog has no button to return
+    // focus to: open it from the keyboard there, as a keyboard user does.
+    if (NAME === 'chromium') await page.click('#btn-mode');
+    else { await page.focus('#btn-mode'); await page.keyboard.press('Enter'); }
+    for (let i = 0; i < 25; i++) await page.keyboard.press(TAB);
+    check('focus trapped in mode dialog', await page.evaluate(() => document.getElementById('dlg-mode').contains(document.activeElement)),
+      await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
     await page.keyboard.press('Escape');
     check('focus returns to mode button', (await page.evaluate(() => document.activeElement.id)) === 'btn-mode');
+    if (NAME === 'webkit') {
+      // Safari's default keyboard mode: plain Tab skips buttons, so the trap must move focus itself (SPEC §3: focus-trapped).
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#dlg-mode:not([hidden])');
+      const out = [];
+      for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); out.push(await page.evaluate(() => { const a = document.activeElement; return (a && a.id || a.tagName) + (document.getElementById('dlg-mode').contains(a) ? '' : ' (outside)'); })); }
+      check('Safari default Tab (no Full Keyboard Access) stays inside the mode dialog', out.every((s) => !/outside/.test(s)), out.join(' > '));
+      await page.keyboard.press('Escape');
+    }
     await ctx.close();
   });
 
@@ -746,6 +763,17 @@ async function contrastReport(page, selectors) {
     check('Join disabled', await page.isDisabled('#on-join'));
     await page.keyboard.press('Escape');
     check('game untouched', (await histLen(page)) === 3);
+    await ctx.close();
+  });
+
+  await step('Desktop shell (file:// with ?shell=desktop): online choice and note name the desktop version', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'desktop', stub: false, query: '?shell=desktop' });
+    await page.click('#btn-mode');
+    check('the online choice says "Not in the desktop version yet."', (await text(page, '#online-hint')) === 'Not in the desktop version yet.', await text(page, '#online-hint'));
+    await page.click('#mo-online');
+    check('the online note says "Online play isn\'t in the desktop version yet."', await visible(page, '#on-unavail') && (await text(page, '#on-unavail')) === 'Online play isn\'t in the desktop version yet.', await text(page, '#on-unavail'));
+    check('Create and Join disabled', (await page.isDisabled('#on-create')) && (await page.isDisabled('#on-join')));
+    await page.keyboard.press('Escape');
     await ctx.close();
   });
 

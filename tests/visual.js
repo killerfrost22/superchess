@@ -4,17 +4,21 @@
 //      node tests/visual.js --quick    (skips the full-page screenshots)
 // Screenshots go to shots/review-*.png. Every check prints "ok" or "FAIL"; "note" lines are measurements only.
 'use strict';
-const { chromium } = require('playwright');
+const { launch, NAME } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const E = require('../engine.js')();
 
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
-const SHOTS = path.resolve(__dirname, '../shots');
+const SHOTS = path.resolve(__dirname, '../shots', NAME === 'chromium' ? '' : NAME); // other browsers keep their own shots
 fs.mkdirSync(SHOTS, { recursive: true });
 const KEY = 'powerchess.v1';
 const QUICK = process.argv.includes('--quick');
+// WebKit follows Safari on macOS: plain Tab only reaches text fields and tabindex elements, Option+Tab reaches every
+// control (as plain Tab does with Full Keyboard Access on). Walk the controls with Option+Tab there.
+const TAB = NAME === 'webkit' ? 'Alt+Tab' : 'Tab';
+const SHIFT_TAB = NAME === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab';
 
 const VIEWPORTS = [[360, 740], [390, 844], [720, 900], [1280, 800], [1600, 1000]];
 const THEMES = ['light', 'dark', 'default']; // default = no data-theme on a system set to light: the page's own default (dark)
@@ -356,7 +360,8 @@ function reportContrast(label, rows) {
 
 /* ======================================================================= */
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
+  console.log('browser: ' + NAME);
   const t0 = Date.now();
 
   /* ---------- 1. screenshots + layout audit at every size and theme ---------- */
@@ -662,7 +667,7 @@ function reportContrast(label, rows) {
     await page.focus('#promo-Q');
     await shot(page, 'ux-promo-black-360');
     // Tab should stay in the picker (it is labelled a dialog)
-    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB); await page.keyboard.press(TAB); await page.keyboard.press(TAB); await page.keyboard.press(TAB);
     const inPicker = await page.evaluate(() => !!document.activeElement.closest('#promo'));
     check('Tab stays inside the promotion picker', inPicker, await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
     await ctx.close();
@@ -677,7 +682,7 @@ function reportContrast(label, rows) {
     let escaped = 0;
     const seen = new Set();
     for (let i = 0; i < 24; i++) {
-      await page.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab');
+      await page.keyboard.press(i % 5 === 4 ? SHIFT_TAB : TAB);
       const id = await page.evaluate(() => { const a = document.activeElement; return { inside: !!a.closest('#dlg-mode'), id: a.id || (a.name ? a.name + '=' + a.value : a.tagName), ring: (() => { const t = a.type === 'radio' ? a.nextElementSibling : a; const cs = getComputedStyle(t); return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2; })() }; });
       if (!id.inside) escaped++;
       seen.add(id.id + (id.ring ? '' : ' (no ring)'));
@@ -720,7 +725,7 @@ function reportContrast(label, rows) {
     const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'kb' });
     let landed = '';
     for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(TAB);
       landed = await page.evaluate(() => document.activeElement.id);
       if (/^sq-/.test(landed)) break;
     }
@@ -741,7 +746,7 @@ function reportContrast(label, rows) {
     await page.keyboard.press('Enter');
     // Tab to the Use button
     let onUse = false;
-    for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); if (await page.evaluate(() => document.activeElement.id === 'btn-use')) { onUse = true; break; } }
+    for (let i = 0; i < 6; i++) { await page.keyboard.press(TAB); if (await page.evaluate(() => document.activeElement.id === 'btn-use')) { onUse = true; break; } }
     check('Tab from the board reaches "Use Leap"', onUse);
     const dis = await page.isDisabled('#btn-use');
     note('Use Leap disabled now: ' + dis + ' (' + await txt(page, '#pp-why') + ')');
@@ -812,7 +817,7 @@ function reportContrast(label, rows) {
     const ringless = [];
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     for (let i = 0; i < 14; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(TAB);
       const f = await page.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return null; const cs = getComputedStyle(a); return { id: a.id || a.className, ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 }; });
       if (f && !f.ring) ringless.push(f.id);
     }
@@ -990,9 +995,9 @@ function reportContrast(label, rows) {
         check(width + ': board, Use Leap and seven distinct targets fit together', await fits('#board', '#btn-use', '#pp-why') && (await txt(page, '#pp-why')) === '7 targets available.');
         await page.press('#pp-rule', 'Enter');
         check(width + ': selected knight opens the Leap rule', await page.evaluate(() => document.activeElement.id === 'rule-leap'));
-        await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+        await page.keyboard.press(TAB); await page.keyboard.press('Enter');
         check(width + ': back to the selected knight', await page.evaluate(() => document.activeElement.id === 'sq-g1' && document.activeElement.getAttribute('aria-label').includes('selected')) && await fits('#board', '#btn-use'));
-        await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+        await page.keyboard.press(TAB); await page.keyboard.press('Enter');
         check(width + ': all seven Leap targets visible', await page.locator('#hit .pt').count() === 7 && await fits('#board'));
         for (const key of ['ArrowUp', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
         check(width + ': keyboard Leap reaches g3', /white knight/.test(await page.getAttribute('#sq-g3', 'aria-label')) && /Leap/.test(await txt(page, '#moves')));
@@ -1069,7 +1074,7 @@ function reportContrast(label, rows) {
 
   await step('Board focus ring is distinct from the power colour', async () => {
     const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'ring' });
-    for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); if (await page.evaluate(() => /^sq-/.test(document.activeElement.id))) break; }
+    for (let i = 0; i < 12; i++) { await page.keyboard.press(TAB); if (await page.evaluate(() => /^sq-/.test(document.activeElement.id))) break; }
     const r = await page.evaluate(() => {
       const hue = (c) => { const m = c.match(/[\d.]+/g).map(Number); const [r, g, b] = m.map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); const d = mx - mn; if (!d) return { h: 0, s: 0 }; let h; if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; const l = (mx + mn) / 2; return { h: Math.round(h), s: Math.round(d / (1 - Math.abs(2 * l - 1)) * 100) / 100 }; };
       const sqc = getComputedStyle(document.activeElement).outlineColor;

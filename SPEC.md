@@ -173,6 +173,9 @@ without `window.claude`, the relay's MQTT brokers once online play is opened (§
 - Online play uses the `room` and `db` capabilities (see §4). Served over http(s) without `claude.use` (GitHub Pages, a
   local server), the page gets them from the relay (§4 "Relay"). Opened as a local file it has neither: the mode choice
   says "Requires the published page.", with no name or code fields. Offline modes still work.
+  The desktop shell opens the file with the query `shell=desktop`; only then (a file:// page with no platform) the choice says
+  "Not in the desktop version yet." and the online pane "Online play isn't in the desktop version yet." Over http(s) the
+  query changes nothing.
 - Put the script last in body, wrap it in `{ }`, bind events in script, declare before use.
 - Play must be possible with the fallback fonts while Google Fonts loads. Loading the fonts must not move the board.
 
@@ -192,7 +195,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Revive = a cyan ring travels from the king to the target square and the revived piece fades in there.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
-  king in check glows red.
+  king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
+  each highlight with system-colour outlines and shapes (power targets as diamonds or dashed frames), never colour alone.
 
 ### Layout
 - Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
@@ -202,26 +206,33 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
   On short landscape screens the panels and status sit beside the board, keeping all eight ranks and the turn visible.
+  There, in narrow columns (200% zoom), the panel wraps: the name stays whole and captures wrap to more rows, never shrinking.
 - **Powers card**: when a piece of the side to move is selected, shows that piece's power: name, cost (as cyan pips), one-line rule,
   and a button "Use Charge (1)". Disabled with the reason when unaffordable or no legal targets. Pressing it switches the board
   into targeting mode with keyboard focus on the piece. Only distinct destination squares count and highlight in cyan, even
-  for Leap paths and promotion choices. Tap one to fire; Esc / tap the piece again / Cancel to leave.
+  for Leap paths and promotion choices. Tap one to fire; Esc / tap the piece again / Cancel to leave. The status says
+  "Choose a Leap target" and, beneath, the target count and "Choose a highlighted square" (no colour or pointer words).
   Keep the action and its reason or target count together. Explain free opening double-steps. The idle list gives each
   power's numeric cost and only highlights playable powers. Both the list and the selected piece link to the relevant rule
   and back without losing selection.
 - Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
-- Status line: whose turn, check, game over (with result + reason) and a "Play again" button.
+- Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
+  other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.
+  After Undo it says what was taken back ("Took back Ra8+ and Leap Nh4–g6–f8+") until the next action.
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
   power or moving; no picker carries over to a new game.
-- Mode dialog (in-page modal, focus-trapped, Esc closes): three choices
+- Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
+  which skips buttons, stays inside): three choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - The page opens mid-use: a fresh game vs the Medium bot with you as White (or the saved game if there is one), ready to move.
-- Controls: 44px targets, visible focus, stable ids. Board squares are buttons with aria-labels ("e4, white knight");
+- Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
+  Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
+  is left alone. Board squares are buttons with aria-labels ("e4, white knight");
   arrow keys move focus across the board, Enter/Space selects. An automatic flip keeps focus on the same chess square.
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s

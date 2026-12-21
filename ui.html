@@ -124,6 +124,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .dots i{width:6px;height:6px;border-radius:50%;background:var(--brass-ink);animation:dot 1s ease-in-out infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .caps{display:flex;align-items:center;height:22px;overflow:hidden;white-space:nowrap}
 .caps .grp{display:inline-flex;margin-right:8px}
 .caps svg{width:22px;height:22px;margin-right:-9px;flex:none}
@@ -424,6 +425,29 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .panel .thinking{position:absolute;left:0;bottom:0;height:22px;background:var(--card)}
   .status,.powers,.log{width:auto;justify-self:stretch}
   .status{min-height:54px;padding-block:5px}
+  /* narrow columns (200% zoom): the name and captures wrap rather than being cut or squashed */
+  .panel{flex-wrap:wrap}
+  .who{overflow:visible;min-width:0}
+  .nm{white-space:normal;flex-wrap:wrap;overflow:visible}
+  .pn{overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .caps{height:auto;min-height:22px;flex-wrap:wrap;row-gap:2px;overflow:visible}
+  .caps>*{flex:none}
+}
+/* Windows High Contrast and other forced colours: keep the board's own two square colours, and mark every highlight
+   with system-colour outlines and shapes so it reads in light and dark high-contrast themes */
+@media (forced-colors:active){
+  .frame{forced-color-adjust:none}
+  .bg i::after,.sq::after{animation:none}
+  .bg i.last::after,.bg i.d.last::after{background:none;box-shadow:inset 0 0 0 3px LinkText}
+  .bg i.sel::after,.bg i.psel::after{background:none;box-shadow:inset 0 0 0 5px Highlight,inset 0 0 0 7px Canvas}
+  .bg i.scr{outline-color:Highlight}
+  .bg i.scr::after,.bg i.d.scr::after{background:none}
+  /* check: Mark where the browser knows that system colour, else the first box-shadow (CanvasText) stays */
+  .bg i.chk::after{background:none;box-shadow:inset 0 0 0 5px CanvasText,inset 0 0 0 7px Canvas;box-shadow:inset 0 0 0 5px Mark,inset 0 0 0 7px CanvasText}
+  .sq.mv::after,.sq.on-d.mv::after,.sq.mv:hover::after,.sq.on-d.mv:hover::after{background:Highlight;box-shadow:0 0 0 2px Canvas}
+  .sq.cap::after,.sq.cap:hover::after{background:none;border-radius:50%;box-shadow:inset 0 0 0 4px Highlight,inset 0 0 0 6px Canvas}
+  .sq.pt::after{border-radius:0;transform:rotate(45deg);background:LinkText;box-shadow:0 0 0 2px Canvas}
+  .sq.pt.pto::after{transform:none;background:none;border:4px dashed LinkText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -637,7 +661,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <p class="err" id="on-err" role="alert"></p>
       </div>
       <div id="on-live" class="pane" style="border:0;padding:0" hidden>
-        <div class="code-big" id="on-code" aria-label="Game code">KXQM</div>
+        <p class="code-big"><span class="vh">Game code </span><span id="on-code">KXQM</span></p>
         <p class="on-msg" id="on-msg">Share code KXQM — waiting for your friend</p>
         <p class="note on-sub" id="on-sub"></p>
         <div class="dlg-actions"><button class="btn" id="on-leave" type="button">Leave online game</button><button class="btn primary" id="on-done" type="button">Back to the board</button></div>
@@ -1468,6 +1492,9 @@ function statusInfo() {
       out.sub = why + ' · ' + out.sub;
     }
     if (G.mode === 'online') out.sub += ' · ' + onlineLine();
+    // the opponent's game-ending move (mate, stalemate, a draw) is named, as during the game
+    const said = playedLine();
+    if (said) out.sub = said + ' · ' + out.sub;
     if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
@@ -1476,12 +1503,12 @@ function statusInfo() {
     out.sub = 'Playing the ' + bn + ' · you are ' + CNAME[humanSide()];
     if (s.turn === humanSide()) {
       out.msg = t.check ? 'Check — your move' : 'Your move';
-      const said = oppMoveText(botSide());
-      if (said) out.sub = bn + ' played ' + said;   // the panels already say which side you are
+      const said = playedLine();
+      if (said) out.sub = said;   // the panels already say which side you are
     } else out.msg = bn + ' is thinking…';
   } else if (G.mode === 'local') {
     out.msg = CNAME[s.turn] + ' to move' + (t.check ? ' — check' : '');
-    out.sub = 'Two players on this device';
+    out.sub = playedLine() || 'Two players on this device';
   } else {
     const line = onlineLine();
     if (!hasPlatform()) { out.msg = line; out.sub = 'Pick another way to play from the menu above'; }
@@ -1517,11 +1544,22 @@ function statusInfo() {
   /* targeting mode: the line under the board says what to do (the card's hint can be off screen on phones) */
   if (ui.tgt && ui.sel >= 0 && POWT[ui.tgt] && canAct()) {
     const p = s.b[ui.sel];
+    const n = ui.tgMap.size;
     out.msg = 'Choose a ' + POWT[ui.tgt].name + ' target';
-    out.sub = 'Tap a cyan square · tap the ' + (PNAME[U(p)] || 'piece') + ' again or press Cancel to back out';
+    out.sub = n + (n === 1 ? ' target' : ' targets') + ' · Choose a highlighted square · choose the ' + (PNAME[U(p)] || 'piece') + ' again or press Cancel to back out';
     out.codeMsg = false;
   }
   return out;
+}
+/* "Medium bot played Rxa1#": the move the other side just made (bot mode: only the bot's; online: only the friend's) */
+function playedLine() {
+  const n = S.length - 1;
+  if (n < 1) return '';
+  if (G.mode === 'bot') { const x = oppMoveText(botSide()); return x ? DIFF[G.settings.diff] + ' bot played ' + x : ''; }
+  if (G.mode === 'local') { const by = S[n - 1].turn, x = oppMoveText(by); return x ? CNAME[by] + ' played ' + x : ''; }
+  if (!ON.side || !ON.oppHere || reconnecting || !st().over) return ''; // during the game the online line says it itself
+  const x = oppMoveText(other(ON.side));
+  return x ? cap1(oppLabel()) + ' played ' + x : '';
 }
 let stShown = '';
 function renderStatus() {
@@ -1607,7 +1645,7 @@ function renderCard() {
     D.btnUse.hidden = true;
     D.btnCancel.hidden = false;
     D.ppWhy.className = 'pp-why aim';
-    D.ppWhy.textContent = 'Choose a cyan square. Esc or Cancel backs out.';
+    D.ppWhy.textContent = 'Choose a highlighted square. Esc or Cancel backs out.';
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
@@ -1718,6 +1756,7 @@ function renderHeader() {
 }
 function render(o) {
   o = o || {};
+  const had = document.activeElement;
   if (!o.keepOrient) ui.orient = wantOrient();
   renderBoard(o);
   renderPanels();
@@ -1725,6 +1764,16 @@ function render(o) {
   renderCard();
   renderLog();
   renderHeader();
+  keepFocus(had);
+}
+/* The focused control just became disabled or hidden (Undo back to the start, Resign, Play again): don't drop focus to
+   the page body. Play again while the game is over, else the board's current square (its Tab stop). Only acts when
+   that control had focus, so a mouse user's focus elsewhere is never taken. */
+function keepFocus(el) {
+  if (!el || el === document.body || !el.isConnected || (openDlg && openDlg.contains(el))) return;
+  if (!el.disabled && !el.closest('[hidden]')) return;
+  if (!D.btnAgain.hidden) D.btnAgain.focus();
+  else focusSquare(ui.focus);
 }
 
 /* ================= actions ================= */
@@ -1874,8 +1923,14 @@ function doUndo() {
   if (!n) return;
   cancelBot();
   closePromo(true);
+  const gone = [];
+  for (let i = n; i < S.length; i++) {
+    if (S[i].end && !S[i - 1].end) gone.push('the resignation');
+    else { const x = moveText(i); if (x) gone.push(x); }
+  }
   S.length = n; G.history.length = n;
   ui.sel = -1; ui.tgt = null;
+  ui.note = gone.length ? 'Took back ' + gone.join(' and ') : ''; // cleared by the next action (pushState)
   save();
   render({});
   maybeBot();
@@ -1999,6 +2054,8 @@ function cancelBot() {
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
 const FILE_MSG = 'Online play works on the published page';
+// the desktop shell (Electron) opens the page as a file with ?shell=desktop: say what that version lacks instead
+const DESKTOP = location.protocol === 'file:' && new URLSearchParams(location.search).get('shell') === 'desktop';
 const NONE_MSG = 'Your view can\'t reach other players';
 const NONE_HOW = 'Sign in to Claude and open the page from an invite sent to you by name (a public link can\'t play online), then reload.';
 const RO_DB = 'read-only for you — the owner can give you Contributor access to save moves';
@@ -3387,7 +3444,7 @@ function renderOnlinePane() {
   const plat = hasPlatform();
   const none = noneHere();
   const live = G.mode === 'online' && !!ON.code;
-  setText(D.onUnavail, plat ? NONE_MSG + '. ' + NONE_HOW : FILE_MSG + '.');
+  setText(D.onUnavail, plat ? NONE_MSG + '. ' + NONE_HOW : DESKTOP ? 'Online play isn\'t in the desktop version yet.' : FILE_MSG + '.');
   D.onUnavail.hidden = plat && !none;
   if ((!plat || none) && D.onForm.contains(document.activeElement)) D.moOnline.focus();
   D.onForm.hidden = live || !plat || none;
@@ -3412,7 +3469,7 @@ function renderOnlinePane() {
 }
 function openModeDialog() {
   const set = G.settings;
-  D.onlineHint.textContent = hasPlatform() ? 'Share a 4-letter code, or join with one.' : 'Requires the published page.';
+  D.onlineHint.textContent = hasPlatform() ? 'Share a 4-letter code, or join with one.' : DESKTOP ? 'Not in the desktop version yet.' : 'Requires the published page.';
   for (const r of document.querySelectorAll('input[name=diff]')) r.checked = r.value === set.diff;
   for (const r of document.querySelectorAll('input[name=side]')) r.checked = r.value === set.sideChoice;
   for (const r of document.querySelectorAll('input[name=hostside]')) r.checked = r.value === set.hostSide;
@@ -3582,9 +3639,10 @@ function bindEvents() {
       if (e.key === 'Tab') {
         const f = focusables(openDlg);
         if (!f.length) return;
+        // move focus ourselves: Safari's default Tab skips buttons and radios and would leave the dialog
+        e.preventDefault();
         const i = f.indexOf(document.activeElement);
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+        f[i < 0 ? (e.shiftKey ? f.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
       }
       return;
     }
