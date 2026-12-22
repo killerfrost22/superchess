@@ -344,6 +344,33 @@ async function contrastReport(page, selectors) {
       await clickSq(page, 'g1'); const on = (await selectedSq(page)).join() === 'g1';
       await clickSq(page, 'g1'); return on && (await selectedSq(page)).length === 0;
     })());
+    // selecting can move the board (short landscape screens): a click whose release lands on a target is still a click
+    const [gx, gy] = await centre('g1'), side = (await page.locator('#sq-g1').boundingBox()).width;
+    await page.mouse.move(gx, gy); await page.mouse.down();
+    await page.evaluate((s) => { document.getElementById('board').style.transform = 'translate(' + s + 'px,' + 2 * s + 'px)'; }, side);
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [gx, gy]);
+    await page.mouse.up();
+    await page.evaluate(() => { document.getElementById('board').style.transform = ''; });
+    check('a click on g1 released over f3 (the board moved under it) plays nothing and keeps g1 selected', under === 'sq-f3' && (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', { under, hist: await histLen(page), sel: await selectedSq(page) });
+    await clickSq(page, 'g1');
+    // a drag let go off the board is over: a later press elsewhere and release on f3 plays nothing
+    const off = await page.locator('#pc-hint').boundingBox();
+    await page.mouse.move(gx, gy); await page.mouse.down();
+    await page.mouse.move(off.x + 4, off.y + off.height / 2, { steps: 5 }); await page.mouse.up();
+    await page.mouse.down();
+    await page.mouse.move(...await centre('f3'), { steps: 5 }); await page.mouse.up();
+    check('a drag dropped off the board does not play on a later release over f3', (await histLen(page)) === 3, await histLen(page));
+    await page.keyboard.press('Escape');
+    if ((await selectedSq(page)).length) await clickSq(page, (await selectedSq(page))[0]);
+    // a pen on a touchscreen sends the release to the square it pressed: the drop still counts where the pen is
+    await page.evaluate(([a, b]) => {
+      const g1 = document.getElementById('sq-g1');
+      const ev = (type, [x, y]) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'pen', pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y });
+      g1.dispatchEvent(ev('pointerdown', a));
+      g1.dispatchEvent(ev('pointerup', b));
+    }, [[gx, gy], await centre('f3')]);
+    check('a pen drag g1 to f3, its release sent to g1, plays Nf3', (await histLen(page)) === 4 && (await curState(page)).b[sq('f3')] === 'N', await histLen(page));
+    await page.click('#btn-undo');
 
     await page.click('#btn-mode');
     await page.click('#mo-bot');

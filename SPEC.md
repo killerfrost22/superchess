@@ -269,7 +269,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   is left alone. Board squares are buttons with aria-labels ("e4, white knight");
   arrow keys move focus across the board, Enter/Space selects. An automatic flip keeps focus on the same chess square.
   With a mouse or pen a piece can also be dragged: pressing on it selects it, releasing over one of its targets plays
-  it, releasing anywhere else keeps it selected. Touch stays tap, then tap, so a finger on the board still scrolls.
+  it, releasing anywhere else keeps it selected. A release less than 8px from the press is a click and never plays a
+  move, even if selecting moved the board. Touch stays tap, then tap, so a finger on the board still scrolls; where the
+  browser scrolls for a pen too (a stylus on a touchscreen), the pen scrolls the same way.
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
