@@ -3651,9 +3651,37 @@ function toggleTheme() {
 
 /* ================= events ================= */
 function bindEvents() {
+  /* Drag with a mouse or pen: pressing on your piece picks it up (its targets show), releasing over a target plays it.
+     A press and release on the same square is a click, which then has nothing left to do. Touch keeps tap-tap, so a
+     finger on the board still scrolls the page. */
+  let drag = null, pressed = -1;
   D.hit.addEventListener('click', (e) => {
     const b = e.target.closest('.sq');
-    if (b) onSquare(Number(b.dataset.sq));
+    if (!b) return;
+    const sq = Number(b.dataset.sq), done = sq === pressed && e.detail > 0; // a keyboard click (detail 0) always counts
+    pressed = -1;
+    if (!done) onSquare(sq);
+  });
+  D.hit.addEventListener('pointerdown', (e) => {
+    drag = null; pressed = -1;
+    const b = e.target.closest('.sq');
+    if (e.pointerType === 'touch' || e.button !== 0 || !b || ui.promo || !canAct()) return;
+    const sq = Number(b.dataset.sq), s = cur(), p = s.b[sq];
+    if (p === '.' || colorOf(p) !== s.turn || (ui.tgt ? ui.tgMap : moveMap).has(sq)) return;
+    drag = sq;
+    if (ui.sel === sq) return;
+    pressed = sq;
+    ui.tgt = null; ui.sel = ui.focus = sq;
+    render({ keepOrient: true });
+  });
+  D.hit.addEventListener('pointerup', (e) => {
+    const from = drag, b = e.target.closest('.sq');
+    drag = null;
+    if (from === null || !b) return;
+    const to = Number(b.dataset.sq);
+    if (to === from) return;
+    pressed = -1;
+    if (ui.sel === from && canAct() && (ui.tgt ? ui.tgMap : moveMap).has(to)) onSquare(to);
   });
   D.hit.addEventListener('keydown', (e) => {
     const b = e.target.closest('.sq');

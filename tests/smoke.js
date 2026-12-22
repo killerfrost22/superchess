@@ -147,6 +147,7 @@ async function checkScreenMatches(page, s, label) {
 async function text(page, sel) { return (await page.textContent(sel)).replace(/\s+/g, ' ').trim(); }
 async function visible(page, sel) { return page.isVisible(sel); }
 async function classes(page, sel) { return page.getAttribute(sel, 'class'); }
+async function selectedSq(page) { return page.$$eval('#hit .sq', (els) => els.filter((e) => /selected/.test(e.getAttribute('aria-label'))).map((e) => e.id.slice(3))); }
 async function ptTargets(page) { return page.$$eval('#hit .sq.pt', (els) => els.map((e) => e.id.slice(3)).sort()); }
 
 /* ---------- contrast ---------- */
@@ -326,6 +327,23 @@ async function contrastReport(page, selectors) {
     await page.click('#btn-undo');
     check('local undo takes back one action', (await histLen(page)) === 2);
     await clickSq(page, 'e7'); await clickSq(page, 'e5');
+    // drag with the mouse: onto a square that is no target keeps the piece selected, onto a target plays it
+    const centre = async (n) => { const b = await page.locator('#sq-' + n).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const dragSq = async (a, b) => {
+      await page.mouse.move(...await centre(a)); await page.mouse.down();
+      await page.mouse.move(...await centre(b), { steps: 5 }); await page.mouse.up();
+    };
+    await dragSq('g1', 'g4');
+    check('mouse drag onto a non-target: no move, the knight stays selected', (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', await selectedSq(page));
+    await dragSq('g1', 'f3');
+    check('mouse drag g1 to f3 plays Nf3', (await histLen(page)) === 4 && (await curState(page)).b[sq('f3')] === 'N', await histLen(page));
+    await dragSq('b8', 'c6');
+    check('mouse drag b8 to c6 plays Nc6 with nothing selected first', (await histLen(page)) === 5 && (await curState(page)).b[sq('c6')] === 'n', await histLen(page));
+    await page.click('#btn-undo'); await page.click('#btn-undo');
+    check('a plain click still selects and a second click still deselects', await (async () => {
+      await clickSq(page, 'g1'); const on = (await selectedSq(page)).join() === 'g1';
+      await clickSq(page, 'g1'); return on && (await selectedSq(page)).length === 0;
+    })());
 
     await page.click('#btn-mode');
     await page.click('#mo-bot');
