@@ -163,9 +163,9 @@ running Jekyll.
 
 ## Desktop build (`desktop/`)
 
-An Electron app around the built page, for Steam. Offline only (bot, two players on one device), no Steamworks API yet.
-It has its own `package.json` (versions pinned) and reuses the root's Playwright. `STEAM.md` is the owner's checklist for
-the Steamworks partner site; keep its paths, launch options and commands in step with the code.
+An Electron app around the built page, for Steam. Offline only (bot, two players on one device). It has its own
+`package.json` (versions pinned) and reuses the root's Playwright. `STEAM.md` is the owner's checklist for the Steamworks
+partner site; keep its paths, launch options, achievements and commands in step with the code.
 - **Page copy:** `scripts/copy-page.js` runs the root `build.js`, then writes `app/` (ignored by git): `index.html` with
   its Google Fonts lines pointed at the bundled fonts, `fonts/` and the window icon. `npm start`, `npm test` and every
   build run it first. It fails if the page's font lines change, so the app can't go back to the network unnoticed.
@@ -173,26 +173,38 @@ the Steamworks partner site; keep its paths, launch options and commands in step
 - **Shell:** `main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
   desktop version yet." The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
   are refused, links open in the system browser, and every request except `file:`, `blob:` and `data:` is cancelled. On a
-  Steam Deck and in Big Picture the window opens fullscreen.
+  Steam Deck and in Big Picture the window opens fullscreen, on the Deck a quarter larger so small text stays readable.
 - **Save file:** `preload.js` mirrors `powerchess.v1` and `powerchess.theme` from localStorage into
-  `<userData>/saves/powerchess.json`, which Steam Cloud syncs. At launch the file wins over localStorage. A new
-  localStorage key that should follow the player to another computer needs an entry in `KEYS` there and a new `v` in
-  `main.js`. `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
+  `<userData>/saves/<Steam ID>/powerchess.json` (`saves/powerchess.json` without Steam), which Steam Cloud syncs. At launch
+  the file wins over localStorage, and another account's game is dropped from localStorage. A new localStorage key that
+  should follow the player to another computer needs an entry in `KEYS` there and a new `v` in `main.js`.
+  `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
+- **Controller:** `preload.js` reads controllers (standard mapping) and `main.js` sends real key presses, so the page only
+  has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
+- **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
+  `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`. The overlay needs
+  two Chromium switches and constant redrawing, so it is only set up on Windows, for a game Steam started. With no app ID in
+  `steam/steam.json`, `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480 and
+  `steam_appid.txt` must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
+  The library is a fork: `steamworks.js` itself has had no release since August 2024, and its Linux file needs a newer glibc
+  than Valve's runtime (sniper) has. The API is the same, so going back is a change of name and paths.
 - **Builds:** `npm run dist` makes this OS's build, `npm run dist:all` (on a Mac) the universal macOS app and the x64
   Windows and Linux ones: unsigned, unpacked folders in `dist/`, the form SteamPipe uploads. `npm run check-builds` checks
-  their processors, contents, fuses and icons. `npm run make-icon` redraws `build/icon*.png` from the king in `ui.html`.
+  their processors, contents, Steam libraries, fuses and icons. `npm run make-art` redraws `build/icon*.png` and the
+  achievement pictures from the pieces in `ui.html`.
 - **Fuses** (`build.electronFuses` in `package.json`): running as plain Node, `NODE_OPTIONS` and code from outside
   `app.asar` are off. `--inspect` stays on, because Playwright drives the packaged app through it. Cookie encryption stays
   off: the app has no cookies, and it would touch the Keychain on macOS.
 - **Tests:** `npm test` runs `test.js` (Playwright's Electron driver against `electron .` and, when `dist/` has this OS's
-  build, the packaged app) and `steam/test.js` (the upload scripts with a fake `steamcmd`). `npm test` at the root runs
-  neither.
+  build, the packaged app) and `steam/test.js` (the upload scripts with a fake `steamcmd`, achievements, rich presence).
+  `steam/fake.js` stands in for Steam and `test.js` fakes the controller, so neither has been tried for real. `npm test`
+  at the root runs neither file.
 
 ## Known issues and next steps
 
-- **Steam release**: no Steamworks API (achievements, overlay, rich presence), no controller support and no code signing or
-  notarization yet; `desktop/STEAM.md` lists what is left. Only the macOS build has been run. The Windows and Linux builds
-  are made and checked on a Mac, but have never been started, and nothing has run on a Steam Deck.
+- **Steam release**: needs a Steamworks app and macOS signing and notarization; `desktop/STEAM.md` lists what is left. Only
+  the macOS build has been run. The Windows and Linux builds are made and checked on a Mac, but have never been started.
+  Nothing has run on a Steam Deck, with a real controller or against the real Steam.
 - **Game modes (MODES.md)**: the engine supports Power Surge, shuffled start and time-outs. Still to build: the page's
   options and clocks, the power draft, puzzles and online protocol `v:5`.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a

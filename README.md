@@ -60,7 +60,7 @@ npm run test:engine               # fast engine tests, no browser
 npm test                          # everything (about 8–10 minutes)
 ```
 
-Desktop app (Electron, offline only; no Steamworks features or code signing yet):
+Desktop app for Steam (Electron, offline only; not code-signed yet):
 
 ```sh
 cd desktop

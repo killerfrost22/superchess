@@ -19,8 +19,9 @@ const PLATFORMS = [
   { key: 'macos', label: 'macOS', folder: 'mac-universal', main: 'Power Chess.app' },
 ];
 
-// Files that end up in a build folder but players never need.
-const EXCLUDE = ['*.pdb', '.DS_Store', '._*', 'Thumbs.db', 'desktop.ini'];
+// Files that end up in a build folder but players never need. steam_appid.txt, for trying the overlay with Valve's test app,
+// would make every player's game report the wrong app.
+const EXCLUDE = ['*.pdb', '.DS_Store', '._*', 'Thumbs.db', 'desktop.ini', 'steam_appid.txt'];
 
 const PARTNER = 'https://partner.steamgames.com/apps/landing';
 
@@ -77,6 +78,7 @@ function checkConfig(cfg, configPath) {
 
   const bad = [];
   if (!isId(cfg.appId)) bad.push(`appId must be a positive whole number, got ${JSON.stringify(cfg.appId)}`);
+  if (cfg.appId === 480) bad.push('appId 480 is Valve\'s test app (Spacewar); use Power Chess\'s own app ID');
   for (const p of PLATFORMS) {
     const v = depots[p.key];
     if (v !== false && !isId(v)) bad.push(`depots.${p.key} must be a positive whole number or false, got ${JSON.stringify(v)}`);

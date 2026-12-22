@@ -36,12 +36,13 @@ function packagedApp() {
   return fs.existsSync(exe) ? exe : null;
 }
 
-// Launches the app with its own userData folder. Collects console errors and page errors in `errors`.
+// Launches the app with its own userData folder and without Steam, unless target.env says otherwise. Collects console errors
+// and page errors in `errors`.
 async function launch(target, userData, errors) {
   const opts = target.packaged
     ? { executablePath: target.exe, args: [] }
-    : { executablePath: require('electron'), args: [__dirname] };
-  opts.env = Object.assign({}, process.env, { POWERCHESS_USER_DATA: userData });
+    : { executablePath: require('electron'), args: [...(target.args || []), __dirname] };
+  opts.env = Object.assign({}, process.env, { POWERCHESS_USER_DATA: userData, POWERCHESS_STEAM: 'off' }, target.env);
   const app = await _electron.launch(opts);
   // Record external opens instead of starting the system browser.
   await app.evaluate(({ shell }) => {
@@ -76,18 +77,18 @@ async function waitHist(page, n, timeout) {
 const label = (page, sq) => page.getAttribute('#sq-' + sq, 'aria-label');
 
 /* ---------- save file ---------- */
-const saveFile = (dir) => path.join(dir, 'saves', 'powerchess.json');
-function readSaveFile(dir) { try { return JSON.parse(fs.readFileSync(saveFile(dir), 'utf8')); } catch (e) { return null; } }
-function writeSaveFile(dir, data) {
-  fs.mkdirSync(path.dirname(saveFile(dir)), { recursive: true });
-  fs.writeFileSync(saveFile(dir), typeof data === 'string' ? data : JSON.stringify(data));
+const saveFile = (dir, player) => path.join(dir, 'saves', player || '', 'powerchess.json');
+function readSaveFile(dir, player) { try { return JSON.parse(fs.readFileSync(saveFile(dir, player), 'utf8')); } catch (e) { return null; } }
+function writeSaveFile(dir, data, player) {
+  fs.mkdirSync(path.dirname(saveFile(dir, player)), { recursive: true });
+  fs.writeFileSync(saveFile(dir, player), typeof data === 'string' ? data : JSON.stringify(data));
 }
 const stored = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
 // Waits until the save file holds the page's game.
-async function fileFollows(page, dir) {
+async function fileFollows(page, dir, player) {
   const end = Date.now() + 3000;
   while (Date.now() < end) {
-    const game = await stored(page), file = readSaveFile(dir);
+    const game = await stored(page), file = readSaveFile(dir, player);
     if (file && file.v === 1 && file.game === game) return true;
     await page.waitForTimeout(50);
   }
@@ -102,6 +103,24 @@ function twoPlayers(...moves) {
   }
   return JSON.stringify({ v: 2, mode: 'local', settings: {}, history: states.map((s) => E.encode(s)), online: null });
 }
+
+/* ---------- controller ---------- */
+// Runs code in the preload's own world (Electron gives it number 999), where preload.js looks for controllers.
+const inPreload = (app, code) => app.evaluate(({ BrowserWindow }, code) =>
+  BrowserWindow.getAllWindows()[0].webContents.executeJavaScriptInIsolatedWorld(999, [{ code }]), code);
+const connectPad = (app) => inPreload(app, `
+  window.pad = { mapping: 'standard', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+  window.frames3 = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+  navigator.getGamepads = () => [window.pad];
+  dispatchEvent(new Event('gamepadconnected'));`);
+const PAD = { select: 0, back: 1, previous: 4, next: 5, menu: 9, up: 12, down: 13, left: 14, right: 15 };
+// Presses a button for three frames and lets go for three.
+const tap = (app, name) => inPreload(app, `(async () => { const b = pad.buttons[${PAD[name]}]; b.pressed = true; await frames3(); b.pressed = false; await frames3(); })()`);
+const push = (app, axis, value) => inPreload(app, `pad.axes[${axis}] = ${value}`);
+const focused = (page) => page.evaluate(() => document.activeElement.id);
+// Waits for a condition on the page; key presses take a moment to arrive.
+async function soon(page, fn, arg) { try { await page.waitForFunction(fn, arg, { timeout: 3000 }); return true; } catch (e) { return false; } }
+const focusOn = (page, id) => soon(page, (x) => document.activeElement.id === x, id);
 
 async function suite(target) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-desktop-'));
@@ -287,6 +306,160 @@ async function saveSuite(target) {
   }
 }
 
+// Plays, uses the menu and quits with nothing but a controller.
+async function controllerSuite(target) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-pad-'));
+  const errors = [];
+  let app, page;
+  try {
+    await step(target.name + ': a controller plays a move', async () => {
+      ({ app, page } = await launch(target, dir, errors));
+      await connectPad(app);
+      await tap(app, 'down');
+      check('the first press shows where the player is: e2', await focusOn(page, 'sq-e2'), await focused(page));
+      check('with a visible focus ring', await page.evaluate(() => document.activeElement.matches(':focus-visible')));
+      await tap(app, 'select');
+      check('select picks up the pawn', await soon(page, () => /selected/.test(document.getElementById('sq-e2').getAttribute('aria-label'))));
+      await tap(app, 'up'); await tap(app, 'up');
+      check('up twice: e4', await focusOn(page, 'sq-e4'), await focused(page));
+      await tap(app, 'select');
+      check('select plays e4, and the bot answers', await waitHist(page, 3, 8000) && /white pawn/.test(await label(page, 'e4')), await label(page, 'e4'));
+      await soon(page, () => document.getElementById('st-msg').textContent === 'Your move');
+    });
+
+    await step(target.name + ': sticks and shoulder buttons', async () => {
+      check('still on e4', await focusOn(page, 'sq-e4'), await focused(page));
+      await push(app, 0, -0.45);
+      await page.waitForTimeout(150);
+      check('a slight push of the stick does nothing', (await focused(page)) === 'sq-e4', await focused(page));
+      await push(app, 0, -1);
+      check('a full push left: d4', await focusOn(page, 'sq-d4'), await focused(page));
+      check('held, it goes on to a4 and stays there', await focusOn(page, 'sq-a4'), await focused(page));
+      await push(app, 0, 0);
+      await tap(app, 'next');
+      check('right shoulder leaves the board', await soon(page, () => !document.activeElement.closest('#hit') && document.activeElement !== document.body), await focused(page));
+      await tap(app, 'previous');
+      check('left shoulder comes back to a4', await focusOn(page, 'sq-a4'), await focused(page));
+      await push(app, 3, 1);
+      check('right stick scrolls down to the rules', await soon(page, () => document.scrollingElement.scrollTop > 300));
+      await push(app, 3, -1);
+      check('and back up', await soon(page, () => document.scrollingElement.scrollTop === 0));
+      await push(app, 3, 0);
+    });
+
+    await step(target.name + ': the menu and quitting', async () => {
+      await tap(app, 'menu');
+      check('menu opens the mode dialog on "Play the bot"', await focusOn(page, 'mo-bot'), await focused(page));
+      await tap(app, 'right');
+      check('a direction steps to the next choice', await focusOn(page, 'mo-local'), await focused(page));
+      await tap(app, 'select');
+      check('select opens the two-player settings', await soon(page, () => !document.getElementById('pane-local').hidden));
+      for (let i = 0; i < 3; i++) await tap(app, 'down');
+      check('down to "Start game"', await focusOn(page, 'start-local'), await focused(page));
+      await tap(app, 'select');
+      check('it asks before dropping the game', await soon(page, () => !document.getElementById('dlg-confirm').hidden));
+      await tap(app, 'back');
+      check('back keeps the game', await soon(page, () => document.getElementById('dlg-confirm').hidden) && (await histLen(page)) === 3);
+      if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await tap(app, 'menu');
+      await page.focus('#dm-close');
+      await tap(app, 'up');
+      check('up from the top wraps to "Quit Power Chess"', await focusOn(page, 'dm-quit'), await focused(page));
+      const closed = app.waitForEvent('close', { timeout: 5000 }).then(() => true, () => false);
+      tap(app, 'select').catch(() => {}); // the app may be gone before it answers
+      const quit = await closed;
+      check('it quits the app', quit);
+      if (quit) app = null;
+      const f = readSaveFile(dir);
+      check('with the game saved', !!f && JSON.parse(f.game).history.length === 3, f);
+    });
+
+    await step(target.name + ': no console or page errors with a controller', async () => {
+      check('no errors', errors.length === 0, errors);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The real Steam library loads, though Steam itself may not be there.
+async function libraryLoads(target) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-steam-'));
+  let app;
+  try {
+    await step(target.name + ': the Steam library loads, and the game starts without Steam', async () => {
+      ({ app } = await launch(Object.assign({}, target, { env: { POWERCHESS_STEAM: '' } }), dir, []));
+      // load it again the way steam/client.js does: from the app's own folder
+      const why = await app.evaluate(({ app }) => {
+        try { process.mainModule.require('module').createRequire(app.getAppPath() + '/main.js')('@pipelab/steamworks.js'); return ''; } catch (e) { return e.message; }
+      });
+      check('no load error', why === '', why);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Two Steam accounts on one computer, with steam/fake.js in Steam's place.
+async function steamSuite() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-steam-')), log = path.join(dir, 'steam.log');
+  const ADA = '76561190000000001', BOB = '76561190000000002', errors = [];
+  let app, page;
+  const open = async (player, has = []) => {
+    if (app) await app.close();
+    fs.writeFileSync(log, '');
+    const target = { args: ['-r', path.join(__dirname, 'steam/fake.js')], env: { POWERCHESS_STEAM: '', FAKE_STEAM_ID: player, FAKE_STEAM_HAS: has.join(','), FAKE_STEAM_LOG: log } };
+    ({ app, page } = await launch(target, dir, errors));
+  };
+  const told = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const got = () => told().filter((x) => x[0] === 'achievement').map((x) => x[1]).sort();
+  const want = ['WIN_BOT', 'WIN_HARD', 'WIN_MEDIUM'];
+  try {
+    await step('with Steam: beating the Hard bot', async () => {
+      // White mates with Rd8. The game began 40 plies earlier, so nobody can say that no power was used.
+      const rows = ['......k.', 'p....ppp', '........', '........', '........', '........', '.....PPP', '...R..K.'];
+      const s = Object.assign(E.newGame(), { b: rows.slice().reverse().join(''), cs: '', ply: 40, pw: { w: 3, b: 2 } });
+      const settings = { diff: 'hard', sideChoice: 'w', human: 'w' };
+      writeSaveFile(dir, { v: 1, game: JSON.stringify({ v: 2, mode: 'bot', settings, history: [E.encode(s)], online: null }), theme: null }, ADA);
+      await open(ADA);
+      check('her own save is on the board', /white rook/.test(await label(page, 'd1')), await label(page, 'd1'));
+      const shown = [['presence', 'level', 'Hard'], ['presence', 'steam_display', '#Bot']];
+      check('friends see the bot she plays', JSON.stringify(told().filter((x) => x[0] === 'presence')) === JSON.stringify(shown), told());
+      check('no overlay switches for a game Steam did not start', !(await app.evaluate(({ app }) => app.commandLine.hasSwitch('in-process-gpu'))));
+      check('no achievement yet', got().length === 0, got());
+      await page.click('#sq-d1'); await page.click('#sq-d8');
+      const end = Date.now() + 3000;
+      while (got().length < want.length && Date.now() < end) await page.waitForTimeout(50);
+      check('mate earns ' + want.join(', '), JSON.stringify(got()) === JSON.stringify(want), got());
+      await page.click('#btn-theme'); // another save of the same game
+      await fileFollows(page, dir, ADA);
+      await page.waitForTimeout(700);
+      check('each only once, and the presence too', got().length === want.length && told().filter((x) => x[0] === 'presence').length === shown.length, told());
+    });
+
+    await step('with Steam: another account on the same computer', async () => {
+      const ada = fs.readFileSync(saveFile(dir, ADA), 'utf8');
+      await open(BOB);
+      check('Bob starts a new game, not Ada\'s', (await histLen(page)) === 0 && /white pawn/.test(await label(page, 'e2')) && /black king/.test(await label(page, 'e8')), await label(page, 'e8'));
+      check('and has the default theme', (await page.getAttribute('html', 'data-scheme')) === null);
+      await page.click('#sq-e2'); await page.click('#sq-e4');
+      check('his game goes into his own file', await waitHist(page, 3, 8000) && await fileFollows(page, dir, BOB), readSaveFile(dir, BOB));
+      check('Ada\'s file is untouched', fs.readFileSync(saveFile(dir, ADA), 'utf8') === ada);
+      await open(ADA, want);
+      check('Ada finds her finished game again', /white rook/.test(await label(page, 'd8')), await label(page, 'd8'));
+      check('and what she has is not unlocked again', got().length === 0, got());
+    });
+
+    await step('with Steam: no console or page errors', async () => {
+      check('no errors', errors.length === 0, errors);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 (async () => {
   console.log('# copying the page');
   try { execFileSync(process.execPath, [path.join(__dirname, 'scripts/copy-page.js')], { stdio: 'inherit' }); }
@@ -294,7 +467,8 @@ async function saveSuite(target) {
   const targets = [{ name: 'electron .', packaged: false }];
   const exe = packagedApp();
   if (exe) targets.push({ name: 'packaged', packaged: true, exe });
-  for (const t of targets) { await suite(t); await saveSuite(t); }
+  for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await libraryLoads(t); }
+  await steamSuite();
   if (exe) console.log('\npackaged app: ' + path.relative(__dirname, exe));
   else console.log('\n# packaged: skipped (no app under dist/; run `npm run dist`)');
   console.log('\n' + passes + ' passed, ' + failures + ' failed');

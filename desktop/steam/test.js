@@ -1,5 +1,6 @@
 // Tests for the SteamPipe scripts (make-vdf.js, upload.js) against a fixture config and fake dist folders in a
-// temp folder. Never contacts Steam: upload.js runs a fake steamcmd that records its arguments.
+// temp folder, and for the achievements and rich presence. Never contacts Steam: upload.js runs a fake steamcmd that
+// records its arguments.
 // Run: node steam/test.js   (exits non-zero on any failure)
 'use strict';
 const path = require('path');
@@ -88,7 +89,7 @@ const KEEP = {
   linux: ['powerchess', 'chrome-sandbox', 'resources/app.asar', 'LICENSE.electron.txt'],
   macos: ['Power Chess.app/Contents/MacOS/Power Chess', 'Power Chess.app/Contents/Resources/app.asar', 'Power Chess.app/Contents/Info.plist'],
 };
-const JUNK = ['Power Chess.pdb', 'resources/.DS_Store', '._Power Chess.exe', 'Thumbs.db', 'desktop.ini'];
+const JUNK = ['Power Chess.pdb', 'resources/.DS_Store', '._Power Chess.exe', 'Thumbs.db', 'desktop.ini', 'steam_appid.txt'];
 for (const f of [...KEEP.windows, ...JUNK]) writeFile(path.join(WIN, f));
 for (const f of KEEP.linux) writeFile(path.join(LINUX, f));
 
@@ -177,6 +178,7 @@ step('invalid configs fail with a reason', () => {
   const cases = [
     ['ID given as text', config({ appId: '1000' }), 'appId'],
     ['negative depot ID', config({ depots: { linux: -5 } }), 'depots.linux'],
+    ['Valve\'s test app', config({ appId: 480 }), 'Spacewar'],
     ['duplicate IDs', config({ depots: { linux: 1001 } }), '1001'],
     ['depot equal to the app ID', config({ depots: { macos: 1000 } }), '1000'],
     ['unknown field', { ...config(), depot: {} }, 'depot'],
@@ -235,6 +237,62 @@ step('upload.js', () => {
   fs.rmSync(record, { force: true });
   r = run(UPLOAD, args, env);
   check('missing build: fails before steamcmd runs', r.status === 1 && !fs.existsSync(record), r.out);
+});
+
+step('achievements', () => {
+  const E = require('../../engine.js')();
+  const { LIST, earned } = require('./achievements.js');
+  const board = (...rows) => rows.reverse().join('');
+  const start = E.newGame();
+  // White mates with Rd8; the game counts as whole because it starts at ply 0.
+  const before = Object.assign(E.newGame(), { b: board('......k.', 'p....ppp', '........', '........', '........', '........', '.....PPP', '...R..K.'), cs: '', pw: { w: 3, b: 2 } });
+  const mate = E.apply(before, E.actionsFrom(before, E.sq('d1')).find((a) => a.t === 'move' && a.to === E.sq('d8')));
+  const stalemate = Object.assign(E.newGame(), { b: board('.......k', '........', '......Q.', '........', '........', '........', '........', 'K.......'), cs: '', turn: 'b', ply: 1, last: { t: 'move', from: E.sq('g5'), to: E.sq('g6') } });
+  const save = (states, over) => ({ mode: 'bot', history: states.map((s) => E.encode(s)), ...over, settings: { diff: 'hard', human: 'w', ...(over && over.settings) } });
+  const powers = ['charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'];
+  // the start position again, as if `turn`'s opponent had just used that power
+  const after = (t, turn) => Object.assign(E.newGame(), { turn, ply: 1, last: { t, from: 0, to: 0, target: 0, mid: 0, over: 0, piece: 'N' } });
+  const cases = [
+    ['no saved game', null, []],
+    ['a new game', save([start]), []],
+    ['mate against Hard', save([before, mate]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_NO_POWERS']],
+    ['mate against Medium', save([before, mate], { settings: { diff: 'medium' } }), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_NO_POWERS']],
+    ['mate against Easy', save([before, mate], { settings: { diff: 'easy' } }), ['WIN_BOT', 'WIN_NO_POWERS']],
+    ['the bot mates', save([before, mate], { settings: { human: 'b' } }), []],
+    ['a game whose beginning is gone', save([{ ...before, ply: 40 }, { ...mate, ply: 41 }]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD']],
+    ['mate with a power', save([before, { ...mate, last: { ...mate.last, t: 'charge' } }]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_POWER_MATE', 'USE_CHARGE']],
+    ['stalemate', save([start, stalemate]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_NO_POWERS', 'WIN_STALEMATE']],
+    ['resigning', save([start, E.resign(start, 'w')]), []],
+    ['all six powers', save([start, ...powers.map((t) => after(t, 'b'))]), [...powers.map((t) => 'USE_' + t.toUpperCase()), 'USE_ALL']],
+    ['the bot using all six', save([start, ...powers.map((t) => after(t, 'w'))]), []],
+    ['two players, mate', save([before, mate], { mode: 'local' }), ['TWO_PLAYERS']],
+    ['two players, a power', save([start, after('leap', 'b')], { mode: 'local' }), []],
+    ['two players, resigning', save([start, E.resign(start, 'w')], { mode: 'local' }), []],
+  ];
+  for (const t of powers) cases.push(['using ' + t, save([start, after(t, 'b')]), ['USE_' + t.toUpperCase()]]);
+  for (const [name, s, want] of cases) {
+    const got = earned(E, s);
+    check(name + ': ' + (want.join(', ') || 'none'), JSON.stringify(got.slice().sort()) === JSON.stringify(want.slice().sort()), got);
+  }
+  const all = new Set(cases.flatMap((c) => c[2]));
+  check('every achievement can be earned', LIST.every((a) => all.has(a.id)), LIST.filter((a) => !all.has(a.id)));
+  // the owner enters them on the partner site from this table
+  const doc = fs.readFileSync(path.join(__dirname, '../STEAM.md'), 'utf8');
+  const absent = LIST.filter((a) => !doc.includes(`| \`${a.id}\` | ${a.name} | ${a.text} |`)).map((a) => a.id);
+  check('STEAM.md lists each one with its name and text', absent.length === 0, absent);
+});
+
+step('rich presence', () => {
+  const { presence } = require('./achievements.js');
+  const { english: { tokens } } = parseVdf(fs.readFileSync(path.join(__dirname, 'rich_presence_english.vdf'), 'utf8')).lang;
+  // what Steam shows: the token's text with the %keys% filled in
+  const shown = (save) => { const p = presence(save); return (tokens[p.steam_display] || '?').replace(/%(\w+)%/g, (m, k) => p[k] || m); };
+  for (const [name, save, want] of [
+    ['before the first move', null, 'Playing against the Medium bot'],
+    ['against Easy', { mode: 'bot', settings: { diff: 'easy' } }, 'Playing against the Easy bot'],
+    ['against Hard', { mode: 'bot', settings: { diff: 'hard' } }, 'Playing against the Hard bot'],
+    ['two players', { mode: 'local', settings: {} }, 'Playing with two players on one device'],
+  ]) check(name + ': "' + want + '"', shown(save) === want, shown(save));
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });

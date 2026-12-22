@@ -6,6 +6,7 @@ const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron'
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const steam = require('./steam/client.js');
 
 // Tests point userData at a temp folder. Set before the single-instance lock, which lives in userData.
 if (process.env.POWERCHESS_USER_DATA) app.setPath('userData', process.env.POWERCHESS_USER_DATA);
@@ -17,7 +18,8 @@ const isMac = process.platform === 'darwin';
 const LOCAL = new Set(app.isPackaged ? ['file:', 'blob:', 'data:'] : ['file:', 'blob:', 'data:', 'devtools:']);
 
 // Steam sets these on a Steam Deck and in Big Picture: the game fills the screen there.
-const BIG_SCREEN = process.env.SteamDeck === '1' || process.env.SteamTenfoot === '1';
+const DECK = process.env.SteamDeck === '1';
+const BIG_SCREEN = DECK || process.env.SteamTenfoot === '1';
 
 let win = null;
 
@@ -39,15 +41,16 @@ function allowRequest(url) {
 /* ---------- save file ---------- */
 // preload.js mirrors the page's localStorage into this file, which Steam Cloud syncs (STEAM.md). At launch the file wins
 // over localStorage, since Steam may have put a newer game there. Format: { v: 1, game, theme }, the two localStorage
-// strings (null: not set).
-const SAVE = path.join(app.getPath('userData'), 'saves', 'powerchess.json');
+// strings (null: not set). Each Steam account has its own: saves/<Steam ID>/powerchess.json, or saves/powerchess.json
+// without Steam.
+let player = '', savePath = '';
 const pack = (s) => JSON.stringify({ v: 1, game: s.game, theme: s.theme });
 let saved = null; // the latest { game, theme }; null until the file or the page gives one
 let onDisk = pack({ game: null, theme: null }); // the file's content; no file means nothing saved
 
 function readSave() {
   try {
-    const text = fs.readFileSync(SAVE, 'utf8');
+    const text = fs.readFileSync(savePath, 'utf8');
     const d = JSON.parse(text);
     const ok = (x) => x === null || typeof x === 'string';
     if (!d || d.v !== 1 || !ok(d.game) || !ok(d.theme)) throw new Error('not a version 1 save');
@@ -56,18 +59,19 @@ function readSave() {
   } catch (e) {
     if (e.code === 'ENOENT') return;
     console.error('save file not usable, setting it aside as powerchess.json.bad: ' + e.message);
-    try { fs.renameSync(SAVE, SAVE + '.bad'); } catch (e2) { console.error('could not set it aside: ' + e2.message); }
+    try { fs.renameSync(savePath, savePath + '.bad'); } catch (e2) { console.error('could not set it aside: ' + e2.message); }
   }
 }
 function writeSave(next) {
   saved = next;
   const text = pack(next);
   if (text === onDisk) return;
+  steam.update(next.game);
   try {
-    fs.mkdirSync(path.dirname(SAVE), { recursive: true });
+    fs.mkdirSync(path.dirname(savePath), { recursive: true });
     // temp file, then rename: a crash or power cut leaves the old file or the new one, never half of one
-    fs.writeFileSync(SAVE + '.tmp', text, { flush: true });
-    fs.renameSync(SAVE + '.tmp', SAVE);
+    fs.writeFileSync(savePath + '.tmp', text, { flush: true });
+    fs.renameSync(savePath + '.tmp', savePath);
     onDisk = text;
   } catch (e) {
     console.error('save file not written, trying again at the next change: ' + e.message); // localStorage still has it
@@ -105,6 +109,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 600,
     backgroundColor: '#140a0d',
+    autoHideMenuBar: true, // Windows and Linux: Alt shows it
     // Windows and macOS take the icon from the program file; a Linux program file has none.
     ...(process.platform === 'linux' && { icon: path.join(__dirname, 'app', 'icon.png') }),
     ...(BIG_SCREEN && { fullscreen: true }), // left out otherwise: an explicit false disables macOS's fullscreen button
@@ -114,10 +119,13 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // The Deck's screen is small: a quarter larger keeps the smallest text above the 9 pixels Deck Verified asks for.
+      ...(DECK && { zoomFactor: 1.25 }),
       spellcheck: false, // on Windows and Linux it would download dictionaries
       devTools: !app.isPackaged,
     },
   });
+  steam.attach(win);
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { win = null; });
 
@@ -139,6 +147,9 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  player = steam.connect();
+  savePath = path.join(app.getPath('userData'), 'saves', player, 'powerchess.json');
+
   app.on('second-instance', () => {
     if (!win) return;
     if (win.isMinimized()) win.restore();
@@ -152,8 +163,13 @@ if (!app.requestSingleInstanceLock()) {
     ses.setPermissionCheckHandler(() => false);
     ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !allowRequest(details.url) }));
     readSave();
-    ipcMain.on('save:read', (e) => { e.returnValue = saved; });
+    steam.update(saved && saved.game);
+    ipcMain.on('save:read', (e) => { e.returnValue = { player, file: saved }; });
     ipcMain.on('save:write', (e, next) => { writeSave(next); e.returnValue = null; });
+    // preload.js turns a controller into these key presses.
+    ipcMain.on('controller:key', (e, keyCode, shift) => {
+      for (const type of ['keyDown', 'keyUp']) e.sender.sendInputEvent({ type, keyCode, modifiers: shift ? ['shift'] : [] });
+    });
     buildMenu();
     createWindow();
   });

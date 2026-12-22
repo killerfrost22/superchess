@@ -1,8 +1,8 @@
 // Builds the page with the root build.js (engine.js inlined into ui.html), then writes app/index.html, the file the
-// desktop shell loads, and copies the bundled fonts to app/fonts/ and the icon to app/icon.png. The desktop copy loads
-// its fonts from fonts/fonts.css instead of Google Fonts and drops the preconnect links, so the app makes no network
-// request. If the page's font lines change, this fails instead of quietly letting the network back in. The root
-// index.html stays untouched.
+// desktop shell loads, and copies the bundled fonts to app/fonts/, the icon to app/icon.png and engine.js to app/ (for the
+// achievements, steam/). The desktop copy loads its fonts from fonts/fonts.css instead of Google Fonts and drops the
+// preconnect links, so the app makes no network request. If the page's font lines change, this fails instead of quietly
+// letting the network back in. The root index.html stays untouched.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -50,4 +50,5 @@ fs.rmSync(FONTS_DEST, { recursive: true, force: true });
 fs.mkdirSync(FONTS_DEST);
 for (const f of fontFiles) fs.copyFileSync(path.join(FONTS_SRC, f), path.join(FONTS_DEST, f));
 fs.copyFileSync(path.resolve(__dirname, '../build/icon.png'), path.join(APP, 'icon.png'));
+fs.copyFileSync(path.join(ROOT, 'engine.js'), path.join(APP, 'engine.js'));
 console.log('copy-page: wrote app/index.html (bundled fonts, no preconnect) and copied ' + fontFiles.length + ' font files to app/fonts/');

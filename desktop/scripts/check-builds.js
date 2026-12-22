@@ -14,9 +14,12 @@ const NAME = build.productName;
 const MAC = NAME + '.app/Contents/';
 const BUILDS = [
   { os: 'macOS', dir: 'mac-universal', fused: NAME + '.app', resources: MAC + 'Resources', cpus: 'arm64 x64',
-    programs: [MAC + 'MacOS/' + NAME, MAC + 'Frameworks/Electron Framework.framework/Versions/A/Electron Framework'] },
-  { os: 'Windows', dir: 'win-unpacked', fused: NAME + '.exe', resources: 'resources', cpus: 'x64', programs: [NAME + '.exe'] },
-  { os: 'Linux', dir: 'linux-unpacked', fused: build.linux.executableName, resources: 'resources', cpus: 'x64', programs: [build.linux.executableName] },
+    programs: [MAC + 'MacOS/' + NAME, MAC + 'Frameworks/Electron Framework.framework/Versions/A/Electron Framework'],
+    steam: ['osx/libsteam_api.dylib', 'osx/steamworksjs.darwin-arm64.node', 'osx/steamworksjs.darwin-x64.node'] },
+  { os: 'Windows', dir: 'win-unpacked', fused: NAME + '.exe', resources: 'resources', cpus: 'x64', programs: [NAME + '.exe'],
+    steam: ['win64/steam_api64.dll', 'win64/steamworksjs.win32-x64-msvc.node'] },
+  { os: 'Linux', dir: 'linux-unpacked', fused: build.linux.executableName, resources: 'resources', cpus: 'x64', programs: [build.linux.executableName],
+    steam: ['linux64/libsteam_api.so', 'linux64/steamworksjs.linux-x64-gnu.node'] },
 ];
 
 let failures = 0, passes = 0;
@@ -42,15 +45,21 @@ function cpus(file) {
 
 function checkAsar(archive) {
   const files = new Set(asar.listPackage(archive).map((f) => f.replace(/\\/g, '/')));
-  const want = ['/main.js', '/preload.js', '/app/index.html', '/app/icon.png', '/app/fonts/fonts.css'];
-  if (files.has('/app/fonts/fonts.css')) {
-    for (const m of asar.extractFile(archive, 'app/fonts/fonts.css').toString().matchAll(/url\(([^)]+)\)/g)) want.push('/app/fonts/' + m[1]);
-  }
-  const missing = want.filter((f) => !files.has(f));
-  check('app.asar holds the game and all ' + (want.length - 5) + ' font files', missing.length === 0 && want.length > 5, missing);
+  const css = '/app/fonts/fonts.css';
+  const fonts = files.has(css) ? [...asar.extractFile(archive, css.slice(1)).toString().matchAll(/url\(([^)]+)\)/g)].map((m) => '/app/fonts/' + m[1]) : [];
+  const missing = ['/main.js', '/preload.js', '/steam/client.js', '/steam/achievements.js', '/steam/steam.json', '/node_modules/@pipelab/steamworks.js/index.js',
+    '/app/index.html', '/app/engine.js', '/app/icon.png', css, ...fonts].filter((f) => !files.has(f));
+  check('app.asar holds the game and all ' + fonts.length + ' font files', missing.length === 0 && fonts.length > 0, missing);
   // Electron names the player's data folder after this; STEAM.md's Steam Cloud paths depend on it
   const name = JSON.parse(asar.extractFile(archive, 'package.json')).productName;
   check('its data folder will be called "' + NAME + '"', name === NAME, String(name));
+}
+
+// Programs can't be loaded from inside app.asar, so the Steam libraries lie next to it.
+function checkSteam(b, root) {
+  const dir = path.join(root, b.resources, 'app.asar.unpacked/node_modules/@pipelab/steamworks.js/dist');
+  const found = fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map((f) => f.replace(/\\/g, '/')).filter((f) => f.includes('/')).sort() : [];
+  check('it has its own system\'s Steam libraries and no others', JSON.stringify(found) === JSON.stringify(b.steam), found);
 }
 
 async function checkFuses(program) {
@@ -92,6 +101,7 @@ function checkIcon(b, root) {
       check(path.basename(p) + ' runs on ' + b.cpus, there && cpus(path.join(root, p)) === b.cpus, there ? cpus(path.join(root, p)) : 'missing');
     }
     checkAsar(path.join(root, b.resources, 'app.asar'));
+    checkSteam(b, root);
     await checkFuses(path.join(root, b.fused));
     checkIcon(b, root);
   }
