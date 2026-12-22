@@ -228,7 +228,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   power's numeric cost and only highlights playable powers. Both the list and the selected piece link to the relevant rule
   and back without losing selection. The idle hint for each side's first turn says how power is earned: "Select a piece
   to play. Each normal move earns 1 power, a capture 1 more." So does the reason on an unaffordable power ("Not enough
-  power: need 4, have 1. Each normal move earns 1 power, a capture 1 more.").
+  power: need 4, have 1. Each normal move earns 1 power, a capture 1 more."), except on phones up to 700px tall, where
+  only its first sentence fits beside the action.
 - Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
   other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.

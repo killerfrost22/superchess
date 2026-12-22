@@ -428,6 +428,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .medal svg{width:66px;height:66px;margin-top:-3px}
   .pcard h3{font-size:21px}
 }
+/* Phones up to 700px tall: the reason beside the action has room for one short sentence */
+@media (max-width:440px) and (max-height:700px){.pp-why .earn{display:none}}
 /* Short upright phones, as with the browser's bars showing: less room above the board, so a selected piece's action
    still fits under it. */
 @media (max-width:440px) and (max-height:570px){
@@ -3173,9 +3175,9 @@ function renderCard() {
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
-    let why = '';
+    let why = '', poor = false;
     if (pow.t === 'charge' && moveMap.has(double)) why = E.name(ui.sel) + '–' + E.name(double) + ' is a free normal move.';
-    else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '. ' + EARN;
+    else if ((poor = have < pow.cost)) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
     else if (!n) why = noTargetWhy(s, pow);
     D.btnUse.hidden = false;
     D.btnCancel.hidden = true;
@@ -3183,6 +3185,12 @@ function renderCard() {
     D.btnUse.disabled = !!why;
     D.ppWhy.className = 'pp-why' + (why ? ' no' : '');
     D.ppWhy.textContent = why || (n === 1 ? '1 target available.' : n + ' targets available.');
+    if (poor) { // how to get more; left out where the card has no room for it (CSS .earn)
+      const more = document.createElement('span');
+      more.className = 'earn';
+      more.textContent = ' ' + EARN;
+      D.ppWhy.append(more);
+    }
   }
 }
 /* why an affordable power has no target: Revive needs a captured piece to bring back and an empty square by the king */
