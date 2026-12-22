@@ -2,20 +2,20 @@ name: Tests
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its run; every push to main gets a run of its own.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   test:
-    # Arm: tests/bot-engine.js times Hard's search against its 1.5 s budget. The x64 runner (EPYC 7763) is 2.2x
-    # slower than an M4 there and lands on the limit (1446-1500 ms on "8 knights"); this one takes ~1270 ms.
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -27,22 +27,18 @@ jobs:
           # No lock file: package.json pins Playwright's exact version.
           cache-dependency-path: package.json
 
-      - run: npm install --no-audit --no-fund
+      # Pages serves the committed index.html, so it must be what build.js makes of engine.js and ui.html.
+      - name: index.html matches engine.js and ui.html
+        run: |
+          node build.js
+          git diff --exit-code index.html || { echo "::error::index.html is stale: run node build.js and commit it"; exit 1; }
 
-      - name: Cache Playwright's browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - run: npm install --no-audit --no-fund
 
       # The page suites use Playwright's own Chromium (tests/browser.js). --with-deps adds its system libraries.
       - run: npx playwright install --with-deps chromium
 
       - run: npm test
-
-      - name: index.html matches engine.js and ui.html
-        run: |
-          git diff --exit-code index.html || { echo "index.html is stale: run node build.js and commit it"; exit 1; }
 
       - if: failure()
         name: End of each suite's log
