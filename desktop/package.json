@@ -8,35 +8,108 @@
   "scripts": {
     "copy-page": "node scripts/copy-page.js",
     "start": "node scripts/copy-page.js && electron .",
-    "dist": "node scripts/copy-page.js && electron-builder --dir",
-    "test": "node test.js"
+    "dist": "node scripts/copy-page.js && electron-builder",
+    "dist:mac": "node scripts/copy-page.js && electron-builder --mac",
+    "dist:win": "node scripts/copy-page.js && electron-builder --win",
+    "dist:linux": "node scripts/copy-page.js && electron-builder --linux",
+    "dist:all": "node scripts/copy-page.js && electron-builder --mac --win --linux",
+    "check-builds": "node scripts/check-builds.js",
+    "make-art": "node scripts/make-art.js",
+    "make-store": "node scripts/copy-page.js && node scripts/make-store.js",
+    "make-trailer": "node scripts/copy-page.js && node scripts/make-trailer.js",
+    "steam:vdf": "node steam/make-vdf.js",
+    "steam:upload": "node steam/upload.js",
+    "test": "node test.js && node steam/test.js"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "@electron/fuses": "1.8.0",
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "resedit": "1.7.2"
   },
   "build": {
     "appId": "io.github.killerfrost22.powerchess",
     "productName": "Power Chess",
+    "extraMetadata": {
+      "productName": "Power Chess"
+    },
     "files": [
       "main.js",
+      "preload.js",
+      "steam/client.js",
+      "steam/achievements.js",
+      "steam/steam.json",
       "app/**"
     ],
     "directories": {
       "output": "dist"
     },
-    "asar": true,
+    "asar": {
+      "smartUnpack": false
+    },
+    "asarUnpack": [
+      "node_modules/@pipelab/steamworks.js/dist/**"
+    ],
+    "publish": null,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": false,
+      "grantFileProtocolExtraPrivileges": true,
+      "resetAdHocDarwinSignature": true
+    },
     "mac": {
-      "target": "dir",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon-mac.png",
+      "files": [
+        "!node_modules/@pipelab/steamworks.js/dist/{win64,linux64}/**"
+      ],
+      "x64ArchFiles": "**/steamworks.js/dist/osx/*",
       "category": "public.app-category.board-games",
       "identity": null
     },
     "win": {
-      "target": "dir"
+      "files": [
+        "!node_modules/@pipelab/steamworks.js/dist/{osx,linux64}/**",
+        "!node_modules/@pipelab/steamworks.js/dist/win64/*.lib"
+      ],
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "linux": {
-      "target": "dir",
+      "files": [
+        "!node_modules/@pipelab/steamworks.js/dist/{osx,win64}/**"
+      ],
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "powerchess",
       "category": "Game"
     }
+  },
+  "dependencies": {
+    "@pipelab/steamworks.js": "0.12.2"
   }
 }

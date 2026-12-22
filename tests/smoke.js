@@ -773,8 +773,14 @@ async function contrastReport(page, selectors) {
     await page.click('#mo-online');
     check('the online note says "Online play isn\'t in the desktop version yet."', await visible(page, '#on-unavail') && (await text(page, '#on-unavail')) === 'Online play isn\'t in the desktop version yet.', await text(page, '#on-unavail'));
     check('Create and Join disabled', (await page.isDisabled('#on-create')) && (await page.isDisabled('#on-join')));
+    check('the dialog has "Quit Power Chess"', await visible(page, '#dm-quit') && (await text(page, '#dm-quit')) === 'Quit Power Chess');
+    check('the footer does not offer online play', !/online/i.test(await text(page, '.foot')), await text(page, '.foot'));
     await page.keyboard.press('Escape');
     await ctx.close();
+    const web = await newPage(browser, { tag: 'web-quit', stub: false });
+    await web.page.click('#btn-mode');
+    check('without shell=desktop: no Quit button, and the footer mentions online play', !(await visible(web.page, '#dm-quit')) && /online/.test(await text(web.page, '.foot')));
+    await web.ctx.close();
   });
 
   await step('claude.use returns null: online pane explains access, game kept', async () => {

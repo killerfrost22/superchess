@@ -217,6 +217,14 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .fx-lance.core{stroke:#fff;stroke-width:4}
 @keyframes fxLance{0%{stroke-dashoffset:100px;opacity:1}32%{stroke-dashoffset:0;opacity:1}70%{opacity:.9}100%{stroke-dashoffset:0;opacity:0}}
 .fx-screen{fill:none;stroke:var(--pw);stroke-width:4;stroke-dasharray:9 7;opacity:0;animation:fxPop .75s .08s ease-out forwards}
+/* Solve's arrow: brass for a normal move, the power's cyan for a power, with a dark edge so it reads on both square colours */
+.arrow{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;opacity:.9;color:#f4cf62}
+.arrow.pw{color:var(--pw)}
+.arrow path{fill:none;stroke:currentColor;stroke-width:14;stroke-linecap:round;stroke-linejoin:round}
+.arrow .head{fill:currentColor;stroke-width:4}
+.arrow .edge{color:#180a04}
+.arrow .edge path{stroke-width:24}
+.arrow .edge .head{stroke-width:14}
 
 /* promotion */
 .promo{position:absolute;inset:0;z-index:6;background:rgb(24 6 10 / .42);border-radius:2px}
@@ -363,6 +371,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
 
 /* ---------- narrow ---------- */
@@ -471,6 +480,10 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .sq.cap::after,.sq.cap:hover::after{background:none;border-radius:50%;box-shadow:inset 0 0 0 4px Highlight,inset 0 0 0 6px Canvas}
   .sq.pt::after{border-radius:0;transform:rotate(45deg);background:LinkText;box-shadow:0 0 0 2px Canvas}
   .sq.pt.pto::after{transform:none;background:none;border:4px dashed LinkText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
+  /* Solve's arrow in the colours of what it shows: a normal move like the move dots, a power like the power targets */
+  .arrow{color:Highlight}
+  .arrow.pw{color:LinkText}
+  .arrow .edge{color:Canvas}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -545,6 +558,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
             <div class="pieces" id="pieces" aria-hidden="true"></div>
             <div class="hit" id="hit"></div>
             <svg class="fx" id="fx" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <svg class="arrow" id="arrow" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
             <div class="promo" id="promo" hidden>
               <div class="promo-card" id="promo-card" role="dialog" aria-modal="true" aria-label="Choose a promotion piece">
                 <div class="promo-title">Promote to</div>
@@ -567,6 +581,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
     <div class="status" id="status" role="status" aria-live="polite">
       <span class="st-ic" aria-hidden="true"><svg viewBox="0 0 100 100"><use id="st-use" href="#p-wK"/></svg></span>
       <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
+      <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
     </div>
 
@@ -698,6 +713,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
       </div>
       <p class="note" id="on-help">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
     </div>
+    <div class="dlg-actions quit" id="dm-quit-row" hidden><button class="btn" id="dm-quit" type="button">Quit Power Chess</button></div>
   </div>
 </div>
 
@@ -749,17 +765,21 @@ const D = {};
   'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
-  'dlg-mode', 'dm-close', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
+  'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
-  'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel'
+  'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
+  'btn-hint', 'arrow'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
-let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [] };
+/* hinted: a hint has shown its answer in this game (askHint); the desktop version gives such a game no achievement for a win */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false };
 let S = [];
 let ON = freshOnline();
-const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', flipTimer: 0, lastPw: { w: -1, b: -1 } };
+/* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
+   whole), and the status line's words for it */
+const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, tip: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', flipTimer: 0, lastPw: { w: -1, b: -1 } };
 const bgCells = [];
 const hitCells = [];
 const moveMap = new Map();
@@ -807,10 +827,11 @@ let connTimer = 0;
 let discSince = 0;
 let reconnecting = false;
 let joinTimer = 0;
-let worker = null;
-let workerOk = true;
+/* The bot and the hints each search in a Web Worker of their own, started when first needed: a hint neither holds up the bot
+   nor joins the positions the bot's engine remembers as its game (SPEC §2). */
+const botMind = { worker: null, ok: true, pending: new Map() };
+const hintMind = { worker: null, ok: true, pending: new Map() };
 let workerSeq = 0;
-const pending = new Map();
 let openDlg = null;
 let dlgReturn = null;
 let confirmFn = null;
@@ -844,14 +865,17 @@ function legalActions() {
   if (!stCache.actions) stCache.actions = E.legalActions(cur());
   return stCache.actions;
 }
-/* every change of the board ends the status note about the last one (see setNote) */
-function setHistory(states) {
+/* every change of the board ends the status note about the last one (see setNote) and the hint for it. A new history is a
+   new game, where no hint has been seen, unless it is a saved game that had one (`hinted`). */
+function setHistory(states, hinted) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   S = states;
   G.history = S.map((s) => E.encode(s));
+  G.hinted = !!hinted;
   ui.note = '';
+  dropTip();
 }
-function pushState(s) { S.push(s); G.history.push(E.encode(s)); ui.note = ''; }
+function pushState(s) { S.push(s); G.history.push(E.encode(s)); ui.note = ''; dropTip(); }
 function humanSide() { return G.settings.human === 'b' ? 'b' : 'w'; }
 function botSide() { return other(humanSide()); }
 const BAD_CP = [[0, 31], [127, 159], [173, 173], [1564, 1564], [6158, 6158], [8203, 8207], [8232, 8238], [8288, 8303], [65279, 65279]];
@@ -887,7 +911,7 @@ function safeDecode(str) {
 }
 function snapshotData() {
   return {
-    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500),
+    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp } : null
   };
@@ -950,7 +974,7 @@ function restore(d) {
         }
       } else {
         G.mode = mode;
-        setHistory(states);
+        setHistory(states, d.hinted === true); // older saves have no mark: no hint
         return;
       }
     }
@@ -1342,6 +1366,8 @@ function renderBoard(o) {
         if (!tg.has(dest)) tg.set(dest, a);
       }
     }
+    // Solve's power plays the way its arrow is drawn, not by another Leap path to the same square
+    if (ui.tgt && tipSet()) tg.set(ui.tip.a.to ?? ui.tip.a.target, ui.tip.a);
   }
   const scr = screenSq();
   const last = lastSquares(s);
@@ -1564,12 +1590,16 @@ function statusInfo() {
   }
   if (ui.note) out.sub = ui.note + (out.sub ? ' · ' + out.sub : '');
   /* targeting mode: the line under the board says what to do (the card's hint can be off screen on phones) */
-  if (ui.tgt && ui.sel >= 0 && POWT[ui.tgt] && canAct()) {
+  if (ui.tgt && ui.sel >= 0 && POWT[ui.tgt] && canAct() && !tipSet()) {
     const p = s.b[ui.sel];
     const n = ui.tgMap.size;
     out.msg = 'Choose a ' + POWT[ui.tgt].name + ' target';
     out.sub = n + (n === 1 ? ' target' : ' targets') + ' · Choose a highlighted square · choose the ' + (PNAME[U(p)] || 'piece') + ' again or press Cancel to back out';
     out.codeMsg = false;
+  } else if (ui.tip) {
+    out.msg = ui.tip.msg;
+    // Solve's "choose f7 to play it" holds only while the action is set up on the board
+    if (ui.tip.sub) out.sub = ui.tip.sub + (tipSet() ? ui.tip.how : '');
   }
   return out;
 }
@@ -1628,7 +1658,8 @@ function renderCard() {
   const showPiece = acting && ui.sel >= 0 && p !== '.' && colorOf(p) === s.turn && !!POW[U(p)];
   D.pcIdle.hidden = showPiece;
   D.pcPiece.hidden = !showPiece;
-  D.play.classList.toggle('pick', showPiece);
+  // the hinted piece leaves the status line, with its Solve button, right under the board
+  D.play.classList.toggle('pick', showPiece && !(ui.tip && ui.tip.a && ui.sel === ui.tip.a.from));
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
   if (!showPiece) {
@@ -1784,6 +1815,7 @@ function render(o) {
   renderBoard(o);
   renderPanels();
   renderStatus();
+  renderHint();
   renderCard();
   renderLog();
   renderHeader();
@@ -1903,6 +1935,8 @@ function openPromo(acts) {
     D.promoRow.appendChild(b);
   }
   D.promo.hidden = false;
+  // Solve's promotion: its piece is the one to pick
+  const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const bw = D.board.clientWidth, sqw = bw / 8;
   const d = sqToDisp(acts[0].to);
   const col = d & 7, row = d >> 3;
@@ -1911,7 +1945,7 @@ function openPromo(acts) {
   const top = row < 4 ? Math.min(bw - ch - 4, (row + 1) * sqw + 6) : Math.max(4, row * sqw - ch - 6);
   D.promoCard.style.left = left + 'px';
   D.promoCard.style.top = top + 'px';
-  const first = D.promoRow.querySelector('button');
+  const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
   if (first) first.focus();
 }
 function closePromo(silent) {
@@ -1943,6 +1977,7 @@ function doUndo() {
   S.length = n; G.history.length = n;
   ui.sel = -1; ui.tgt = null;
   ui.note = gone.length ? 'Took back ' + gone.join(' and ') : ''; // cleared by the next action (pushState)
+  dropTip();
   save();
   render({});
   maybeBot();
@@ -1980,59 +2015,60 @@ function doResign() {
 function gameInProgress() { return cur().ply > 0 && !st().over; }
 
 /* ================= bot ================= */
-function killWorker(why) {
-  if (worker) { try { worker.terminate(); } catch (x) { /* ignore */ } }
-  worker = null;
+function killWorker(m, why) {
+  if (m.worker) { try { m.worker.terminate(); } catch (x) { /* ignore */ } }
+  m.worker = null;
   const cancelled = why === 'cancel';
-  for (const [id, cb] of pending) { pending.delete(id); cb({ id, err: why || 'worker', cancelled }); }
+  for (const [id, cb] of m.pending) { m.pending.delete(id); cb({ id, err: why || 'worker', cancelled }); }
 }
-function getWorker() {
-  if (!workerOk) return null;
-  if (worker) return worker;
+function getWorker(m) {
+  if (!m.ok) return null;
+  if (m.worker) return m.worker;
   try {
     const src = PowerChess.toString() +
       '\nvar E = PowerChess();\nself.onmessage = function (e) { var d = e.data || {}; var a = null, err = null;' +
       ' try { a = E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
-      ' self.postMessage({ id: d.id, a: a, err: err }); };';
+      ' self.postMessage({ id: d.id, a: a, info: a && E.searchInfo(), err: err }); };';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     const w = new Worker(url);
-    w.onmessage = (e) => { const d = e.data || {}; const cb = pending.get(d.id); if (cb) { pending.delete(d.id); cb(d); } };
+    w.onmessage = (e) => { const d = e.data || {}; const cb = m.pending.get(d.id); if (cb) { m.pending.delete(d.id); cb(d); } };
     w.onerror = (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();
-      workerOk = false;
-      killWorker('error');
+      m.ok = false;
+      killWorker(m, 'error');
     };
-    worker = w;
-  } catch (x) { workerOk = false; worker = null; }
-  return worker;
+    m.worker = w;
+  } catch (x) { m.ok = false; m.worker = null; }
+  return m.worker;
 }
-function think(enc, opts) {
+/* resolves { a, info }: the engine's action and its searchInfo(); null when cancelled */
+function think(m, enc, opts) {
   return new Promise((resolve) => {
     let done = false;
     const main = () => setTimeout(() => {
       let a = null;
       try { a = E.bestAction(E.decode(enc), opts); } catch (x) { a = null; }
-      resolve(a);
+      resolve(a && { a, info: E.searchInfo() });
     }, 30);
-    const w = getWorker();
+    const w = getWorker(m);
     if (!w) { main(); return; }
     const id = ++workerSeq;
     const timer = setTimeout(() => {
       if (done) return;
       done = true;
-      pending.delete(id);
-      workerOk = false;
-      killWorker('timeout');
+      m.pending.delete(id);
+      m.ok = false;
+      killWorker(m, 'timeout');
       main();
     }, opts.timeMs + 6000);
-    pending.set(id, (d) => {
+    m.pending.set(id, (d) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       if (d.cancelled) { resolve(null); return; }
-      if (d.err || !d.a) main(); else resolve(d.a);
+      if (d.err || !d.a) main(); else resolve(d);
     });
-    try { w.postMessage({ id, st: enc, opts }); } catch (x) { done = true; clearTimeout(timer); pending.delete(id); main(); }
+    try { w.postMessage({ id, st: enc, opts }); } catch (x) { done = true; clearTimeout(timer); m.pending.delete(id); main(); }
   });
 }
 function maybeBot() {
@@ -2044,7 +2080,7 @@ function maybeBot() {
   render({ keepOrient: true });
   const t0 = performance.now();
   const opts = Object.assign({}, PRESETS[G.settings.diff] || PRESETS.medium);
-  think(curKey(), opts).then((a) => {
+  think(botMind, curKey(), opts).then((r) => {
     if (job !== ui.job) return;
     const wait = Math.max(0, 350 - (performance.now() - t0));
     setTimeout(() => {
@@ -2054,14 +2090,109 @@ function maybeBot() {
       let legal = [];
       try { legal = E.legalActions(now); } catch (x) { legal = []; }
       if (!legal.length || st().over) { render({ keepOrient: true }); return; }
-      const act = (a && legal.find((x) => sameAction(x, a))) || legal[0];
+      const act = (r && legal.find((x) => sameAction(x, r.a))) || legal[0];
       commit(act);
     }, wait);
   });
 }
 function cancelBot() {
   ui.job++;
-  if (ui.thinking) { ui.thinking = false; killWorker('cancel'); }
+  if (ui.thinking) { ui.thinking = false; killWorker(botMind, 'cancel'); }
+}
+
+/* ================= hint and solve ================= */
+/* Help on your own turn, against the bot or on one device; never online, where it would play the engine against your friend.
+   Hint says which piece to use and how; Solve shows the whole action and sets it up, so that choosing the arrow's end plays it. */
+function canHint() { return G.mode !== 'online' && canAct(); }
+function dropTip() {
+  if (ui.tip && !ui.tip.a) killWorker(hintMind, 'cancel');
+  ui.tip = null;
+}
+function askHint() {
+  const tip = ui.tip = { a: null, info: null, solved: false, msg: 'Looking for a good action…', sub: '', how: '' };
+  ui.sel = -1; ui.tgt = null;
+  render({ keepOrient: true });
+  think(hintMind, curKey(), PRESETS.hard).then((r) => {
+    if (ui.tip !== tip) return; // the board has changed since
+    if (!r) dropTip();
+    else {
+      const { a, info } = r, pow = POWT[a.t];
+      Object.assign(tip, { a, info, msg: 'Try the ' + PNAME[U(cur().b[a.from])] + ' on ' + E.name(a.from),
+        sub: pow ? 'Use its power, ' + pow.name : 'Make a normal move with it' });
+      if (ui.sel < 0) ui.sel = ui.focus = a.from; // a piece the player picked meanwhile stays picked
+      // the game has had help: its save says so at once, until a new game (Undo and reloads keep it)
+      if (!G.hinted) { G.hinted = true; save(); }
+    }
+    render({ keepOrient: true });
+  });
+}
+function solve() {
+  const tip = ui.tip, a = tip.a;
+  tip.solved = true;
+  [tip.msg, tip.sub, tip.how] = solution(cur(), a, tip.info);
+  ui.sel = a.from; ui.tgt = a.t === 'move' ? null : a.t;
+  ui.focus = a.to ?? a.target;
+  render({ keepOrient: true });
+  focusSquare(ui.focus);
+  boardIntoView();
+}
+/* the solved action is still set up on the board: its piece selected and, for a power, its targets showing */
+function tipSet() {
+  const t = ui.tip;
+  return !!t && t.solved && ui.sel === t.a.from && ui.tgt === (t.a.t === 'move' ? null : t.a.t);
+}
+/* Solve's words: the action, the two most telling things it does that the board or the search can vouch for, and how to
+   play it once it is set up */
+function solution(s, a, info) {
+  const at = a.to ?? a.target, to = E.name(at);
+  const how = ' · choose ' + to + (a.promo ? ', then the ' + PNAME[a.promo] : ' to play it');
+  // the piece a Revive brings back is drawn at random: name neither it nor anything that gives it away (a check, a mate)
+  if (a.t === 'revive') return ['Play Revive K' + E.name(a.from) + '→' + to, 'Brings back one of your captured pieces, picked at random', how];
+  const after = E.apply(s, a), end = E.status(after), hit = PNAME[U(s.b[at])] + ' on ' + to, does = [];
+  if (end.reason === 'checkmate') does.push('checkmate');
+  else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
+  else if (end.over) does.push('ends the game in a draw');
+  else {
+    if (legalActions().length === 1) does.push('your only legal action');
+    else if (info.win > 0) does.push('wins by force in ' + info.win + ' turns');
+    else if (info.win < 0) does.push('nothing stops the loss, but this holds out longest');
+    if (a.t === 'cannon') does.push('destroys the ' + hit);
+    else if (a.t === 'convert') does.push('turns the ' + hit + ' to your side');
+    else if (a.t === 'pierce') does.push('jumps over ' + E.name(a.over) + ' and takes the ' + hit);
+    else if (a.cap) does.push(a.ep ? 'takes the pawn en passant' : 'takes the ' + hit);
+    if (a.promo) does.push('promotes to a ' + PNAME[a.promo]);
+    if (st().check) does.push('gets out of check');
+    if (end.check) does.push('gives check');
+    if (a.castle) does.push('castles, sheltering the king');
+    // a quiet move: how the game stands after it, in the search's view (a pawn and a half is a lead)
+    if (!does.length) does.push(info.score > 150 ? 'keeps you ahead' : info.score < -150 ? 'your best try from behind' : 'keeps the game level');
+  }
+  return ['Play ' + E.notation(s, a), cap1(does.slice(0, 2).join(' · ')), how];
+}
+/* an arrow from the piece to where the action lands, by way of a Leap's middle square */
+function arrowHtml(a) {
+  const p = [a.from, ...(a.t === 'leap' ? [a.mid] : []), a.to ?? a.target].map(fxPos), n = p.length - 1;
+  const toward = ([x, y], [x2, y2], by) => { const k = by / Math.hypot(x2 - x, y2 - y); return [x + (x2 - x) * k, y + (y2 - y) * k]; };
+  const tip = toward(p[n], p[n - 1], 12), neck = toward(p[n], p[n - 1], 44);
+  const wx = (neck[1] - tip[1]) * 0.6, wy = (tip[0] - neck[0]) * 0.6; // from the neck to a corner of the head
+  p[0] = toward(p[0], p[1], 24);
+  p[n] = neck;
+  const line = (pts) => 'M' + pts.map(([x, y]) => f1(x) + ' ' + f1(y)).join('L');
+  const h = '<path d="' + line(p) + '"/><path class="head" d="' + line([tip, [neck[0] + wx, neck[1] + wy], [neck[0] - wx, neck[1] - wy]]) + 'Z"/>';
+  return '<g class="edge">' + h + '</g><g>' + h + '</g>';
+}
+let arrowShown = '';
+/* The status line's button: Hint, then Solve, which sets the action up again whenever the player has picked something
+   else (while it is set up, the board has it). And Solve's arrow, which stays until the hint ends. */
+function renderHint() {
+  const t = ui.tip, a = t && t.solved ? t.a : null;
+  D.btnHint.hidden = !canHint() || tipSet() || (!!ui.tgt && !t);
+  setText(D.btnHint, t && t.a ? 'Solve' : 'Hint');
+  // with a piece picked and no hint, Tab goes from the board straight to the piece's power
+  D.btnHint.tabIndex = ui.sel >= 0 && !t ? -1 : 0;
+  D.arrow.classList.toggle('pw', !!a && a.t !== 'move');
+  const html = a ? arrowHtml(a) : '';
+  if (html !== arrowShown) { arrowShown = html; D.arrow.innerHTML = html; }
 }
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
@@ -3561,6 +3692,11 @@ function bindEvents() {
   D.btnUse.addEventListener('click', startTargeting);
   D.btnCancel.addEventListener('click', cancelTargeting);
   D.ppRule.addEventListener('click', showRule);
+  D.btnHint.addEventListener('click', () => {
+    closePromo(true);
+    if (!ui.tip) askHint();
+    else if (ui.tip.a) solve(); // else it is still looking
+  });
   D.btnAgain.addEventListener('click', () => { if (G.mode === 'online') rematch(); else newGame(); });
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'online') {
@@ -3590,6 +3726,11 @@ function bindEvents() {
   D.dcOk.addEventListener('click', () => { const fn = confirmFn; closeDialog(); if (fn) fn(); });
   D.dcCancel.addEventListener('click', () => closeDialog());
   D.dmClose.addEventListener('click', () => closeDialog());
+  if (DESKTOP) { // the app has no tab to close (a Steam Deck shows no window frame either), and no online play to mention
+    D.dmQuitRow.hidden = false;
+    D.dmQuit.addEventListener('click', () => window.close());
+    document.querySelector('.foot').textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
+  }
   for (const sc of [D.dlgMode, D.dlgConfirm]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
   D.moBot.addEventListener('click', () => showPane('bot'));
   D.moLocal.addEventListener('click', () => showPane('local'));
@@ -3671,6 +3812,7 @@ function bindEvents() {
       if (ui.promo) { e.preventDefault(); closePromo(); }
       else if (ui.tgt) { e.preventDefault(); cancelTargeting(); }
       else if (ui.sel >= 0) { e.preventDefault(); ui.sel = -1; render({ keepOrient: true }); }
+      else if (ui.tip) { e.preventDefault(); dropTip(); render({ keepOrient: true }); }
     }
   });
   if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));

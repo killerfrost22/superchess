@@ -1,0 +1,10 @@
+{
+  "appId": null,
+  "depots": {
+    "windows": null,
+    "linux": null,
+    "macos": null
+  },
+  "description": "Power Chess desktop build",
+  "setLive": null
+}

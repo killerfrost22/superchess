@@ -124,19 +124,24 @@ const stress = [
   ['heavy pieces 10/10', 'qqq1k1qq/rrnnbbnn/8/8/8/8/RRNNBBNN/QQQ1K1QQ w - - 0 30'],
   ['queen storm 10/10', 'q3k2q/1q4q1/8/3QQ3/3qq3/8/1Q4Q1/Q3K2Q w - - 0 30']
 ];
-console.log('\nHard preset on worst-case branching positions:');
+// Hard's budget scaled to this machine (1500 ms is 2.2 times what depth 4 of "8 knights" takes on an M4), so the check
+// below means the same on a laptop and on a CI runner.
+const knights = ref.fromFEN(stress[0][1], { w: 10, b: 10 }), t4 = Date.now();
+PowerChess().bestAction(knights, { depth: 4, timeMs: 60000 });
+const budget = Math.round((Date.now() - t4) * 2.2);
+console.log('\nHard preset on worst-case branching positions (budget ' + budget + 'ms):');
 for (const [name, fen] of stress) {
   const st = ref.fromFEN(fen, { w: 10, b: 10 });
   const e = PowerChess();
   const t = Date.now();
-  const a = e.bestAction(st, PRESET.hard);
+  const a = e.bestAction(st, { ...PRESET.hard, timeMs: budget });
   const ms = Date.now() - t;
   const ok = ref.isLegal(st, a);
   console.log('  ' + name.padEnd(24) + String(ms).padStart(5) + 'ms  ' + ref.legalActions(st).length + ' actions  depth ' + e.searchInfo().depth + '  ' + ref.notation(st, a) + (ok ? '' : '  ILLEGAL'));
   if (!ok) problems.push('Hard returned an illegal action in ' + name);
-  if (ms > 1650) problems.push('Hard exceeded timeMs on ' + name + ': ' + ms + 'ms');
-  // depth 5 can't finish here in 1.5 s: Hard keeps its depth-4 move instead of searching on until the limit
-  else if (ms > 1450) problems.push('Hard ran into its time limit on ' + name + ' (' + ms + 'ms) instead of stopping after the last depth that could finish');
+  if (ms > budget + 150) problems.push('Hard exceeded timeMs on ' + name + ': ' + ms + 'ms');
+  // depth 5 can't finish here: Hard keeps its depth-4 move instead of searching on until the limit
+  else if (ms >= budget) problems.push('Hard ran into its time limit on ' + name + ' (' + ms + 'ms) instead of stopping after the last depth that could finish');
 }
 {
   // a tiny time budget still returns a legal action
