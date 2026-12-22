@@ -13,7 +13,8 @@ Steam features have only been tested against a stand-in for Steam.
 
 Plan ahead: the store page has to be public as "coming soon" for at least two weeks before release. Valve reviews the
 store page first (usually 3 to 5 business days), then the build
-([release process](https://partner.steamgames.com/doc/store/releasing)).
+([release process](https://partner.steamgames.com/doc/store/releasing)). The text, settings and pictures for the page are in
+[STORE.md](STORE.md). Settle the name before you submit it: Steam doesn't let you change it after the review.
 
 ## 2. Depots
 
@@ -162,4 +163,5 @@ controller, no keyboard or mouse prompts, and text at least 9 pixels tall at 128
   new Mac games. It takes an Apple Developer Program membership and a Developer ID certificate. Until then, ship Windows
   and Linux only (`"macos": false`).
 - **Windows code signing.** Not required by Steam.
-- **Store page:** capsule images, screenshots, trailer, description, price, age ratings.
+- **Trailer.** Valve wants at least one that shows gameplay before it reviews the build.
+- **Store page:** [STORE.md](STORE.md) has everything but the price, the release date and your contact details.

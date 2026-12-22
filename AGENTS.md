@@ -190,8 +190,11 @@ partner site; keep its paths, launch options, achievements and commands in step 
   than Valve's runtime (sniper) has. The API is the same, so going back is a change of name and paths.
 - **Builds:** `npm run dist` makes this OS's build, `npm run dist:all` (on a Mac) the universal macOS app and the x64
   Windows and Linux ones: unsigned, unpacked folders in `dist/`, the form SteamPipe uploads. `npm run check-builds` checks
-  their processors, contents, Steam libraries, fuses and icons. `npm run make-art` redraws `build/icon*.png` and the
-  achievement pictures from the pieces in `ui.html`.
+  their processors, contents, Steam libraries, fuses and icons.
+- **Pictures:** drawn from the pieces in `ui.html` (`scripts/art.js` has the shared parts). `npm run make-art` redraws
+  `build/icon*.png` and the achievement pictures. `npm run make-store` makes the Steam store and library pictures, and takes
+  the screenshots by replaying whole games (`GAMES`) in the app's page. `STORE.md` is the store page: its text, settings and
+  which picture goes where. Keep it true to the game, since Valve compares the two.
 - **Fuses** (`build.electronFuses` in `package.json`): running as plain Node, `NODE_OPTIONS` and code from outside
   `app.asar` are off. `--inspect` stays on, because Playwright drives the packaged app through it. Cookie encryption stays
   off: the app has no cookies, and it would touch the Keychain on macOS.
