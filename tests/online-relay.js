@@ -300,8 +300,37 @@ async function invite() {
   await B.click('#btn-mode');
   check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
   await B.keyboard.press('Escape');
+
+  // a second invite while B's game with Ada isn't over: B is asked first, then gets the join form with the new code
+  const cc = await relayContext('C', brokers);
+  const C = await cc.newPage(); watchErrors(C, 'C', errs);
+  await C.goto(base);
+  const code2 = await create(C, 'Cy');
+  await C.click('#on-done');
+  await B.goto(base + '?join=' + code2);
+  check(L + ': unfinished game: B is asked "Leave game ' + code + '?"', await until(B, (c) => !document.getElementById('dlg-confirm').hidden && document.getElementById('dc-title').textContent === 'Leave game ' + c + '?', code, 4000),
+    await txt(B, '#dc-title'));
+  if (await B.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await B.click('#dc-ok');
+  const form = (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden && !document.getElementById('on-form').hidden &&
+    document.getElementById('on-live').hidden && document.getElementById('opt-code').value === c;
+  const formState = (P) => P.evaluate(() => ({ live: !document.getElementById('on-live').hidden, code: document.getElementById('opt-code').value, mode: document.getElementById('mode-label').textContent }));
+  if (!check(L + ': then B sees the join form with ' + code2 + ' filled in', await until(B, form, code2, 4000), await formState(B))) { noErrors(errs, L); await ca.close(); await cb.close(); await cc.close(); return; }
+  await B.click('#on-join');
+  check(L + ': B joins Cy', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Cy', null, 12000), await statusLine(B));
+
+  // a third invite once that game is over: no question, straight to the join form
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  check(L + ': B\'s game with Cy is over', await until(B, () => /resigned/.test(document.getElementById('st-msg').textContent), null, 4000), await statusLine(B));
+  await openOnline(A); await A.click('#on-leave');
+  if (await A.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A.click('#dc-ok');
+  const code3 = await create(A, 'Ada');
+  await A.click('#on-done');
+  await B.goto(base + '?join=' + code3);
+  if (!check(L + ': finished game: B gets the join form with ' + code3 + ' and no question', await until(B, form, code3, 4000) && await B.evaluate(() => document.getElementById('dlg-confirm').hidden), await formState(B))) { noErrors(errs, L); await ca.close(); await cb.close(); await cc.close(); return; }
+  await B.click('#on-join');
+  check(L + ': B joins Ada\'s new game', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
   noErrors(errs, L);
-  await ca.close(); await cb.close();
+  await ca.close(); await cb.close(); await cc.close();
 }
 
 /* ======================================================================

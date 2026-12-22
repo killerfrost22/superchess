@@ -418,7 +418,8 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   "Power Chess" otherwise.
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
-  does nothing if that tab already plays that game. The help line there reads "Send your friend the code or the link.
+  does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
+  game KXQM?" if that game isn't over; Keep playing keeps it). The help line there reads "Send your friend the code or the link.
   They can join now or later."
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last

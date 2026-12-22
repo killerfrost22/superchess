@@ -3533,11 +3533,16 @@ function openInvite() {
   const rest = q.toString();
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (x) { /* the address keeps it */ }
   if (!code || !hasPlatform() || (G.mode === 'online' && ON.code === code)) return; // no online play here, or already in that game
-  openModeDialog();
-  showPane('online');
-  D.optCode.value = code;
-  D.onErr.textContent = codeProblem(code);
-  (D.optName.value ? D.onJoin : D.optName).focus();
+  const show = () => {
+    openModeDialog();
+    showPane('online');
+    D.optCode.value = code;
+    D.onErr.textContent = codeProblem(code);
+    (D.optName.value ? D.onJoin : D.optName).focus();
+  };
+  if (G.mode !== 'online' || !ON.code) { show(); return; }
+  // this tab still has another online game: leave it first (asking, if it isn't over), so the join form can show
+  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; newGame(); show(); });
 }
 function leaveOnline() {
   clearTimeout(joinTimer);
