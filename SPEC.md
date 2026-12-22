@@ -140,6 +140,9 @@ Functions on `api`:
   play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
   positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square
   tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate scores by distance.
+  The bot must not know which piece a Revive will bring back, since the players can't see it coming: its search plans
+  every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns names the
+  real one.
   The position key includes the captured pieces a Revive could bring back.
   An engine instance remembers the positions it was asked to search as one game line, and a search node equal to
   one of them inside the reversible window (no capture or pawn move since) scores as a draw, so the bot does not
@@ -205,6 +208,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
+  When stacked, the card of a selected piece takes your panel's place right under the board, its action and reason first,
+  so they are on the first screen from 360px wide. Selecting a piece never scrolls or moves the board: the second tap of
+  a move must land where the player aimed.
   On short landscape screens the panels and status sit beside the board, keeping all eight ranks and the turn visible.
   There, in narrow columns (200% zoom), the panel wraps: the name stays whole and captures wrap to more rows, never shrinking.
 - **Powers card**: when a piece of the side to move is selected, shows that piece's power: name, cost (as cyan pips), one-line rule,

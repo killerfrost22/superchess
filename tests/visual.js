@@ -1006,6 +1006,27 @@ function reportContrast(label, rows) {
     }
   });
 
+  await step('Stacked layouts: selecting a piece never moves the board, and its action shows without scrolling', async () => {
+    // [width, height, whether the board and the action can both fit]: Safari's visible area on an iPhone SE, then
+    // phones and tablets upright, phones on their side, and the smallest phone, where the board alone nearly fills it.
+    for (const [w, h, fit] of [[375, 553, true], [360, 640, true], [390, 664, true], [412, 839, true], [820, 1106, true], [667, 325, true], [844, 390, true], [320, 568, false]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'still' + w, seed: saveData('local', [E.newGame()]) });
+      const spots = await page.evaluate(() => ['e2', 'e4'].map((n) => { const r = document.getElementById('sq-' + n).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+      const boardTop = () => page.evaluate(() => document.getElementById('board').getBoundingClientRect().top);
+      const before = await boardTop();
+      await page.mouse.click(...spots[0]);
+      const after = await boardTop();
+      check(w + 'x' + h + ': the board stays put when a piece is selected', after === before, { before, after });
+      if (fit) {
+        const r = await page.evaluate(() => ['btn-use', 'pp-why'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(q.top), bottom: Math.round(q.bottom), vh: innerHeight }; }));
+        check(w + 'x' + h + ': its action and the reason are in view', r.every((q) => q.bottom > q.top && q.top >= 0 && q.bottom <= q.vh), r);
+      }
+      await page.mouse.click(...spots[1]);
+      check(w + 'x' + h + ': a second tap where e4 was plays e4', /^1\.?\s*e4$/.test(await txt(page, '#moves')), await txt(page, '#moves'));
+      await ctx.close();
+    }
+  });
+
   await step('Phones: the power of a selected piece and the targeting instructions are on screen', async () => {
     for (const [w, h] of [[360, 740], [390, 844]]) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'ph' + w, seed: saveData('local', [RICH]) });

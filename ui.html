@@ -104,9 +104,12 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 @media (min-width:960px) and (max-width:1039px){
   .tb.mode .mode-ic{display:none}
 }
-/* stacked layout: while a piece's power is shown, the Powers card sits right under the board */
+/* stacked layout: while a piece's power is shown, the Powers card takes your panel's place right under the board, so its
+   action is on the first screen and nothing has to scroll: the board must not move between the two taps of a move */
 @media (max-width:959px){
   .play.pick{grid-template-areas:"board" "card" "status" "log"}
+  .play.pick #panel-bottom{display:none}
+  .play.pick .powers{margin-top:-9px}
 }
 
 /* ---------- player panels ---------- */
@@ -375,24 +378,29 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .tb.mode .mode-ic{display:none}
 }
 @media (max-width:959px), (orientation:landscape) and (max-height:540px){
-  /* Keep the action and its reason together, before the longer rule. */
+  /* The action and its reason share the first row, then the piece and its Rule button, then the longer rule. */
   .powers{padding:12px 14px 14px}
   .powers .card-h{margin-bottom:6px}
-  #pc-piece{display:flex;flex-direction:column}
-  .pp-head{gap:12px;margin-bottom:10px}
+  .play.pick .powers{padding-top:4px}
+  .play.pick .powers .card-h{display:none}
+  #pc-piece{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .pp-actions{display:contents}
+  .pp-actions .btn:not(#pp-rule){flex:none;align-self:flex-start}
+  .pp-why{order:1;flex:1 1 96px;min-height:0;margin:0;font-size:14px;line-height:1.25}
+  .pp-head{order:2;flex:1 1 calc(100% - 90px);min-width:0;gap:12px;margin:0}
   .pp-sprite{width:50px;height:50px;box-shadow:inset 0 0 0 2px var(--brass),inset 0 0 0 4px rgb(0 0 0 / .2)}
   .pp-sprite svg{width:42px;height:42px;margin-top:-2px}
   .pp-head>div{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px}
   .pp-kicker{flex-basis:100%;line-height:1.25}
   .pp-name{font-size:24px;margin:0}
-  .pp-actions{order:1}
-  .pp-why{order:2;margin-top:8px}
-  .pp-text{order:3;margin:8px 0 0}
+  #pp-rule{order:3}
+  .pp-text{order:4;flex-basis:100%;margin:0}
 }
 @media (max-width:440px){
   /* the board is the picture: nearly full width, with a slimmer housing so squares stay large */
   .play{padding-left:4px;padding-right:4px}
   .status,.powers,.log{width:calc(var(--bw) - 12px)}
+  .play.pick .powers{width:calc(100% - 12px)} /* on short phones the board is narrower than the screen: the action needs the room */
   .frame{--fp:14px;border-radius:14px}
   .frame::before{inset:3px;border-radius:11px}
   .panel{gap:8px;padding:6px 8px 6px 6px}
@@ -417,6 +425,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .frame::before{inset:3px;border-radius:11px}
   #panel-top{grid-area:top}
   #panel-bottom{grid-area:bottom}
+  .play.pick #panel-bottom{display:flex}
+  .play.pick .powers{margin-top:0}
   .panel{gap:6px;padding:3px 6px}
   .panel .av{width:32px;height:32px}
   .panel .av svg{width:28px;height:28px}
@@ -707,7 +717,6 @@ const POWT = {};
 for (const p of (E.POWERS || [])) { POW[p.piece] = p; POWT[p.t] = p; }
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const motion = () => !(mq && mq.matches);
-const stacked = window.matchMedia ? window.matchMedia('(max-width: 959px)') : null;
 const $ = (id) => document.getElementById(id);
 const other = (c) => (c === 'w' ? 'b' : 'w');
 const colorOf = (p) => (!p || p === '.' ? '' : p === p.toUpperCase() ? 'w' : 'b');
@@ -1037,7 +1046,6 @@ function showRule(e) {
 function backToBoard() {
   focusSquare(ui.focus);
   window.scrollTo(0, 0);
-  cardIntoView();
 }
 function buildGuide() {
   // power names in the meter explainer come from the engine, like the cards
@@ -1832,17 +1840,6 @@ function onSquare(sq) {
   }
   ui.sel = own && sq !== ui.sel ? sq : -1;
   render({ keepOrient: true });
-  if (ui.sel >= 0) cardIntoView();
-}
-/* Show both the action and its reason without scrolling the top rank off screen. */
-function cardIntoView() {
-  if (!stacked || !stacked.matches || D.pcPiece.hidden) return;
-  const vh = window.innerHeight || document.documentElement.clientHeight;
-  const over = D.ppWhy.getBoundingClientRect().bottom + 8 - vh;
-  if (over <= 0) return;
-  const spare = D.board.getBoundingClientRect().top - 4;
-  const by = Math.min(over, Math.max(0, spare));
-  if (by > 0) window.scrollBy(0, by);
 }
 function startTargeting() {
   const s = cur();
