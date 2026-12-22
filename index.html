@@ -360,6 +360,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
 
 /* ---------- narrow ---------- */
@@ -674,6 +675,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
       </div>
       <p class="note" id="on-help">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
     </div>
+    <div class="dlg-actions quit" id="dm-quit-row" hidden><button class="btn" id="dm-quit" type="button">Quit Power Chess</button></div>
   </div>
 </div>
 
@@ -2173,7 +2175,7 @@ const D = {};
   'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
-  'dlg-mode', 'dm-close', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
+  'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel'
@@ -5025,6 +5027,11 @@ function bindEvents() {
   D.dcOk.addEventListener('click', () => { const fn = confirmFn; closeDialog(); if (fn) fn(); });
   D.dcCancel.addEventListener('click', () => closeDialog());
   D.dmClose.addEventListener('click', () => closeDialog());
+  if (DESKTOP) { // the app has no tab to close (a Steam Deck shows no window frame either), and no online play to mention
+    D.dmQuitRow.hidden = false;
+    D.dmQuit.addEventListener('click', () => window.close());
+    document.querySelector('.foot').textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
+  }
   for (const sc of [D.dlgMode, D.dlgConfirm]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
   D.moBot.addEventListener('click', () => showPane('bot'));
   D.moLocal.addEventListener('click', () => showPane('local'));

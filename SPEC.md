@@ -174,7 +174,8 @@ without `window.claude`, the relay's MQTT brokers once online play is opened (§
   local server), the page gets them from the relay (§4 "Relay"). Opened as a local file it has neither: the mode choice
   says "Requires the published page.", with no name or code fields. Offline modes still work.
   The desktop shell opens the file with the query `shell=desktop`; only then (a file:// page with no platform) the choice says
-  "Not in the desktop version yet." and the online pane "Online play isn't in the desktop version yet." Over http(s) the
+  "Not in the desktop version yet." and the online pane "Online play isn't in the desktop version yet.", the mode dialog
+  ends with a "Quit Power Chess" button that closes the window, and the footer leaves online play out. Over http(s) the
   query changes nothing.
 - Put the script last in body, wrap it in `{ }`, bind events in script, declare before use.
 - Play must be possible with the fallback fonts while Google Fonts loads. Loading the fonts must not move the board.
