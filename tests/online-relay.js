@@ -162,8 +162,8 @@ const freshBrokers = () => new Map(HOSTS.map((h, i) => [h, new Broker(h, i ? 15 
 const dialed = (brokers, who) => HOSTS.map((h) => brokers.get(h).dials[who] || 0);
 
 let browser, base;
-async function relayContext(who, brokers) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+async function relayContext(who, brokers, permissions) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, permissions: permissions || [] });
   await ctx.routeWebSocket(/.*/, (ws) => {
     const b = brokers.get(new URL(ws.url()).host);
     if (b) b.attach(ws, who); else ws.close().catch(() => {});
@@ -252,6 +252,56 @@ async function play() {
   check(L + ': A "Bo resigned — you win"', await until(A, () => document.getElementById('st-msg').textContent === 'Bo resigned — you win', null, 6000), await statusLine(A));
   noErrors(errs, L);
   await close();
+}
+
+/* ======================================================================
+   The host copies an invite link; the friend opens it and finds the online pane open with the code filled in. The tab
+   title says when it is your move.
+   ====================================================================== */
+async function invite() {
+  const L = 'invite', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers, ['clipboard-read', 'clipboard-write']), cb = await relayContext('B', brokers);
+  const A = await ca.newPage(); watchErrors(A, 'A', errs);
+  const B = await cb.newPage(); watchErrors(B, 'B', errs);
+  await A.goto(base);
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
+  const help = await txt(A, '#on-help');
+  check(L + ': the help line gives relay advice, not claude.ai\'s ("shared with them")', help === 'Send your friend the code or the link. They can join now or later.', help);
+  check(L + ': the host pane has a Copy link button', await A.evaluate(() => { const b = document.getElementById('on-copy'); return !!b && !b.closest('[hidden]') && b.getBoundingClientRect().height >= 44; }));
+  await A.setViewportSize({ width: 360, height: 640 });
+  const fit = await A.evaluate(() => { const r = document.getElementById('on-copy').getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, left: r.left, right: r.right }; });
+  check(L + ': at 360 px wide the host pane doesn\'t scroll sideways and Copy link is inside it', fit.sw <= 360 && fit.left >= 0 && fit.right <= 360, fit);
+  await A.setViewportSize({ width: 1280, height: 800 });
+  if (await A.$('#on-copy')) await A.click('#on-copy');
+  const link = base + '?join=' + code;
+  check(L + ': Copy link says it is copied', await until(A, () => document.getElementById('on-copied').textContent === 'Link copied. Send it to your friend.', null, 3000), await txt(A, '#on-copied'));
+  const clip = await A.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  check(L + ': the clipboard holds ' + link, clip === link, clip);
+  await A.click('#on-done');
+  check(L + ': A\'s tab title stays "Power Chess" while waiting for a friend', (await A.title()) === 'Power Chess', await A.title());
+
+  await B.goto(clip || link);
+  check(L + ': the link opens the online pane with the code filled in', await until(B, (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
+    document.getElementById('opt-code').value === c, code, 4000), await B.evaluate(() => [document.getElementById('dlg-mode').hidden, document.getElementById('pane-online').hidden, document.getElementById('opt-code').value]));
+  check(L + ': the address loses ?join (a reload doesn\'t open the pane again)', await B.evaluate(() => location.search === ''), await B.evaluate(() => location.href));
+  if (await B.evaluate(() => document.getElementById('dlg-mode').hidden || document.getElementById('pane-online').hidden)) { await openOnline(B); await B.fill('#opt-code', code); } // (so the rest still runs)
+  await B.fill('#opt-name', 'Bo');
+  await B.click('#on-join');
+  check(L + ': B joins: "Waiting for Ada"', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
+  check(L + ': A sees Bo', await until(A, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A));
+  check(L + ': A\'s title says "Your move · Power Chess"', await until(A, () => document.title === 'Your move · Power Chess', null, 3000), await A.title());
+  check(L + ': B\'s title is "Power Chess"', (await B.title()) === 'Power Chess', await B.title());
+  let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  check(L + ': then B\'s title says "Your move · Power Chess"', await until(B, () => document.title === 'Your move · Power Chess', null, 3000), await B.title());
+  check(L + ': and A\'s is "Power Chess" again', (await A.title()) === 'Power Chess', await A.title());
+  await B.click('#btn-mode');
+  check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
+  await B.keyboard.press('Escape');
+  noErrors(errs, L);
+  await ca.close(); await cb.close();
 }
 
 /* ======================================================================
@@ -428,7 +478,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, split, drop, silent, blocked, file };
+  const cases = { play, invite, split, drop, silent, blocked, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

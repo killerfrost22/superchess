@@ -367,7 +367,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .err{font-size:15px;color:var(--warn)}
 .err:empty{display:none}
 .on-sub{text-align:center}
-#on-wait:empty,#on-sub:empty{display:none}
+#on-wait:empty,#on-sub:empty,#on-copied:empty{display:none}
+.on-share{display:grid;justify-items:center;gap:6px;text-align:center}
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
@@ -703,6 +704,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <p class="code-big"><span class="vh">Game code </span><span id="on-code">KXQM</span></p>
         <p class="on-msg" id="on-msg">Share code KXQM — waiting for your friend</p>
         <p class="note on-sub" id="on-sub"></p>
+        <div class="on-share" id="on-share" hidden><button class="btn" id="on-copy" type="button">Copy link</button><p class="note" id="on-copied" role="status"></p></div>
         <div class="dlg-actions"><button class="btn" id="on-leave" type="button">Leave online game</button><button class="btn primary" id="on-done" type="button">Back to the board</button></div>
       </div>
       <div class="conn" id="on-conn" hidden>
@@ -767,7 +769,7 @@ const D = {};
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
   'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
-  'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
+  'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
   'btn-hint', 'arrow'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
@@ -1615,6 +1617,9 @@ function playedLine() {
 let stShown = '';
 function renderStatus() {
   const i = statusInfo();
+  // a player who switched tabs sees from the tab title that the friend has moved
+  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && cur().turn === ON.side ? 'Your move · Power Chess' : 'Power Chess';
+  if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
   const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side].join('\u0001');
@@ -2204,6 +2209,7 @@ const RO_DB = 'read-only for you — the owner can give you Contributor access t
 const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated']; // refusals a retry will not fix
 const CUT_MSG = 'Online play stopped on this page — your game is kept here';
 const UNREACHED = 'Can\'t reach the online service from this network. Try another one, such as mobile data.';
+const HELP_RELAY = 'Send your friend the code or the link. They can join now or later.';
 const RELAY_WAIT = 10000; // Create/Join give up after this long with no broker connected
 const FULL_HOW = 'Only the two players who started it can play. Ask your friend to create a new game and send you its code.';
 const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
@@ -3510,6 +3516,29 @@ async function joinOnline(code) {
   startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
 }
+/* invite links (relay pages): Copy link gives ?join=CODE, which opens the online pane with the code filled in */
+let linkMsg = { code: '', text: '' };
+function copyLink() {
+  const code = ON.code, link = location.origin + location.pathname + '?join=' + code;
+  const said = (text) => { linkMsg = { code, text }; renderOnlinePane(); };
+  let p;
+  try { p = navigator.clipboard.writeText(link); } catch (x) { p = Promise.reject(x); }
+  Promise.resolve(p).then(() => said('Link copied. Send it to your friend.'), () => said('Couldn\'t copy. Your link: ' + link));
+}
+function openInvite() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('join')) return;
+  const code = normCode(q.get('join')).slice(0, 12);
+  q.delete('join'); // done with: a reload doesn't open the pane again
+  const rest = q.toString();
+  try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (x) { /* the address keeps it */ }
+  if (!code || !hasPlatform() || (G.mode === 'online' && ON.code === code)) return; // no online play here, or already in that game
+  openModeDialog();
+  showPane('online');
+  D.optCode.value = code;
+  D.onErr.textContent = codeProblem(code);
+  (D.optName.value ? D.onJoin : D.optName).focus();
+}
 function leaveOnline() {
   clearTimeout(joinTimer);
   const was = G.mode === 'online';
@@ -3640,6 +3669,9 @@ function renderOnlinePane() {
   D.onForm.hidden = live || !plat || none;
   D.onHelp.hidden = !plat || none;
   D.onLive.hidden = !live;
+  D.onShare.hidden = !live || !relayHere() || ON.role !== 'host';
+  setText(D.onCopied, live && linkMsg.code === ON.code ? linkMsg.text : '');
+  if (relayHere()) setText(D.onHelp, HELP_RELAY);
   // Leave both actions available while the transports are still connecting.
   D.onCreate.disabled = !plat || none;
   D.onJoin.disabled = !plat || none;
@@ -3833,6 +3865,7 @@ function bindEvents() {
     D.moOnline.focus();
   }));
   D.onDone.addEventListener('click', () => closeDialog());
+  D.onCopy.addEventListener('click', copyLink);
   document.addEventListener('keydown', (e) => {
     if (openDlg) {
       if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
@@ -3908,6 +3941,7 @@ function start(data) {
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 1000);
   maybeBot();
+  openInvite();
 }
 // A dynamically inserted sheet doesn't block parsing, first paint or play with fallback fonts.
 const fonts = document.createElement('link');
