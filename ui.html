@@ -2347,8 +2347,9 @@ function lockOpp(key) { ON.opp = key; save(); shareState(); }
 /* the host took another guest: this page only watches, its board kept as it was */
 function unseat() { ON.side = ''; ON.full = true; ON.oppHere = false; save(); publish(); }
 /* the ring of this browser's seats by game code (newest 20). A seat a page let go of (Leave, another game, the tab closed)
-   is marked left, and Join with its code takes it back; a seat still held by a tab is never taken by another tab's Join
-   (so two tabs of one browser can still host and join each other, for testing). */
+   is marked left, and Join with its code takes it back; so is a seat no tab holds (its tab died without pagehide, as a
+   phone kills a background tab). A seat still held by a tab is never taken by another tab's Join (so two tabs of one
+   browser can still host and join each other, for testing). */
 function seatRing() {
   try { const r = JSON.parse(localStorage.getItem(SEATS)); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; } catch (e) { return {}; }
 }
@@ -2357,6 +2358,7 @@ function putRing(r) {
   try { localStorage.setItem(SEATS, JSON.stringify(r)); } catch (e) { /* storage unavailable: the seat lasts as long as this page */ }
 }
 function keepSeat() {
+  holdSeat();
   if (!ON.code || !ON.key || !ON.priv) return;
   const r = seatRing();
   const was = r[ON.code];
@@ -2372,10 +2374,32 @@ function leaveSeat() {
   e.left = true; e.t = Date.now();
   putRing(r);
 }
-function ringSeat(code) {
+async function ringSeat(code) {
   const s = seatRing()[code];
-  const priv = s && s.left === true && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
-  return priv ? { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '' } : null;
+  const priv = s && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
+  if (!priv || (s.left !== true && !(await seatFree(code, s.key)))) return null;
+  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '' };
+}
+/* the tab playing a seat holds a shared Web Lock named after it, which the browser lets go of when the tab closes or dies */
+const seatLock = (code, key) => 'powerchess.seat.' + code + '.' + key;
+let seatHeld = null; // { name, free }: the lock this tab holds (or has asked for)
+function holdSeat() {
+  const name = G.mode === 'online' && ON.code && ON.key && navigator.locks ? seatLock(ON.code, ON.key) : '';
+  if (seatHeld && seatHeld.name === name) return;
+  if (seatHeld) seatHeld.free();
+  seatHeld = null;
+  if (!name) return;
+  const h = seatHeld = { name, free: () => { h.gone = true; } };
+  try {
+    navigator.locks.request(name, { mode: 'shared' }, () => (h.gone ? null : new Promise((r) => { h.free = r; }))).catch(() => {});
+  } catch (x) { /* no locks here: the seat is taken back only once its tab lets go of it */ }
+}
+async function seatFree(code, key) {
+  if (!navigator.locks) return false; // can't tell whether a tab still plays it
+  try {
+    const q = await navigator.locks.query(), name = seatLock(code, key);
+    return !q.held.concat(q.pending).some((l) => l.name === name);
+  } catch (x) { return false; }
 }
 /* a seat saved by an older page has no keys: make them (its opponent locks them on first sight, as with a new seat) */
 function ensureSeatKey() {
@@ -3474,16 +3498,14 @@ async function createOnline(hs) {
 /* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
 async function joinOnline(code) {
   if (busyMsg) return;
-  const back = ringSeat(code);
+  busyMsg = 'Joining game ' + code + '…';
+  renderOnlinePane();
+  const back = await ringSeat(code);
   let seat = back;
-  if (!seat) {
-    busyMsg = 'Joining game ' + code + '…';
-    renderOnlinePane();
-    try { seat = await newSeat(); } catch (x) { seat = null; }
-    busyMsg = '';
-    if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
-    if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t join — reload the page and try again.'; renderOnlinePane(); return; }
-  }
+  if (!seat) { try { seat = await newSeat(); } catch (x) { seat = null; } }
+  busyMsg = '';
+  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t join — reload the page and try again.'; renderOnlinePane(); return; }
   G.settings.flipped = false;
   startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
@@ -3495,6 +3517,7 @@ function leaveOnline() {
   resetWrites();
   leaveSeat();
   ON = freshOnline();
+  holdSeat(); // lets go of the seat's lock
   if (was) publish(); // clears our presence
 }
 function rematch() {

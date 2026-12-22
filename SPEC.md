@@ -329,8 +329,10 @@ neither, the online pane says why and how to get access.
   wrote): "Game KXQM already has two players".
 - **Coming back**: a seat whose page let go of it (Leave, another game in that tab, the tab closed) is marked left in
   the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
-  opponent or the saved game. A seat still held by a tab is never taken by another tab's Join, so two tabs of one browser
-  can host and join each other. Another browser can't come back (it has no key), whatever name it uses.
+  opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
+  browser lets go of when the tab closes or dies, so a seat whose tab was killed without pagehide (a phone closing a
+  background tab) is taken back the same way. A seat still held by a tab is never taken by another tab's Join, so two tabs
+  of one browser can host and join each other. Another browser can't come back (it has no key), whatever name it uses.
 
 ### Playing
 - Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the

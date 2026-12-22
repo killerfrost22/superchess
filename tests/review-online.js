@@ -1419,6 +1419,30 @@ async function comeBack() {
   await closeAll();
 }
 
+/* 23. the phone kills Ada's online tab (no pagehide, so her seat is never marked left): Join with the code in another tab of
+   the same browser takes her seat back, since no tab holds it any more */
+async function killedTab() {
+  const L = 'killed tab';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const A2 = await tab(A.ctx, 'ada2', cfg, errs); // opened earlier: it keeps its own bot game
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  const cdp = await A.ctx.newCDPSession(A.page);
+  cdp.send('Page.crash').catch(() => { /* the page is gone */ });
+  await wait(1000);
+  await join(A2, 'Ada', code);
+  check(L + ': Ada is back as White on the current board, her move', await waitBoard(A2, exp.b, 8000) &&
+    await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(A2));
+  exp = await mv(A2, B.page, exp, 'move', 'g1', 'f3', L);
+  exp = await mv(B.page, A2, exp, 'move', 'b8', 'c6', L);
+  await noErrors(errs, [A2, B.page], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 const CASES = [
   ['guestfirst', 'guest joins before the host creates (room+db)', () => guestFirst('room+db')],
@@ -1460,7 +1484,8 @@ const CASES = [
   ['diag', 'diagnostics', diag],
   ['forged', 'positions Bo\'s actions can\'t reach, signed with his key', forged],
   ['hijack', 'a third viewer with the code', hijack],
-  ['comeback', 'leave and come back with the code', comeBack]
+  ['comeback', 'leave and come back with the code', comeBack],
+  ['killed', 'the online tab is killed; another tab of the browser takes the seat back', killedTab]
 ];
 (async () => {
   const t0 = Date.now();
