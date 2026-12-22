@@ -46,7 +46,7 @@ position decides, so both online pages and the bot always agree and an Undo can'
   Powers never capture or target a king.
 - Any action (move or power) that leaves your own king in check is illegal.
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
-- **50-move rule**: 100 plies with no capture (any kind) and no pawn move (incl. Charge) → draw.
+- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge), no Convert and no Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back).
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
