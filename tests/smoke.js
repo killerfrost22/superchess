@@ -1051,6 +1051,15 @@ async function contrastReport(page, selectors) {
       return [...new Set(bad)];
     });
     check('every <use> points at an existing symbol', missing.length === 0, missing);
+    // a shared link gets an icon, a description and a preview, all from the page itself
+    const head = await page.evaluate(async () => {
+      const icon = document.querySelector('link[rel=icon]'), meta = (s) => (document.querySelector('meta[' + s + ']') || {}).content || '';
+      let w = 0;
+      if (icon) { const img = new Image(); img.src = icon.href; try { await img.decode(); w = img.naturalWidth; } catch (e) { w = -1; } }
+      return { icon: icon ? icon.href.slice(0, 5) : '', w, desc: meta('name=description'), title: meta('property="og:title"'), ogDesc: meta('property="og:description"') };
+    });
+    check('the icon is inline and draws', head.icon === 'data:' && head.w > 0, head);
+    check('description and og: preview tags', head.desc.length > 50 && head.title === 'Power Chess' && head.ogDesc === head.desc, head);
     const sizes = await page.$$eval('#pieces .pc .art', (els) => els.slice(0, 4).map((e) => { const b = e.getBBox ? e.getBBox() : null; return b ? b.width * b.height : 0; }));
     check('piece art has drawn geometry', sizes.every((v) => v > 100), sizes);
     await ctx.close();
