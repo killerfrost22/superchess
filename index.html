@@ -2955,8 +2955,7 @@ function onlineLine() {
   if (noneHere()) return NONE_MSG;
   if (cutOff()) return CUT_MSG;
   if (!anyUp()) return 'Connecting…';
-  if (reconnecting && ON.side) return dbCanSend() && !dbErr
-    ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
+  if (reconnecting && ON.side) return savesGo() ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
   if (reconnecting && !dbUp()) return 'Reconnecting…';
   if ((ON.mismatch && !ON.oppHere) || (ON.vDoc && !ON.side)) return MISMATCH;
   if (ON.full && !ON.side) return 'Game ' + ON.code + ' already has two players';
@@ -2967,7 +2966,7 @@ function onlineLine() {
   // Losing presence tells us only that the other player left the room, not whether they left the game.
   if (ON.oppRoom && roomUp() && !(ON.oppDoc && dbUp() && ON.docAt > ON.leftAt)) {
     return cap1(oppLabel()) + ' left the live room — ' +
-      (dbCanSend() && !dbErr ? 'your moves still go to the saved game' : 'moves wait here until they return');
+      (savesGo() ? 'your moves still go to the saved game' : 'moves wait here until they return');
   }
   if (ON.oppDoc && dbUp()) return 'Playing ' + oppLabel() + ' through the saved game';
   // seen before (e.g. before a reload) but not since, and no saved game says anything about them
@@ -3668,6 +3667,8 @@ const NONE_HOW = 'Sign in to Claude and open the page from an invite sent to you
 const RO_DB = 'read-only for you — the owner can give you Contributor access to save moves';
 const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated']; // refusals a retry will not fix
 const CUT_MSG = 'Online play stopped on this page — your game is kept here';
+const UNREACHED = 'Can\'t reach the online service from this network. Try another one, such as mobile data.';
+const RELAY_WAIT = 10000; // Create/Join give up after this long with no broker connected
 const FULL_HOW = 'Only the two players who started it can play. Ask your friend to create a new game and send you its code.';
 const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
 /* online play signs every update (see "seats" below), so it needs Web Crypto (every current browser on an https page).
@@ -3703,8 +3704,12 @@ function cutHow() { const c = lostCode(); return c ? accessHow(c) : cap1(sendPro
 function roomCanSend() { return roomUp() && !permanent(roomErr); }
 function dbCanSend() { return dbUp() && dbWrite !== 'denied'; }
 function canSend() { return roomCanSend() || dbCanSend(); }
+/* on the relay, the live room and saved games share the brokers: false while no broker is connected (claude.ai: true) */
+function linked() { return !relayApi || relayApi.connected(); }
 /* did the last attempt on at least one channel go through? */
-function sendOk() { return (roomUp() && !roomErr && !reconnecting) || (dbCanSend() && !dbErr); }
+function sendOk() { return (roomUp() && !roomErr && !reconnecting) || (dbCanSend() && !dbErr && linked()); }
+/* moves get to the saved game: it took this game (a save or the guest's join), nothing failed since, and it is connected */
+function savesGo() { return dbCanSend() && !dbErr && linked() && docSaved === ON.code; }
 /* error codes come from the platform; show them only if they look like codes */
 function errCode(e) {
   const c = e && typeof e === 'object' ? e.code : '';
@@ -4162,6 +4167,7 @@ function relay() {
     addEventListener('pagehide', () => say('bye'));
   }
   relayApi = {
+    connected: up,
     use(name) {
       if (name !== 'room' && name !== 'db') return Promise.resolve(null);
       start();
@@ -4688,7 +4694,7 @@ function joinDoc() {
   let p;
   try { p = Promise.resolve(docRef(ON.code).update({ guest: { name: cleanName(G.settings.name), key: ON.key } })); } catch (x) { p = Promise.reject(x); }
   const code = ON.code;
-  timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) setDbErr(''); }, (e) => {
+  timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) { docSaved = code; setDbErr(''); } }, (e) => {
     if (ON.code !== code) return;
     const c = errCode(e);
     if (c === 'not_found') saveDoc(); // the host's page couldn't save the game: this page puts it there
@@ -4792,6 +4798,7 @@ function roomShort() {
   return roomState === 'unavailable' ? 'live room: not available here' : 'live room: connecting…';
 }
 function dbShort() {
+  if (dbUp() && !linked()) return 'saved games: reconnecting…';
   if (dbUp()) return dbWrite === 'denied' ? 'saved games: read-only for you' : dbErr ? 'saved games: couldn\'t save (' + dbErr + ')' : 'saved games: on';
   return dbState === 'unavailable' ? 'saved games: not available here' : 'saved games: connecting…';
 }
@@ -4824,7 +4831,7 @@ function roomErrLine() {
   return (G.mode === 'online' && ON.code ? 'Couldn\'t share your game over the live room' : 'The live room didn\'t take your update') + why(roomErr);
 }
 function dbLine() {
-  if (dbUp()) return dbWrite === 'denied' ? RO_DB : 'on';
+  if (dbUp()) return !linked() ? 'reconnecting…' : dbWrite === 'denied' ? RO_DB : 'on';
   if (dbState === 'unavailable') return 'not available here';
   return 'connecting… ' + secs(dbSince);
 }
@@ -4959,8 +4966,8 @@ function whenOnline(fn) {
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
   connectAll();
-  if (anyUp()) { waitAct = null; fn(); renderOnlinePane(); return; }
-  if (settled(roomState) && settled(dbState)) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
+  if (anyUp() && linked()) { waitAct = null; fn(); renderOnlinePane(); return; }
+  if (settled(roomState) && settled(dbState) && !anyUp()) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
   waitAct = { fn, at: Date.now() };
   renderOnlinePane();
 }
@@ -4968,9 +4975,9 @@ function settleWait() {
   const w = waitAct;
   if (!w) return;
   if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { waitAct = null; return; }
-  if (anyUp()) { waitAct = null; w.fn(); }
+  if (anyUp() && linked()) { waitAct = null; w.fn(); }
   else if (noneHere()) waitAct = null;
-  else if ((settled(roomState) && settled(dbState)) || Date.now() - w.at >= 15000) { waitAct = null; D.onErr.textContent = failText(); }
+  else if ((settled(roomState) && settled(dbState) && !anyUp()) || Date.now() - w.at >= (relayApi ? RELAY_WAIT : 15000)) { waitAct = null; D.onErr.textContent = failText(); }
   else return;
   renderOnlinePane();
   const a = document.activeElement;
@@ -4978,6 +4985,7 @@ function settleWait() {
 }
 /* why Create/Join couldn't start, from what each transport actually did */
 function failText() {
+  if (relayApi) return UNREACHED; // no broker answered: the network blocks them (or there is none)
   if (roomState === 'connecting' && dbState === 'connecting') {
     return 'Couldn\'t connect in 15 s: neither the live room nor saved games answered. Check that you\'re signed in to Claude, then try again or reload the page.';
   }

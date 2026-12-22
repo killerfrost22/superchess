@@ -298,8 +298,21 @@ async function drop() {
   await clickMove(B, 'g8', 'f6');
   check(L + ': A sees Ng8-f6', await waitBoard(A, exp.b), await pageBoard(A));
 
+  await wait(1500); // B idle, its last save long confirmed
+  await B.evaluate(() => { // every status line B shows from now on
+    const seen = window.__subs = [];
+    new MutationObserver(() => seen.push(document.getElementById('st-sub').textContent)).observe(document.getElementById('st-sub'), { childList: true, characterData: true, subtree: true });
+  });
   for (const b of brokers.values()) { b.blocked.add('B'); b.kill('B'); }
   check(L + ': B says it is reconnecting', await until(B, () => document.getElementById('st-sub').textContent.startsWith('Reconnecting…'), null, 6000), await statusLine(B));
+  await wait(1500);
+  // the saved game shares the same brokers, so nothing is saved either: B must not say its moves still get through
+  const said = await B.evaluate(() => window.__subs.filter((t) => /still go to the saved game/.test(t)));
+  check(L + ': B never says its moves still go to the saved game', said.length === 0, said.slice(0, 2));
+  check(L + ': B says its moves may be delayed', /^Reconnecting… moves may be delayed/.test(await txt(B, '#st-sub')), await statusLine(B));
+  await B.click('#btn-mode');
+  check(L + ': B\'s pane: saved games "reconnecting…", not "on"', await until(B, () => document.getElementById('on-db').textContent === 'reconnecting…', null, 3000), (await pane(B)).db);
+  await B.keyboard.press('Escape');
   exp = E.apply(exp, act(exp, 'move', 'c2', 'c4'));
   await clickMove(A, 'c2', 'c4');
   await wait(1500);
@@ -312,6 +325,32 @@ async function drop() {
   check(L + ': A sees e7-e6 from the reconnected page', await waitBoard(A, exp.b), await pageBoard(A));
   noErrors(errs, L);
   await close();
+}
+
+/* ======================================================================
+   A network that reaches no broker: Create says so plainly and hands out no code (nobody could join it), and the game
+   on the board stays as it was.
+   ====================================================================== */
+async function blocked() {
+  const L = 'blocked', errs = [], brokers = freshBrokers();
+  for (const b of brokers.values()) b.blocked.add('A');
+  const ctx = await relayContext('A', brokers);
+  const A = await ctx.newPage(); watchErrors(A, 'A', errs);
+  await A.goto(base);
+  await openOnline(A);
+  await A.fill('#opt-name', 'Ada');
+  const t0 = Date.now();
+  await A.click('#on-create');
+  const ended = await until(A, () => !document.getElementById('on-live').hidden || document.getElementById('on-err').textContent !== '', null, 25000);
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  check(L + ': Create ends within 12 s (' + secs + ' s)', ended && Date.now() - t0 < 12000, secs);
+  check(L + ': no code is shown', await A.evaluate(() => document.getElementById('on-live').hidden), await txt(A, '#on-code'));
+  check(L + ': the pane says the online service can\'t be reached from this network', (await txt(A, '#on-err')) === 'Can\'t reach the online service from this network. Try another one, such as mobile data.', await txt(A, '#on-err'));
+  check(L + ': the page stays on its bot game', /bot/.test(await txt(A, '#mode-label')), await txt(A, '#mode-label'));
+  check(L + ': the pane never says saved games are "on"', (await pane(A)).db !== 'on', (await pane(A)).db);
+  check(L + ': A tried both brokers', dialed(brokers, 'A').every((n) => n >= 1), dialed(brokers, 'A'));
+  noErrors(errs, L);
+  await ctx.close();
 }
 
 /* ======================================================================
@@ -340,7 +379,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, split, drop, file };
+  const cases = { play, split, drop, blocked, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

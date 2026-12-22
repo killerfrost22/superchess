@@ -396,6 +396,10 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`). A document's first
   answer waits 1.5 s after the subscription is confirmed, for the retained copy; a broker whose copy is behind is sent the
   latest.
+- The live room and saved games share the brokers. While none is connected, the pane's saved games line reads
+  "reconnecting…", and the page says moves still go to the saved game only after it took this game's save. If no broker
+  answers within 10 s of Create or Join, the pane says "Can't reach the online service from this network. Try another
+  one, such as mobile data." and no code is handed out.
 - Anyone can publish to a public broker, so the relay is as untrusted as any other player: updates count only when signed
   by a seat of the game, as on claude.ai. Someone can still flood or block the topics; then online play stalls, it can't
   be cheated.
