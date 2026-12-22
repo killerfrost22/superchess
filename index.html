@@ -3114,6 +3114,7 @@ function viewerSide() {
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
+const EARN = 'Each normal move earns 1 power, a capture 1 more.'; // how power is earned (SPEC §1), for new players
 function renderCard() {
   const s = cur();
   const t = st();
@@ -3127,13 +3128,13 @@ function renderCard() {
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
   if (!showPiece) {
-    let hint = 'Select a piece to play or a power below to read its rule.';
+    let hint = s.ply < 2 ? 'Select a piece to play. ' + EARN : 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
     else if (ui.thinking) hint = 'The bot is choosing its action…';
     else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
     else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
     else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
-    else if (G.mode === 'local') hint = CNAME[s.turn] + ': select a piece to play or a power for its rule.';
+    else if (G.mode === 'local') hint = CNAME[s.turn] + (s.ply < 2 ? ': select a piece to play. ' + EARN : ': select a piece to play or a power for its rule.');
     D.pcHint.textContent = hint;
     D.pcLbl.textContent = G.mode === 'local' ? CNAME[s.turn] + '’s power' : 'Your power';
     const pw = s.pw[me];
@@ -3169,7 +3170,7 @@ function renderCard() {
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
     let why = '';
     if (pow.t === 'charge' && moveMap.has(double)) why = E.name(ui.sel) + '–' + E.name(double) + ' is a free normal move.';
-    else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
+    else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '. ' + EARN;
     else if (!n) why = noTargetWhy(s, pow);
     D.btnUse.hidden = false;
     D.btnCancel.hidden = true;

@@ -202,6 +202,7 @@ async function contrastReport(page, selectors) {
     check('32 piece sprites', (await page.$$eval('#pieces .pc', (e) => e.length)) === 32);
     check('white power meter shows 1', (await text(page, '#panel-bottom .pv')) === '1');
     check('black power meter shows 1', (await text(page, '#panel-top .pv')) === '1');
+    check('first turn: the hint says how power is earned', (await text(page, '#pc-hint')) === 'Select a piece to play. Each normal move earns 1 power, a capture 1 more.', await text(page, '#pc-hint'));
     await clickSq(page, 'e2');
     check('e2 selected', /selected/.test(await page.getAttribute('#sq-e2', 'aria-label')));
     check('e4 shows legal-move dot', /\bmv\b/.test(await classes(page, '#sq-e4')));
@@ -216,6 +217,7 @@ async function contrastReport(page, selectors) {
     check('board locked while bot thinks', /locked/.test(await classes(page, '#board')) || (await histLen(page)) >= 3);
     check('bot replied', await waitHist(page, 3, 6000));
     await waitFor(page, () => document.getElementById('st-msg').textContent === 'Your move');
+    check('after the first turns the hint is the usual one', (await text(page, '#pc-hint')) === 'Select a piece to play or a power below to read its rule.', await text(page, '#pc-hint'));
     const d = await readSave(page);
     const s1 = E.decode(d.history[1]), s2 = E.decode(d.history[2]);
     const legal = E.legalActions(s1).some((a) => E.encode(E.apply(s1, a)) === d.history[2]);
@@ -248,7 +250,7 @@ async function contrastReport(page, selectors) {
       const why = await text(page, '#pp-why');
       const disabled = await page.isDisabled('#btn-use');
       check(n + ' use button state has a reason when disabled', !disabled || why.length > 5, { disabled, why });
-      if (pw === 'Revive') check('Revive (cost 10) disabled at low power: "Not enough power: need 10, have 2."', disabled && why === 'Not enough power: need 10, have 2.' && pips === 10 && (await page.getAttribute('#pp-pips', 'aria-label')) === 'Costs 10 power', { disabled, why, pips });
+      if (pw === 'Revive') check('Revive (cost 10) disabled at low power, saying how power is earned', disabled && why === 'Not enough power: need 10, have 2. Each normal move earns 1 power, a capture 1 more.' && pips === 10 && (await page.getAttribute('#pp-pips', 'aria-label')) === 'Costs 10 power', { disabled, why, pips });
       await clickSq(page, n); // deselect
     }
     check('idle card after deselect', await visible(page, '#pc-idle') && !(await visible(page, '#pc-piece')));
