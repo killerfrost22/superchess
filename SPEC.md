@@ -402,10 +402,11 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - When the page comes back into view or back online, and on Create or Join, it pings every broker it holds and cuts one
   that doesn't answer in 4 s; a broker waiting to be dialled again is dialled at once. On a relay page a failed save shows
   in the status line, since the live room's messages are never confirmed.
-- The live room and saved games share the brokers. While none is connected, the pane's saved games line reads
-  "reconnecting…", and the page says moves still go to the saved game only after it took this game's save. If no broker
-  answers within 10 s of Create or Join, the pane says "Can't reach the online service from this network. Try another
-  one, such as mobile data." and no code is handed out.
+- The live room and saved games share the brokers. While none is connected, the pane's live room and saved games lines
+  read "reconnecting…", and the page says moves still go to the saved game only once the saved game holds this game (its
+  save went through, or a broker brought it back unchanged). Create and Join count a broker only once it has answered
+  since the press (an open connection may be dead). If none has within 10 s, the pane says "Can't reach the online
+  service from this network. Try another one, such as mobile data." and no game starts: no code, no search.
 - Anyone can publish to a public broker, so the relay is as untrusted as any other player: updates count only when signed
   by a seat of the game, as on claude.ai. Someone can still flood or block the topics; then online play stalls, it can't
   be cheated.

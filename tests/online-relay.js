@@ -476,9 +476,41 @@ async function blocked() {
   check(L + ': the pane says the online service can\'t be reached from this network', (await txt(A, '#on-err')) === 'Can\'t reach the online service from this network. Try another one, such as mobile data.', await txt(A, '#on-err'));
   check(L + ': the page stays on its bot game', /bot/.test(await txt(A, '#mode-label')), await txt(A, '#mode-label'));
   check(L + ': the pane never says saved games are "on"', (await pane(A)).db !== 'on', (await pane(A)).db);
+  check(L + ': next to the message, the live room line doesn\'t say "connected"', !/^connected/.test((await pane(A)).room), (await pane(A)).room);
   check(L + ': A tried both brokers', dialed(brokers, 'A').every((n) => n >= 1), dialed(brokers, 'A'));
   noErrors(errs, L);
   await ctx.close();
+}
+
+/* ======================================================================
+   Connections that died without closing, on a network that now reaches no broker: Create and Join count a broker only
+   once it has answered since the press, so neither hands out a code nobody can join, nor looks for a game it can't see.
+   ====================================================================== */
+async function deadLinks() {
+  const L = 'dead links';
+  for (const what of ['create', 'join']) {
+    const errs = [], brokers = freshBrokers();
+    const ctx = await relayContext('A', brokers);
+    const A = await ctx.newPage(); watchErrors(A, 'A', errs);
+    await A.goto(base);
+    await openOnline(A);
+    check(L + ' (' + what + '): connected first', await until(A, () => /^connected/.test(document.getElementById('on-room').textContent), null, 6000), (await pane(A)).room);
+    await A.fill('#opt-name', 'Ada');
+    for (const b of brokers.values()) { b.blocked.add('A'); b.mute('A'); }
+    if (what === 'create') await A.click('#on-create');
+    else { await A.fill('#opt-code', 'KXQM'); await A.click('#on-join'); }
+    const t0 = Date.now();
+    const ended = await until(A, () => !document.getElementById('on-live').hidden || document.getElementById('on-err').textContent !== '', null, 25000);
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    check(L + ' (' + what + '): ends within 12 s (' + secs + ' s)', ended && Date.now() - t0 < 12000, secs);
+    await wait(300);
+    check(L + ' (' + what + '): no game is started (no code, no "No game KXQM yet")', await A.evaluate(() => document.getElementById('on-live').hidden), (await pane(A)).msg);
+    check(L + ' (' + what + '): the pane says the online service can\'t be reached from this network', (await txt(A, '#on-err')) === 'Can\'t reach the online service from this network. Try another one, such as mobile data.', await txt(A, '#on-err'));
+    const p = await pane(A);
+    check(L + ' (' + what + '): the connection lines don\'t say "connected" or "on"', !/^connected/.test(p.room) && p.db !== 'on', p);
+    noErrors(errs, L + ' (' + what + ')');
+    await ctx.close();
+  }
 }
 
 /* ======================================================================
@@ -507,7 +539,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, split, drop, silent, blocked, file };
+  const cases = { play, invite, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

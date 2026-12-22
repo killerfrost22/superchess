@@ -2443,6 +2443,7 @@ function mqttLink(cfg, clientId, on) {
   const asked = new Map(); // SUBSCRIBE packet id -> topic
   const acks = new Map();  // QoS 1 PUBLISH packet id -> { ok, no }
   let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0, again = 0;
+  let heard = []; // called once the broker next says anything (see probe)
   const nextId = () => (pid = pid % 65535 + 1);
   const u16 = (v) => [v >> 8, v & 255];
   const utf = (s) => { const b = te.encode(s), out = new Uint8Array(b.length + 2); out.set(u16(b.length)); out.set(b, 2); return out; };
@@ -2510,6 +2511,7 @@ function mqttLink(cfg, clientId, on) {
       i = j + n;
     }
     inbuf = b.slice(i);
+    if (heard.length && L.up) for (const fn of heard.splice(0)) fn();
   }
   function handle(s, h, body) {
     const type = h >> 4;
@@ -2553,8 +2555,11 @@ function mqttLink(cfg, clientId, on) {
     setTimeout(() => { if (acks.has(k)) cut(s); }, RELAY_ACK); // no PUBACK: this connection is dead, even if still open
   });
   /* is this connection still alive? (the page came back into view or online: the network may have changed meanwhile) A
-     connection waiting to dial again dials now; one that doesn't answer a ping in RELAY_PROBE is cut and dialled again. */
-  L.probe = () => {
+     connection waiting to dial again dials now; one that doesn't answer a ping in RELAY_PROBE is cut and dialled again.
+     then() is called once the broker answers (after the ping, or once a new connection is taken). */
+  L.heardAt = () => (L.up ? lastIn : 0);
+  L.probe = (then) => {
+    if (then && !heard.includes(then)) heard.push(then);
     if (!ws) { clearTimeout(again); wait = 1000; dial(); return; }
     if (!L.up) return; // still connecting: its own time-out covers it
     const s = ws, at = Date.now();
@@ -2742,12 +2747,13 @@ function relay() {
     for (const l of links) l.sub(ROOM);
     setInterval(() => { if (up()) say('state', mine); sweep(); }, RELAY_BEAT);
     addEventListener('pagehide', () => say('bye'));
-    addEventListener('online', wake);
+    addEventListener('online', () => wake());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   }
-  function wake() { for (const l of links) l.probe(); }
+  function wake(then) { for (const l of links) l.probe(then); }
   relayApi = {
     connected: up,
+    heard: (since) => links.some((l) => l.heardAt() >= since), // a broker has answered since then
     wake,
     use(name) {
       if (name !== 'room' && name !== 'db') return Promise.resolve(null);
@@ -3340,7 +3346,7 @@ function census() {
 }
 function lookRoom(withSecs) {
   if (roomUp()) {
-    if (reconnecting) return 'live room: reconnecting…';
+    if (reconnecting || !linked()) return 'live room: reconnecting…';
     const c = census();
     return 'live room: ' + (c.n === 1 ? '1 person' : c.n + ' people') + ', ' + (c.hosting ? 'a host for ' + ON.code + ' is here' : 'nobody hosting ' + ON.code);
   }
@@ -3375,7 +3381,7 @@ function noGameLine() {
     (relayHere() ? 'reload it to get the latest' : 'the owner can move the shared version forward in Share') + ').';
 }
 function roomShort() {
-  if (roomUp()) return reconnecting ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
+  if (roomUp()) return reconnecting || !linked() ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
   return roomState === 'unavailable' ? 'live room: not available here' : 'live room: connecting…';
 }
 function dbShort() {
@@ -3398,7 +3404,7 @@ function sendProblem() {
 }
 function roomLine() {
   if (roomUp()) {
-    if (reconnecting) return 'reconnecting…';
+    if (reconnecting || !linked()) return 'reconnecting…';
     const n = census().n;
     return 'connected · ' + (n === 1 ? 'only you have this page open' : n + ' people have this page open');
   }
@@ -3573,18 +3579,22 @@ function refreshAll() {
 function whenOnline(fn) {
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
+  const at = Date.now();
   connectAll();
-  if (relayApi) relayApi.wake(); // a broker waiting to dial again (say the network just changed) tries now
-  if (anyUp() && linked()) { waitAct = null; fn(); renderOnlinePane(); return; }
+  // on the relay, a broker counts only once it has answered since the press: an open connection may be dead (a phone
+  // that woke up, a network that changed). Each one is pinged now, and one waiting to dial again dials now.
+  if (relayApi) relayApi.wake(settleWait);
+  if (reachable(at)) { waitAct = null; fn(); renderOnlinePane(); return; }
   if (settled(roomState) && settled(dbState) && !anyUp()) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
-  waitAct = { fn, at: Date.now() };
+  waitAct = { fn, at };
   renderOnlinePane();
 }
+function reachable(since) { return anyUp() && (!relayApi || relayApi.heard(since)); }
 function settleWait() {
   const w = waitAct;
   if (!w) return;
   if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { waitAct = null; return; }
-  if (anyUp() && linked()) { waitAct = null; w.fn(); }
+  if (reachable(w.at)) { waitAct = null; w.fn(); }
   else if (noneHere()) waitAct = null;
   else if ((settled(roomState) && settled(dbState) && !anyUp()) || Date.now() - w.at >= (relayApi ? RELAY_WAIT : 15000)) { waitAct = null; D.onErr.textContent = failText(); }
   else return;
