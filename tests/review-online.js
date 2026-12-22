@@ -1419,6 +1419,21 @@ async function comeBack() {
   await closeAll();
 }
 
+/* the browser lets go of a dead tab's Web Locks once it notices the renderer is gone (0.3-0.8 s on a Mac, maybe longer on a
+   busy machine): wait, up to 10 s, until no tab of this browser holds a seat lock for the code, and say how long it took */
+async function seatLockGone(page, code, L) {
+  const t0 = Date.now(), prefix = 'powerchess.seat.' + code + '.';
+  let held = [];
+  for (;;) {
+    held = await page.evaluate(async (p) => (await navigator.locks.query()).held.map((l) => l.name).filter((n) => n.startsWith(p)), prefix);
+    if (!held.length || Date.now() - t0 > 10000) break;
+    await wait(100);
+  }
+  if (held.length) return check(L + ': the dead tab\'s seat lock is let go of within 10 s', false, held);
+  note('dead tab\'s seat lock let go of after', (Date.now() - t0) + ' ms');
+  return true;
+}
+
 /* 23. the phone kills Ada's online tab (no pagehide, so her seat is never marked left): Join with the code in another tab of
    the same browser takes her seat back, since no tab holds it any more */
 async function killedTab() {
@@ -1433,7 +1448,7 @@ async function killedTab() {
   exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
   const cdp = await A.ctx.newCDPSession(A.page);
   cdp.send('Page.crash').catch(() => { /* the page is gone */ });
-  await wait(1000);
+  await seatLockGone(A2, code, L);
   await join(A2, 'Ada', code);
   check(L + ': Ada is back as White on the current board, her move', await waitBoard(A2, exp.b, 8000) &&
     await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(A2));
@@ -1459,9 +1474,9 @@ async function refusedJoin() {
   check(L + ': the second tab is refused', await until(A2, (m) => document.getElementById('st-msg').textContent === m, 'Game ' + code + ' already has two players', 8000), await statusLine(A2));
   const cdp = await A.ctx.newCDPSession(A.page);
   cdp.send('Page.crash').catch(() => { /* the page is gone */ });
-  await wait(1000);
-  await openOnline(A2); await A2.click('#on-leave');
+  await openOnline(A2); await A2.click('#on-leave'); // lets go of its own (refused) seat's lock
   if (await A2.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A2.click('#dc-ok');
+  await seatLockGone(A2, code, L);
   await join(A2, 'Ada', code);
   check(L + ': then Join takes Ada\'s seat back: White on the current board, her move', await waitBoard(A2, exp.b, 8000) &&
     await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(A2));
