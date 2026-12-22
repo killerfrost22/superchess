@@ -739,7 +739,7 @@ const E = PowerChess();
 const MAXP = E.MAXP || 10;
 const KEY = 'powerchess.v1';
 const SVGNS = 'http://www.w3.org/2000/svg';
-const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 0 } };
+const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 10 } };
 const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
 const CNAME = { w: 'White', b: 'Black' };
@@ -2118,7 +2118,7 @@ function askHint() {
   const tip = ui.tip = { a: null, info: null, solved: false, msg: 'Looking for a good action…', sub: '', how: '' };
   ui.sel = -1; ui.tgt = null;
   render({ keepOrient: true });
-  think(hintMind, curKey(), PRESETS.hard).then((r) => {
+  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0 })).then((r) => {
     if (ui.tip !== tip) return; // the board has changed since
     if (!r) dropTip();
     else {

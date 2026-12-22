@@ -359,6 +359,18 @@ async function contrastReport(page, selectors) {
     const dd = await readSave(page);
     check('saved settings diff hard', dd.settings.diff === 'hard' && dd.mode === 'bot');
     await checkScreenMatches(page, await curState(page), 'hard bot reply');
+    // Hard's noise: fresh games open differently (without noise it played 1.Nc3 every time)
+    await page.click('#btn-mode');
+    await page.click('#pane-bot label:has(input[name=side][value=b])');
+    await page.click('#start-bot');
+    await page.click('#dc-ok');
+    const openings = new Set();
+    for (let g = 0; g < 8; g++) {
+      if (g) { await page.click('#btn-new'); await page.click('#dc-ok'); }
+      await waitHist(page, 2, 8000);
+      openings.add((await readSave(page)).history[1]);
+    }
+    check('Hard as White opens differently over 8 new games', openings.size >= 2, openings.size);
 
     /* ---------- play as Black ---------- */
     console.log('\n# Play as Black vs Easy');

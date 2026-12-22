@@ -154,7 +154,7 @@ Functions on `api`:
   that ply on; a root more than 2 plies after the newest one drops them all.
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
-Hard `{depth:5, timeMs:1500, noise:0}`.
+Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0`.
 
 ## 3. Page (`index.html`, one file)
 
