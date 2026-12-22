@@ -332,7 +332,9 @@ neither, the online pane says why and how to get access.
   opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
   browser lets go of when the tab closes or dies, so a seat whose tab was killed without pagehide (a phone closing a
   background tab) is taken back the same way. A seat still held by a tab is never taken by another tab's Join, so two tabs
-  of one browser can host and join each other. Another browser can't come back (it has no key), whatever name it uses.
+  of one browser can host and join each other. The ring keeps one seat per code: a seat that isn't marked left is never
+  replaced by another (say a Join the game refused), so it can still be taken back once its tab dies. Another browser
+  can't come back (it has no key), whatever name it uses.
 
 ### Playing
 - Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the

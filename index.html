@@ -3715,7 +3715,7 @@ function linked() { return !relayApi || relayApi.connected(); }
 /* did the last attempt on at least one channel go through? */
 function sendOk() { return (roomUp() && !roomErr && !reconnecting && !(relayApi && dbErr)) || (dbCanSend() && !dbErr && linked()); }
 /* moves get to the saved game: it took this game (a save or the guest's join), nothing failed since, and it is connected */
-function savesGo() { return dbCanSend() && !dbErr && linked() && docSaved === ON.code; }
+function savesGo() { return dbCanSend() && !dbErr && linked() && (!relayApi || docSaved === ON.code); }
 /* error codes come from the platform; show them only if they look like codes */
 function errCode(e) {
   const c = e && typeof e === 'object' ? e.code : '';
@@ -3833,6 +3833,8 @@ function keepSeat() {
   const r = seatRing();
   const was = r[ON.code];
   if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left) return;
+  // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
+  if (was && was.key !== ON.key && !was.left) return;
   r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, t: Date.now() };
   putRing(r);
 }
@@ -4681,6 +4683,7 @@ function onDocSnap(sub, snap) {
   // the doc is behind this page (a write raced, or the other page can't write), holds the state that lost a tie to ours,
   // or isn't the work of this game's seats (unsigned, or written by someone else): write what we have
   const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
+  if (signed && !cached && ON.side && d.g === ON.g && d.s === ON.s && E.encode(sNew) === curKey()) docSaved = ON.code; // it holds this game
   if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && gKey !== ON.key))) saveDoc();
   if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
   refreshAll();

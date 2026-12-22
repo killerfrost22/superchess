@@ -1443,6 +1443,62 @@ async function killedTab() {
   await closeAll();
 }
 
+/* 23b. Ada tries Join in a second tab while her first still plays (refused: the game has two players); that refused seat
+   must not replace hers in the browser's seats, so once the first tab dies, Join still takes her seat back */
+async function refusedJoin() {
+  const L = 'refused join keeps the seat';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const A2 = await tab(A.ctx, 'ada2', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  await join(A2, 'Ada', code);
+  check(L + ': the second tab is refused', await until(A2, (m) => document.getElementById('st-msg').textContent === m, 'Game ' + code + ' already has two players', 8000), await statusLine(A2));
+  const cdp = await A.ctx.newCDPSession(A.page);
+  cdp.send('Page.crash').catch(() => { /* the page is gone */ });
+  await wait(1000);
+  await openOnline(A2); await A2.click('#on-leave');
+  if (await A2.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A2.click('#dc-ok');
+  await join(A2, 'Ada', code);
+  check(L + ': then Join takes Ada\'s seat back: White on the current board, her move', await waitBoard(A2, exp.b, 8000) &&
+    await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(A2));
+  exp = await mv(A2, B.page, exp, 'move', 'g1', 'f3', L);
+  await noErrors(errs, [A2, B.page], L);
+  await closeAll();
+}
+
+/* 24. a host reloads (its live room answers before saved games), then the guest leaves the live room: the saved game
+   already holds the game, so the host's moves still go there, and its status says so */
+async function reloadSaved() {
+  const L = 'reloaded host, friend leaves';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  await wait(500);
+  hub.cfg(A.page, { dbDelay: 1500 });
+  await A.page.reload();
+  check(L + ': host back, "Playing Bo (online)"', await waitBoard(A.page, exp.b) &&
+    await until(A.page, () => /^Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 6000), await statusLine(A.page));
+  await wait(2000);
+  await B.page.goto('about:blank');
+  check(L + ': host learns Bo left the live room', await until(A.page, () => /Bo left the live room/.test(document.getElementById('st-sub').textContent), null, 6000), await statusLine(A.page));
+  const s = await statusLine(A.page);
+  check(L + ': host is told its moves still go to the saved game (not "moves wait here")', /your moves still go to the saved game/.test(s), s);
+  exp = await mv(A.page, null, exp, 'move', 'g1', 'f3', L);
+  await wait(500);
+  const d = hub.peek([...hub.docs.keys()][0]);
+  check(L + ': the move is in the saved game', d && d.s === 3 && E.decode(d.st).b === exp.b, d && d.s);
+  await noErrors(errs, [A.page], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 const CASES = [
   ['guestfirst', 'guest joins before the host creates (room+db)', () => guestFirst('room+db')],
@@ -1485,7 +1541,9 @@ const CASES = [
   ['forged', 'positions Bo\'s actions can\'t reach, signed with his key', forged],
   ['hijack', 'a third viewer with the code', hijack],
   ['comeback', 'leave and come back with the code', comeBack],
-  ['killed', 'the online tab is killed; another tab of the browser takes the seat back', killedTab]
+  ['killed', 'the online tab is killed; another tab of the browser takes the seat back', killedTab],
+  ['refusedjoin', 'a refused Join in a second tab doesn\'t replace the seat', refusedJoin],
+  ['reloadsaved', 'a reloaded host whose friend leaves the live room still saves its moves', reloadSaved]
 ];
 (async () => {
   const t0 = Date.now();
