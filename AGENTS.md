@@ -163,27 +163,36 @@ running Jekyll.
 
 ## Desktop build (`desktop/`)
 
-An Electron shell around the built page, for a future Steam release. Offline modes only (bot, two players on one
-device), no Steamworks yet. It has its own `package.json` (Electron and electron-builder, pinned) and reuses the root's
-Playwright for its test.
-- `desktop/scripts/copy-page.js` runs the root `build.js`, then copies `index.html` to `desktop/app/index.html`
-  (ignored by git). `npm start`, `npm run dist` and `npm test` all run it first.
-- `desktop/main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
-  desktop version yet." The renderer is sandboxed (context isolation, no Node, no preload), every permission is
-  denied, new windows are refused, links open in the system browser, and every request except `file:`, `blob:`,
-  `data:` and Google Fonts is cancelled. Saved games live in the app's localStorage under userData;
-  `POWERCHESS_USER_DATA` points userData elsewhere (the test uses it).
-- `cd desktop && npm install`, then `npm start` (run the app), `npm run dist` (an unsigned, unpacked app for this OS in
-  `desktop/dist/`, the folder form SteamPipe uploads) and `npm test` (`desktop/test.js`: Playwright's Electron
-  driver against `electron .` and, when `dist/` has one, the packaged app). `npm test` at the root doesn't run it.
+An Electron app around the built page, for Steam. Offline only (bot, two players on one device), no Steamworks API yet.
+It has its own `package.json` (versions pinned) and reuses the root's Playwright. `STEAM.md` is the owner's checklist for
+the Steamworks partner site; keep its paths, launch options and commands in step with the code.
+- **Page copy:** `scripts/copy-page.js` runs the root `build.js`, then writes `app/` (ignored by git): `index.html` with
+  its Google Fonts lines pointed at the bundled fonts, `fonts/` and the window icon. `npm start`, `npm test` and every
+  build run it first. It fails if the page's font lines change, so the app can't go back to the network unnoticed.
+  `node fonts/fetch-fonts.js` refreshes `desktop/fonts/`.
+- **Shell:** `main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
+  desktop version yet." The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
+  are refused, links open in the system browser, and every request except `file:`, `blob:` and `data:` is cancelled. On a
+  Steam Deck and in Big Picture the window opens fullscreen.
+- **Save file:** `preload.js` mirrors `powerchess.v1` and `powerchess.theme` from localStorage into
+  `<userData>/saves/powerchess.json`, which Steam Cloud syncs. At launch the file wins over localStorage. A new
+  localStorage key that should follow the player to another computer needs an entry in `KEYS` there and a new `v` in
+  `main.js`. `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
+- **Builds:** `npm run dist` makes this OS's build, `npm run dist:all` (on a Mac) the universal macOS app and the x64
+  Windows and Linux ones: unsigned, unpacked folders in `dist/`, the form SteamPipe uploads. `npm run check-builds` checks
+  their processors, contents, fuses and icons. `npm run make-icon` redraws `build/icon*.png` from the king in `ui.html`.
+- **Fuses** (`build.electronFuses` in `package.json`): running as plain Node, `NODE_OPTIONS` and code from outside
+  `app.asar` are off. `--inspect` stays on, because Playwright drives the packaged app through it. Cookie encryption stays
+  off: the app has no cookies, and it would touch the Keychain on macOS.
+- **Tests:** `npm test` runs `test.js` (Playwright's Electron driver against `electron .` and, when `dist/` has this OS's
+  build, the packaged app) and `steam/test.js` (the upload scripts with a fake `steamcmd`). `npm test` at the root runs
+  neither.
 
 ## Known issues and next steps
 
-- **Steam release**: the desktop build has no Steamworks (app ID, depots, SteamPipe scripts, overlay, cloud saves: the
-  saves are in localStorage, so Steam Cloud needs a file save or a userData path rule), no icons, no code signing or
-  notarization, and no Electron fuses yet. Only the macOS arm64 build has been made and tested; Windows, Linux and
-  Steam Deck builds need their own runs. The fonts come from Google Fonts; bundling them (OFL) would make the app
-  fully offline.
+- **Steam release**: no Steamworks API (achievements, overlay, rich presence), no controller support and no code signing or
+  notarization yet; `desktop/STEAM.md` lists what is left. Only the macOS build has been run. The Windows and Linux builds
+  are made and checked on a Mac, but have never been started, and nothing has run on a Steam Deck.
 - **Game modes (MODES.md)**: the engine supports Power Surge, shuffled start and time-outs. Still to build: the page's
   options and clocks, the power draft, puzzles and online protocol `v:5`.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a

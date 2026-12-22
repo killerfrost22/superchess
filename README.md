@@ -44,7 +44,7 @@ including exact edge cases, are in [SPEC.md](SPEC.md).
 | `build.js` | `node build.js` rebuilds `index.html` from `engine.js` and `ui.html`. |
 | `test-engine.js` | Engine tests, including perft counts for standard chess positions. |
 | `tests/` | Edge-case, fuzz, bot and browser tests (the browser tests need Playwright). |
-| `desktop/` | Desktop build: an Electron shell around `index.html`, offline modes only (groundwork for a Steam release). |
+| `desktop/` | Desktop app for Steam: Electron around `index.html`, offline only. `desktop/STEAM.md` is the release checklist. |
 | `AGENTS.md` | How the code fits together, how to test, and the rules for changes. |
 | `SPEC.md`, `MODES.md`, `ONLINE-FIX.md` | Rules and design notes. |
 
@@ -60,12 +60,14 @@ npm run test:engine               # fast engine tests, no browser
 npm test                          # everything (about 8–10 minutes)
 ```
 
-Desktop build (Electron, offline modes only; Steamworks, icons and signing are not done yet):
+Desktop app (Electron, offline only; no Steamworks features or code signing yet):
 
 ```sh
 cd desktop
 npm install
 npm start                         # run the app
 npm run dist                      # unsigned, unpacked app for this system in desktop/dist/
-npm test                          # Electron smoke test (uses the root's Playwright)
+npm run dist:all                  # macOS, Windows and Linux builds (on a Mac)
+npm run check-builds              # checks the builds in desktop/dist/
+npm test                          # plays the app and tests the Steam upload scripts (uses the root's Playwright)
 ```

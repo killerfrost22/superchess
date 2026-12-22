@@ -8,34 +8,83 @@
   "scripts": {
     "copy-page": "node scripts/copy-page.js",
     "start": "node scripts/copy-page.js && electron .",
-    "dist": "node scripts/copy-page.js && electron-builder --dir",
-    "test": "node test.js"
+    "dist": "node scripts/copy-page.js && electron-builder",
+    "dist:mac": "node scripts/copy-page.js && electron-builder --mac",
+    "dist:win": "node scripts/copy-page.js && electron-builder --win",
+    "dist:linux": "node scripts/copy-page.js && electron-builder --linux",
+    "dist:all": "node scripts/copy-page.js && electron-builder --mac --win --linux",
+    "check-builds": "node scripts/check-builds.js",
+    "make-icon": "node scripts/make-icon.js",
+    "steam:vdf": "node steam/make-vdf.js",
+    "steam:upload": "node steam/upload.js",
+    "test": "node test.js && node steam/test.js"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "@electron/fuses": "1.8.0",
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "resedit": "1.7.2"
   },
   "build": {
     "appId": "io.github.killerfrost22.powerchess",
     "productName": "Power Chess",
+    "extraMetadata": {
+      "productName": "Power Chess"
+    },
     "files": [
       "main.js",
+      "preload.js",
       "app/**"
     ],
     "directories": {
       "output": "dist"
     },
     "asar": true,
+    "publish": null,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": false,
+      "grantFileProtocolExtraPrivileges": true,
+      "resetAdHocDarwinSignature": true
+    },
     "mac": {
-      "target": "dir",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon-mac.png",
       "category": "public.app-category.board-games",
       "identity": null
     },
     "win": {
-      "target": "dir"
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "linux": {
-      "target": "dir",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "powerchess",
       "category": "Game"
     }
   }
