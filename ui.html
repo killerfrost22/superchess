@@ -2243,7 +2243,7 @@ function canSend() { return roomCanSend() || dbCanSend(); }
 /* on the relay, the live room and saved games share the brokers: false while no broker is connected (claude.ai: true) */
 function linked() { return !relayApi || relayApi.connected(); }
 /* did the last attempt on at least one channel go through? */
-function sendOk() { return (roomUp() && !roomErr && !reconnecting) || (dbCanSend() && !dbErr && linked()); }
+function sendOk() { return (roomUp() && !roomErr && !reconnecting && !(relayApi && dbErr)) || (dbCanSend() && !dbErr && linked()); }
 /* moves get to the saved game: it took this game (a save or the guest's join), nothing failed since, and it is connected */
 function savesGo() { return dbCanSend() && !dbErr && linked() && docSaved === ON.code; }
 /* error codes come from the platform; show them only if they look like codes */
@@ -2400,7 +2400,8 @@ const RELAY = [
 const RELAY_BEAT = 20000;  // presence goes out again this often, so the others know the page is still open
 const RELAY_GONE = 75000;  // a page not heard from for this long has gone (a background tab sends less often)
 const RELAY_SETTLE = 1500; // a broker replays a saved game within this long of confirming the subscription
-const RELAY_ACK = 9000;    // a save that no broker has confirmed in this long has failed
+const RELAY_ACK = 9000;    // a save that no broker has confirmed in this long has failed (and a link that didn't confirm it is cut)
+const RELAY_PROBE = 4000;  // a link that doesn't answer a ping in this long, when the page comes back into view or online, is cut
 const RELAY_SKEW = 86400000; // a save stamped further ahead than this is dropped, so nobody can push the clock out of reach
 function relayHere() { return typeof window.claude?.use !== 'function' && /^https?:$/.test(location.protocol) && typeof WebSocket === 'function'; }
 /* one broker: MQTT 3.1.1 over a WebSocket, QoS 0 subscriptions and QoS 1 saves. It reconnects with back-off and subscribes
@@ -2411,7 +2412,7 @@ function mqttLink(cfg, clientId, on) {
   const subs = new Map();  // topic -> called after every SUBACK for it (each reconnection subscribes again)
   const asked = new Map(); // SUBSCRIBE packet id -> topic
   const acks = new Map();  // QoS 1 PUBLISH packet id -> { ok, no }
-  let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0;
+  let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0, again = 0;
   const nextId = () => (pid = pid % 65535 + 1);
   const u16 = (v) => [v >> 8, v & 255];
   const utf = (s) => { const b = te.encode(s), out = new Uint8Array(b.length + 2); out.set(u16(b.length)); out.set(b, 2); return out; };
@@ -2453,7 +2454,7 @@ function mqttLink(cfg, clientId, on) {
     if (cfg.pass) { flags |= 64; tail.push(utf(cfg.pass)); }
     return packet(0x10, utf('MQTT'), [4, flags, 0, 120], ...tail); // MQTT 3.1.1, keep-alive 120 s (background tabs ping once a minute)
   }
-  function retry() { setTimeout(dial, wait * (0.75 + Math.random() / 2)); wait = Math.min(wait * 2, 30000); }
+  function retry() { again = setTimeout(dial, wait * (0.75 + Math.random() / 2)); wait = Math.min(wait * 2, 30000); }
   function lost() {
     const was = L.up;
     ws = null;
@@ -2516,10 +2517,20 @@ function mqttLink(cfg, clientId, on) {
   L.pub = (t, text, retain) => { if (L.up) send(packet(retain ? 0x31 : 0x30, utf(t), te.encode(text))); };
   L.save = (t, text) => new Promise((ok, no) => {
     if (!L.up) { no(); return; }
-    const k = nextId();
+    const k = nextId(), s = ws;
     acks.set(k, { ok, no });
     send(packet(0x33, utf(t), u16(k), te.encode(text))); // QoS 1, retained
+    setTimeout(() => { if (acks.has(k)) cut(s); }, RELAY_ACK); // no PUBACK: this connection is dead, even if still open
   });
+  /* is this connection still alive? (the page came back into view or online: the network may have changed meanwhile) A
+     connection waiting to dial again dials now; one that doesn't answer a ping in RELAY_PROBE is cut and dialled again. */
+  L.probe = () => {
+    if (!ws) { clearTimeout(again); wait = 1000; dial(); return; }
+    if (!L.up) return; // still connecting: its own time-out covers it
+    const s = ws, at = Date.now();
+    send(Uint8Array.of(0xc0, 0)); // PINGREQ
+    setTimeout(() => { if (lastIn < at) cut(s); }, RELAY_PROBE);
+  };
   dial();
   return L;
 }
@@ -2701,9 +2712,13 @@ function relay() {
     for (const l of links) l.sub(ROOM);
     setInterval(() => { if (up()) say('state', mine); sweep(); }, RELAY_BEAT);
     addEventListener('pagehide', () => say('bye'));
+    addEventListener('online', wake);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   }
+  function wake() { for (const l of links) l.probe(); }
   relayApi = {
     connected: up,
+    wake,
     use(name) {
       if (name !== 'room' && name !== 'db') return Promise.resolve(null);
       start();
@@ -3502,6 +3517,7 @@ function whenOnline(fn) {
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
   connectAll();
+  if (relayApi) relayApi.wake(); // a broker waiting to dial again (say the network just changed) tries now
   if (anyUp() && linked()) { waitAct = null; fn(); renderOnlinePane(); return; }
   if (settled(roomState) && settled(dbState) && !anyUp()) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
   waitAct = { fn, at: Date.now() };

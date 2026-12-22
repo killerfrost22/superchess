@@ -113,10 +113,10 @@ class Broker {
     if (this.blocked.has(who)) { ws.close().catch(() => {}); return; } // out of reach for this page
     const c = { ws, who, subs: new Set(), buf: Buffer.alloc(0), open: true };
     this.conns.add(c);
-    ws.onMessage((m) => { if (c.open) this.data(c, Buffer.isBuffer(m) ? m : Buffer.from(m)); });
+    ws.onMessage((m) => { if (c.open && !c.muted) this.data(c, Buffer.isBuffer(m) ? m : Buffer.from(m)); });
     ws.onClose(() => { c.open = false; this.conns.delete(c); });
   }
-  send(c, buf) { setTimeout(() => { if (c.open) c.ws.send(buf); }, this.latency); }
+  send(c, buf) { setTimeout(() => { if (c.open && !c.muted) c.ws.send(buf); }, this.latency); }
   data(c, chunk) {
     const b = Buffer.concat([c.buf, chunk]);
     let i = 0;
@@ -150,6 +150,8 @@ class Broker {
     } else if (type === 12) this.send(c, Buffer.from([0xd0, 0])); // PINGREQ -> PINGRESP
   }
   kill(who) { for (const c of [...this.conns]) if (c.who === who) { c.open = false; this.conns.delete(c); c.ws.close().catch(() => {}); } }
+  // the page's open connections go silent both ways without closing (a phone that woke up, Wi-Fi to mobile data); new ones work
+  mute(who) { for (const c of this.conns) if (c.who === who) c.muted = true; }
   doc(code) {
     for (const [t, p] of this.retained) if (t.endsWith('/doc/games/' + code)) return JSON.parse(p.toString('utf8'));
     return null;
@@ -328,6 +330,53 @@ async function drop() {
 }
 
 /* ======================================================================
+   Connections that go silent without closing: a page coming back into view (or back online) checks its links and
+   replaces the dead ones within seconds; a save no broker confirms counts as failed, so the page says so and connects
+   again, instead of waiting for its keep-alive (20 to 40 s) while nobody gets the move.
+   ====================================================================== */
+async function silent() {
+  const L = 'silent', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  let exp = E.newGame();
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await close(); return; }
+  await A.click('#on-done');
+  check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+  await clickMove(B, 'e7', 'e5');
+  check(L + ': A sees e7-e5', await waitBoard(A, exp.b), await pageBoard(A));
+  await wait(1000);
+
+  // A's phone wakes up on a dead connection: the page comes into view and A moves at once
+  for (const b of brokers.values()) b.mute('A');
+  await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  let t0 = Date.now();
+  await clickMove(A, 'g1', 'f3');
+  let got = await waitBoard(B, exp.b, 12000);
+  check(L + ': back in view, A\'s move reaches B within 9 s (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', got && Date.now() - t0 < 9000, await pageBoard(B));
+
+  // B's connections die with no event at all: B moves, no broker confirms the save
+  await wait(1000);
+  for (const b of brokers.values()) b.mute('B');
+  exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
+  t0 = Date.now();
+  await clickMove(B, 'b8', 'c6');
+  check(L + ': B says its move didn\'t get through (within 12 s)', await until(B, () => /couldn't save|Reconnecting/.test(document.getElementById('st-sub').textContent), null, 12000), await statusLine(B));
+  got = await waitBoard(A, exp.b, 16000);
+  check(L + ': B\'s move reaches A within 15 s (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', got && Date.now() - t0 < 15000, await pageBoard(A));
+  check(L + ': B is back to "Waiting for Ada | Playing Ada (online)"', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Ada' && document.getElementById('st-sub').textContent === 'Playing Ada (online)', null, 12000), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'f1', 'c4'));
+  await clickMove(A, 'f1', 'c4');
+  check(L + ': play goes on (B sees Bf1-c4)', await waitBoard(B, exp.b), await pageBoard(B));
+  noErrors(errs, L);
+  await close();
+}
+
+/* ======================================================================
    A network that reaches no broker: Create says so plainly and hands out no code (nobody could join it), and the game
    on the board stays as it was.
    ====================================================================== */
@@ -379,7 +428,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, split, drop, blocked, file };
+  const cases = { play, split, drop, silent, blocked, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

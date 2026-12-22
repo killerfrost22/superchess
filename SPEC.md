@@ -393,9 +393,13 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   older are dropped. A page not heard from for 75 s has gone.
 - **Saved games**: a document is the retained message on `…/doc/<path>`, `{d: data, v, by}`. `v` is the writer's clock,
   always past every `v` it has seen; the highest `(v, by)` wins on every page, and a `v` more than a day ahead is dropped.
-  A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`). A document's first
+  A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`); a connection that
+  doesn't confirm it in 9 s is dead even if still open, so it is cut and dialled again. A document's first
   answer waits 1.5 s after the subscription is confirmed, for the retained copy; a broker whose copy is behind is sent the
   latest.
+- When the page comes back into view or back online, and on Create or Join, it pings every broker it holds and cuts one
+  that doesn't answer in 4 s; a broker waiting to be dialled again is dialled at once. On a relay page a failed save shows
+  in the status line, since the live room's messages are never confirmed.
 - The live room and saved games share the brokers. While none is connected, the pane's saved games line reads
   "reconnecting…", and the page says moves still go to the saved game only after it took this game's save. If no broker
   answers within 10 s of Create or Join, the pane says "Can't reach the online service from this network. Try another
