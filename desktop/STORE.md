@@ -90,6 +90,7 @@ Powers can't capture a king, so you still win by checkmate. But nobody escapes i
 [*]Play the bot on Easy, Medium or Hard, as White or Black.
 [*]Play a friend on the same device, with a board that can turn around after every move.
 [*]See everything a power can reach before you use it, and read its rule at any time.
+[*]Stuck? Ask for a hint, or have the whole move shown on the board.
 [*]Take back moves whenever you like.
 [*]Stop when you want: your game is saved after every move.
 [*]Earn 14 achievements.

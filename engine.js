@@ -1035,6 +1035,10 @@ function PowerChess() {
 
   var lastInfo = null;
 
+  // A root score as a forced win in sight: the turns it takes the mover, this one included; negative when it is the
+  // other side that wins; 0 when neither does.
+  function winIn(sc) { return sc > MATE - 1000 ? (MATE - sc + 1) >> 1 : sc < 1000 - MATE ? -((MATE + sc) >> 1) : 0; }
+
   function bestAction(st, opts) {
     opts = opts || {};
     if (!st || st.end) return null;
@@ -1060,7 +1064,7 @@ function PowerChess() {
     }
     var rm = legalList(G_POW), n = rm.length, i, j;
     if (n === 0) return null;
-    if (n === 1) { lastInfo = { depth: 0, score: 0, nodes: 0, ms: Date.now() - t0 }; return toAction(rm[0]); }
+    if (n === 1) { lastInfo = { depth: 0, score: 0, win: 0, nodes: 0, ms: Date.now() - t0 }; return toAction(rm[0]); }
     var rng = makeRng(opts.seed);
     var jit = new Array(n), order = new Array(n), rsc = new Array(n);
     for (i = 0; i < n; i++) jit[i] = noise ? Math.round((rng() * 2 - 1) * noise) : 0;
@@ -1108,7 +1112,7 @@ function PowerChess() {
       order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
     }
     load(st);
-    lastInfo = { depth: doneDepth, score: bestScore, nodes: nodes, ms: Date.now() - t0 };
+    lastInfo = { depth: doneDepth, score: bestScore, win: winIn(bestScore - jit[bestIdx]), nodes: nodes, ms: Date.now() - t0 };
     return toAction(rm[bestIdx]);
   }
 

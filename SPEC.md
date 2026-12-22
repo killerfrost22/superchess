@@ -130,6 +130,10 @@ Functions on `api`:
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
+- `searchInfo()` → `{ depth, score, win, nodes, ms }` of this instance's last `bestAction`: the depth it finished, its action's
+  score in centipawns (the mover's view), and `win`, the turns the mover needs to win by force, this one included
+  (negative: the other side wins by force in that many; 0: neither is in sight). With a single legal action nothing is
+  searched, so they are all 0.
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
@@ -220,6 +224,22 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
   other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.
   After Undo it says what was taken back ("Took back Ra8+ and Leap Nh4–g6–f8+") until the next action.
+- **Hint and Solve**: on your turn against the bot, and on every turn with two players on one device, the status line has a
+  **Hint** button. Never online, where it would play the engine against your friend.
+  - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the
+    bot's engine remembers (§2). It then selects the piece to use and says how: "Try the knight on g1", "Use its power, Leap"
+    or "Make a normal move with it". A piece the player picked meanwhile stays picked.
+  - The button is then **Solve**: it draws the whole action as an arrow on the board (cyan for a power, brass for a normal
+    move, bent at a Leap's middle square), says what it does ("Play Nxf7+", "Takes the pawn on f7 · gives check · choose f7 to
+    play it") and sets it up with keyboard focus on the arrow's end, so that choosing that square plays exactly what is
+    drawn; a promotion's picker then opens on the hinted piece ("choose e8, then the knight"). The page never plays it by
+    itself. A Revive is shown without the piece it will bring back, which is drawn at random (§1), or anything that would
+    give it away.
+  - While the action is set up, the button is hidden. Once the player picks something else, the arrow and the words stay
+    without "choose f7 to play it", and the button, Solve again, sets the action up once more.
+  - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the
+    status line stays right under the board while the hinted piece is selected, so Solve doesn't move away.
+  - With a piece selected and no hint, Tab skips the button: it goes from the board straight to the piece's power.
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending

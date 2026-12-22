@@ -1242,6 +1242,16 @@ test('bestAction: returns the only legal action at once (Convert, Pierce and Rev
   assert.strictEqual(api.bestAction(pos('k7/8/1Q6/8/8/8/8/7K b - - 0 1'), HARD), null, 'no action when stalemated');
 });
 
+test('searchInfo().win: the turns to a forced win (this one included), negative for a forced loss, else 0', () => {
+  const win = (st) => { const e = PowerChess(); e.bestAction(st, HARD); return e.searchInfo().win; };
+  assert.strictEqual(win(pos('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', { pw: { w: 1, b: 0 } })), 1, 'Ra8# now');
+  assert.strictEqual(win(pos('k7/P7/8/1K6/8/8/8/8 w - - 0 1')), 1, 'Ka6 stalemates, which wins now');
+  assert.strictEqual(win(pos('7k/8/5K2/8/8/8/8/R7 w - - 0 1')), 2, 'a king move, then mate');
+  assert.strictEqual(win(pos('7k/8/5K2/8/8/8/8/R7 b - - 0 1')), -2, 'mated on White\'s second turn whatever Black does');
+  assert.strictEqual(win(api.newGame()), 0, 'nothing forced in sight');
+  assert.strictEqual(win(pos('4k3/8/8/8/8/8/6PP/r6K w - - 0 1', { pw: { w: 10 }, caps: { b: 'R' } })), 0, 'one legal action: no search');
+});
+
 test('bestAction uses Cannon to win a defended queen (all presets)', () => {
   const st = pos('6k1/5ppp/8/2p1p3/3q4/8/5PPP/3R2K1 w - - 0 1', { pw: { w: 4, b: 4 } });
   for (const preset of [EASY, MEDIUM, HARD]) {

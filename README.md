@@ -13,6 +13,10 @@ player creates a game and sends the other its 4-letter code. On GitHub Pages it 
 MQTT brokers (anyone can see the moves go by, nobody can play them for you); opened as a local file,
 the page has no online play.
 
+Stuck against the bot, or on a shared device? **Hint**, beside the turn line, picks the piece to use and says
+whether to move it or use its power; **Solve** then draws the whole action on the board, ready for you to play.
+There are no hints in online games.
+
 The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
 back to dark; the page remembers your choice.
 
