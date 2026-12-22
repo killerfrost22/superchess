@@ -209,8 +209,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
   When stacked, the card of a selected piece takes your panel's place right under the board, its action and reason first,
-  so they are on the first screen from 360px wide. Selecting a piece never scrolls or moves the board: the second tap of
-  a move must land where the player aimed.
+  so they are on the first screen from 360×512 (a small phone with the browser's bars showing) and 320×568 up; the card
+  says how much power you have while your meter is away. Selecting a piece never scrolls or moves the board: the second
+  tap of a move must land where the player aimed.
   On short landscape screens the panels and status sit beside the board, keeping all eight ranks and the turn visible.
   There, in narrow columns (200% zoom), the panel wraps: the name stays whole and captures wrap to more rows, never shrinking.
 - **Powers card**: when a piece of the side to move is selected, shows that piece's power: name, cost (as cyan pips), one-line rule,
