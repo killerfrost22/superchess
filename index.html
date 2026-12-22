@@ -2201,7 +2201,8 @@ const D = {};
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
-let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [] };
+/* hinted: a hint has shown its answer in this game (askHint); the desktop version gives such a game no achievement for a win */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false };
 let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
@@ -2292,11 +2293,13 @@ function legalActions() {
   if (!stCache.actions) stCache.actions = E.legalActions(cur());
   return stCache.actions;
 }
-/* every change of the board ends the status note about the last one (see setNote) and the hint for it */
-function setHistory(states) {
+/* every change of the board ends the status note about the last one (see setNote) and the hint for it. A new history is a
+   new game, where no hint has been seen, unless it is a saved game that had one (`hinted`). */
+function setHistory(states, hinted) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   S = states;
   G.history = S.map((s) => E.encode(s));
+  G.hinted = !!hinted;
   ui.note = '';
   dropTip();
 }
@@ -2336,7 +2339,7 @@ function safeDecode(str) {
 }
 function snapshotData() {
   return {
-    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500),
+    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp } : null
   };
@@ -2399,7 +2402,7 @@ function restore(d) {
         }
       } else {
         G.mode = mode;
-        setHistory(states);
+        setHistory(states, d.hinted === true); // older saves have no mark: no hint
         return;
       }
     }
@@ -3556,6 +3559,8 @@ function askHint() {
       Object.assign(tip, { a, info, msg: 'Try the ' + PNAME[U(cur().b[a.from])] + ' on ' + E.name(a.from),
         sub: pow ? 'Use its power, ' + pow.name : 'Make a normal move with it' });
       if (ui.sel < 0) ui.sel = ui.focus = a.from; // a piece the player picked meanwhile stays picked
+      // the game has had help: its save says so at once, until a new game (Undo and reloads keep it)
+      if (!G.hinted) { G.hinted = true; save(); }
     }
     render({ keepOrient: true });
   });

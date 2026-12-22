@@ -76,6 +76,8 @@ const arrow = (page) => page.evaluate(() => {
   return { pw: svg.classList.contains('pw'), points: d.split(/[ML]/).filter(Boolean) };
 });
 const history = async (page) => (await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).history, KEY)).map((x) => E.decode(x));
+// the save's mark that this game has had a hint (the desktop version gives it no achievement for winning)
+const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)).hinted, KEY);
 
 (async () => {
   const t0 = Date.now();
@@ -158,6 +160,23 @@ const history = async (page) => (await page.evaluate((k) => JSON.parse(localStor
     await ctx.close();
   });
 
+  await step('The save marks a game with a hint at once, through a reload and Undo, until a new game', async () => {
+    const { ctx, page } = await open(browser, { mode: 'bot', states: [pos('6rk/6pp/8/8/4N3/8/8/K7 w - - 0 1', { w: 2, b: 0 })], tag: 'mark' });
+    await page.click('#btn-hint');
+    check('the hint shows', await waitStatus(page, 'Try the knight on e4 | Use its power, Leap'), await status(page));
+    check('…and the save says so before any move', (await hinted(page)) === true, await hinted(page));
+    await page.reload();
+    await page.waitForSelector('#sq-e2');
+    await page.click('#sq-e4'); await page.click('#btn-use'); await page.click('#sq-f7');
+    check('after a reload, the hinted mate played by hand', await waitStatus(page, /^Checkmate — you win \| /), await status(page));
+    check('…is still marked', (await hinted(page)) === true, await hinted(page));
+    await page.click('#btn-undo');
+    check('Undo keeps the mark', (await history(page)).length === 1 && (await hinted(page)) === true, await hinted(page));
+    await page.click('#btn-new');
+    check('a new game starts without it', (await history(page))[0].b === E.newGame().b && (await hinted(page)) === false, await hinted(page));
+    await ctx.close();
+  });
+
   await step('A board change ends a search still running; Esc ends a hint once nothing is selected', async () => {
     const { ctx, page } = await open(browser, { mode: 'local', states: [pos('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', { w: 10, b: 10 })], tag: 'ends' });
     // Hint, then a2-a3, in one task: the search's answer can't arrive in between
@@ -171,6 +190,7 @@ const history = async (page) => (await page.evaluate((k) => JSON.parse(localStor
     check('while it searches, the status says so', seen === 'Looking for a good action…', seen);
     await page.waitForTimeout(2500); // longer than the search could take
     check('after a2-a3 its answer never shows: Black to move, nothing selected', /^Black to move \| /.test(await status(page)) && (await selected(page)).length === 0 && (await hintBtn(page)) === 'Hint', [await status(page), await selected(page)]);
+    check('…and the game is not marked as having had a hint', (await hinted(page)) === false, await hinted(page));
     await page.click('#btn-hint');
     check('Black gets a hint', await waitStatus(page, /^Try the \w+ on [a-h][1-8] \| /), await status(page));
     await page.keyboard.press('Escape');

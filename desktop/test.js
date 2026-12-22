@@ -404,7 +404,7 @@ async function libraryLoads(target) {
 // Two Steam accounts on one computer, with steam/fake.js in Steam's place.
 async function steamSuite() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-steam-')), log = path.join(dir, 'steam.log');
-  const ADA = '76561190000000001', BOB = '76561190000000002', errors = [];
+  const ADA = '76561190000000001', BOB = '76561190000000002', CY = '76561190000000003', errors = [];
   let app, page;
   const open = async (player, has = []) => {
     if (app) await app.close();
@@ -415,13 +415,14 @@ async function steamSuite() {
   const told = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const got = () => told().filter((x) => x[0] === 'achievement').map((x) => x[1]).sort();
   const want = ['WIN_BOT', 'WIN_HARD', 'WIN_MEDIUM'];
+  // White mates with Rd8 against the Hard bot. The game began 40 plies earlier, so nobody can say that no power was used.
+  const rows = ['......k.', 'p....ppp', '........', '........', '........', '........', '.....PPP', '...R..K.'];
+  const s = Object.assign(E.newGame(), { b: rows.slice().reverse().join(''), cs: '', ply: 40, pw: { w: 3, b: 2 } });
+  const settings = { diff: 'hard', sideChoice: 'w', human: 'w' };
+  const mateInOne = { v: 1, game: JSON.stringify({ v: 2, mode: 'bot', settings, history: [E.encode(s)], online: null }), theme: null };
   try {
     await step('with Steam: beating the Hard bot', async () => {
-      // White mates with Rd8. The game began 40 plies earlier, so nobody can say that no power was used.
-      const rows = ['......k.', 'p....ppp', '........', '........', '........', '........', '.....PPP', '...R..K.'];
-      const s = Object.assign(E.newGame(), { b: rows.slice().reverse().join(''), cs: '', ply: 40, pw: { w: 3, b: 2 } });
-      const settings = { diff: 'hard', sideChoice: 'w', human: 'w' };
-      writeSaveFile(dir, { v: 1, game: JSON.stringify({ v: 2, mode: 'bot', settings, history: [E.encode(s)], online: null }), theme: null }, ADA);
+      writeSaveFile(dir, mateInOne, ADA);
       await open(ADA);
       check('her own save is on the board', /white rook/.test(await label(page, 'd1')), await label(page, 'd1'));
       const shown = [['presence', 'level', 'Hard'], ['presence', 'steam_display', '#Bot']];
@@ -449,6 +450,21 @@ async function steamSuite() {
       await open(ADA, want);
       check('Ada finds her finished game again', /white rook/.test(await label(page, 'd8')), await label(page, 'd8'));
       check('and what she has is not unlocked again', got().length === 0, got());
+    });
+
+    await step('with Steam: the same win after a hint earns nothing', async () => {
+      writeSaveFile(dir, mateInOne, CY);
+      await open(CY);
+      const msg = () => page.textContent('#st-msg');
+      await page.click('#btn-hint');
+      check('Hint picks the rook', await soon(page, () => document.getElementById('st-msg').textContent === 'Try the rook on d1'), await msg());
+      await page.click('#btn-hint');
+      check('Solve shows the mate', await soon(page, () => document.getElementById('st-msg').textContent === 'Play Rd8#'), await msg());
+      await page.click('#sq-d8');
+      check('playing it wins', await soon(page, () => /^Checkmate — you win/.test(document.getElementById('st-msg').textContent)), await msg());
+      check('the save file says a hint was used', await fileFollows(page, dir, CY) && JSON.parse(readSaveFile(dir, CY).game).hinted === true, readSaveFile(dir, CY));
+      await page.waitForTimeout(1000);
+      check('Steam unlocks nothing', got().length === 0, got());
     });
 
     await step('with Steam: no console or page errors', async () => {

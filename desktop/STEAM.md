@@ -81,12 +81,12 @@ publish: until you do, the game can't unlock any. On the store page, tick Steam 
 
 | API name | Name | Description |
 |---|---|---|
-| `WIN_BOT` | First Win | Beat the bot. |
-| `WIN_MEDIUM` | Stepping Up | Beat the Medium or Hard bot. |
-| `WIN_HARD` | Giant Slayer | Beat the Hard bot. |
-| `WIN_NO_POWERS` | Old School | Beat the bot without using a power. |
-| `WIN_POWER_MATE` | Final Strike | Checkmate the bot with a power. |
-| `WIN_STALEMATE` | No Way Out | Beat the bot by leaving it without a legal action. |
+| `WIN_BOT` | First Win | Beat the bot without a hint. |
+| `WIN_MEDIUM` | Stepping Up | Beat the Medium or Hard bot without a hint. |
+| `WIN_HARD` | Giant Slayer | Beat the Hard bot without a hint. |
+| `WIN_NO_POWERS` | Old School | Beat the bot without using a power or a hint. |
+| `WIN_POWER_MATE` | Final Strike | Checkmate the bot with a power, without a hint. |
+| `WIN_STALEMATE` | No Way Out | Beat the bot by leaving it no legal action, without a hint. |
 | `USE_CHARGE` | Charge! | Use a pawn's Charge against the bot. |
 | `USE_LEAP` | Double Jump | Use a knight's Leap against the bot. |
 | `USE_CONVERT` | Changing Sides | Use a bishop's Convert against the bot. |

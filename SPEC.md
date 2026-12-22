@@ -240,6 +240,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the
     status line stays right under the board while the hinted piece is selected, so Solve doesn't move away.
   - With a piece selected and no hint, Tab skips the button: it goes from the board straight to the piece's power.
+  - Once a hint has shown its answer, the game's save says so (`hinted: true` in `powerchess.v1`) until a new game starts.
+    Undo and reloads keep it; a save without it had no hint. The desktop version gives a game with a hint no achievement for
+    winning it (`desktop/steam/achievements.js`).
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending

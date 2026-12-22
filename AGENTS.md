@@ -183,10 +183,11 @@ partner site; keep its paths, launch options, achievements and commands in step 
 - **Controller:** `preload.js` reads controllers (standard mapping) and `main.js` sends real key presses, so the page only
   has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
 - **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
-  `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`. The overlay needs
-  two Chromium switches and constant redrawing, so it is only set up on Windows, for a game Steam started. With no app ID in
-  `steam/steam.json`, `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480 and
-  `steam_appid.txt` must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
+  `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`; a win in a game
+  with a hint (`hinted` in the save) earns none. The overlay needs two Chromium switches and constant redrawing, so it is
+  only set up on Windows, for a game Steam started. With no app ID in `steam/steam.json`,
+  `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480 and `steam_appid.txt`
+  must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
   The library is a fork: `steamworks.js` itself has had no release since August 2024, and its Linux file needs a newer glibc
   than Valve's runtime (sniper) has. The API is the same, so going back is a change of name and paths.
 - **Builds:** `npm run dist` makes this OS's build, `npm run dist:all` (on a Mac) the universal macOS app and the x64
