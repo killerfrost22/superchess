@@ -1,7 +1,8 @@
 # The Steam store page
 
 What to enter under **Edit Store Page** in Steamworks, tab by tab. `npm run make-store` makes the pictures and screenshots in
-`dist/steam/store/`. Run it again whenever the game's look changes, because the screenshots have to match the game.
+`dist/steam/store/`, and `npm run make-trailer` the trailer. Run both again whenever the game's look changes, because the
+screenshots and the trailer have to match the game.
 
 ## Decide first
 
@@ -142,8 +143,19 @@ other places too. Mark each one as gameplay and as suitable for all ages.
   The artwork, in-game text and store page were made with the help of AI tools and checked by the developer. The bot is a classic chess engine, not generative AI. Nothing is generated while you play.
   ```
 
-## Trailer: still to make
+## Trailer
 
-Valve reviews the build only once the page has at least one trailer marked as gameplay
-([review process](https://partner.steamgames.com/doc/store/review_process)). The store page itself can be reviewed and go public as
-"coming soon" without one.
+`npm run make-trailer` records `dist/steam/trailer/trailer.mp4` from the game itself in about 4 minutes. It needs ffmpeg
+(`brew install ffmpeg` on a Mac). The mouse plays each power in turn, a win against the bot and a game for two, with a caption
+beside the board for each, then the title: about 45 seconds at 1920 by 1080 and 60 frames a second. The sound track is silent,
+since the game has no sound; it's there because Steam prefers AAC audio. The bit rate comes out near 2 Mbit/s, under the
+5,000 kbit/s Valve suggests, because most of the picture stands still. The picture itself is close to lossless.
+
+Under **Trailers** in the store page admin, upload it, call it "Gameplay trailer", choose **Gameplay** as its type, and leave it
+marked as suitable for all ages. Keep it first: Steam shows the first two trailers before the screenshots, and makes the
+6-second microtrailer for its store lists from the first one ([trailers](https://partner.steamgames.com/doc/store/trailer)).
+Steam picks the thumbnail itself; to choose it, upload `dist/steam/trailer/poster.png`, a frame from the video.
+
+Valve reviews the build only once the page has a gameplay trailer
+([review process](https://partner.steamgames.com/doc/store/review_process)). The store page itself can be reviewed and go public
+as "coming soon" without one.

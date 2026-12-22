@@ -16,6 +16,7 @@
     "check-builds": "node scripts/check-builds.js",
     "make-art": "node scripts/make-art.js",
     "make-store": "node scripts/copy-page.js && node scripts/make-store.js",
+    "make-trailer": "node scripts/copy-page.js && node scripts/make-trailer.js",
     "steam:vdf": "node steam/make-vdf.js",
     "steam:upload": "node steam/upload.js",
     "test": "node test.js && node steam/test.js"

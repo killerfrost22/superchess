@@ -163,5 +163,4 @@ controller, no keyboard or mouse prompts, and text at least 9 pixels tall at 128
   new Mac games. It takes an Apple Developer Program membership and a Developer ID certificate. Until then, ship Windows
   and Linux only (`"macos": false`).
 - **Windows code signing.** Not required by Steam.
-- **Trailer.** Valve wants at least one that shows gameplay before it reviews the build.
 - **Store page:** [STORE.md](STORE.md) has everything but the price, the release date and your contact details.
