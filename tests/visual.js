@@ -1006,6 +1006,33 @@ function reportContrast(label, rows) {
     }
   });
 
+  await step('Stacked layouts: selecting a piece never moves the board, and its action shows without scrolling', async () => {
+    // Safari's visible area on an iPhone SE, a small Android phone with the browser's bars showing, the smallest phone,
+    // then phones and tablets upright, and phones on their side.
+    for (const [w, h] of [[375, 553], [360, 512], [320, 568], [360, 640], [390, 664], [412, 839], [820, 1106], [667, 325], [844, 390]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'still' + w, seed: saveData('local', [E.newGame()]) });
+      const spots = await page.evaluate(() => ['e2', 'e4'].map((n) => { const r = document.getElementById('sq-' + n).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+      const boardTop = () => page.evaluate(() => document.getElementById('board').getBoundingClientRect().top);
+      const before = await boardTop();
+      await page.mouse.click(...spots[0]);
+      const after = await boardTop();
+      check(w + 'x' + h + ': the board stays put when a piece is selected', after === before, { before, after });
+      const r = await page.evaluate(() => ['btn-use', 'pp-why'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(q.top), bottom: Math.round(q.bottom), vh: innerHeight }; }));
+      check(w + 'x' + h + ': its action and the reason are in view', r.every((q) => q.bottom > q.top && q.top >= 0 && q.bottom <= q.vh), r);
+      const power = await page.evaluate(() => ({ meter: document.querySelector('#panel-bottom .meter').checkVisibility(), card: document.getElementById('pp-have').checkVisibility(), says: document.getElementById('pp-have').textContent }));
+      check(w + 'x' + h + ': White’s power shows once, in the panel or on the card', power.meter !== power.card && /^White has \d+ power$/.test(power.says), power);
+      await page.mouse.click(...spots[1]);
+      check(w + 'x' + h + ': a second tap where e4 was plays e4', /^1\.?\s*e4$/.test(await txt(page, '#moves')), await txt(page, '#moves'));
+      const popping = () => page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest('.segs')).length);
+      const gained = await popping();
+      await page.waitForTimeout(900);
+      await page.click('#sq-e7');
+      await page.click('#sq-e7');
+      check(w + 'x' + h + ': White’s new power pops once, not again when the panel comes back', gained > 0 && await popping() === 0, { gained, again: await popping() });
+      await ctx.close();
+    }
+  });
+
   await step('Phones: the power of a selected piece and the targeting instructions are on screen', async () => {
     for (const [w, h] of [[360, 740], [390, 844]]) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'ph' + w, seed: saveData('local', [RICH]) });

@@ -215,13 +215,18 @@ function PowerChess() {
   // (the board string, then the ply in decimal) picks number floor(r * n) of the list knights, bishops, rooks, queens.
   // The position decides, so every engine (both online pages, the bot's Worker) brings back the same piece, and an
   // Undo cannot draw again.
+  // The players don't see the draw coming, so the bot mustn't either: while it plans, a Revive brings back the middle
+  // piece of the list.
+  var planning = false;
   function revivePiece() {
     var base = side << 3, n = DEAD[base + 2] + DEAD[base + 3] + DEAD[base + 4] + DEAD[base + 5];
     if (n <= 0) return 0;
-    var a = 2166136261, i, t;
-    for (i = 0; i < 64; i++) a = Math.imul(a ^ PCH.charCodeAt(bd[i]), 16777619);
-    a = fnv(a, '' + ply) >>> 0;
-    var k = Math.floor(mb32((a + 0x6D2B79F5) | 0) * n);
+    var a = 2166136261, i, t, k = n >> 1;
+    if (!planning) {
+      for (i = 0; i < 64; i++) a = Math.imul(a ^ PCH.charCodeAt(bd[i]), 16777619);
+      a = fnv(a, '' + ply) >>> 0;
+      k = Math.floor(mb32((a + 0x6D2B79F5) | 0) * n);
+    }
     for (t = 2; t < 5; t++) { k -= DEAD[base + t]; if (k < 0) return t; }
     return 5;
   }
@@ -1040,8 +1045,16 @@ function PowerChess() {
   function winIn(sc) { return sc > MATE - 1000 ? (MATE - sc + 1) >> 1 : sc < 1000 - MATE ? -((MATE + sc) >> 1) : 0; }
 
   function bestAction(st, opts) {
-    opts = opts || {};
     if (!st || st.end) return null;
+    var a;
+    planning = true;
+    try { a = plan(st, opts || {}); } finally { planning = false; }
+    if (a && a.t === 'revive') a.piece = LET.charAt(revivePiece()); // the piece it really brings back
+    return a;
+  }
+
+  // the bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with
+  function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
     var tms = +opts.timeMs > 0 ? +opts.timeMs : 1000;

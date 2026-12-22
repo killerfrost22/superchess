@@ -2,6 +2,7 @@
 //  1. 10 games Hard vs Easy, alternating colours, capped at 150 plies. Hard should win most.
 //  2. How often each power is chosen by each preset, and a sample of the positions where Hard used one.
 //  3. 20 Hard-preset searches on middlegame positions: max and median ms (must stay under timeMs 1500).
+//  5. The bot plans without knowing which piece a Revive will bring back (SPEC §2).
 // Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
 // Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
 'use strict';
@@ -149,6 +150,32 @@ for (const [name, fen] of stress) {
     const t = Date.now(), a = PowerChess().bestAction(st, { depth: 4, timeMs: tms }), ms = Date.now() - t;
     if (!ref.isLegal(st, a) || ms > 60) problems.push('timeMs ' + tms + ': ' + ms + 'ms, legal ' + ref.isLegal(st, a));
   }
+}
+
+/* ---------- 5: the bot can't foresee what a Revive brings back ---------- */
+{
+  // The draw depends on the ply, and nothing else in these positions does. So the same position at different plies must
+  // get the same action, whatever its Revive would bring back; only the piece in a chosen Revive may differ.
+  let tested = 0, revives = 0;
+  for (let i = 0; tested < 12; i++) {
+    const e = PowerChess();
+    let st = ref.newGame();
+    for (let p = 0; !ref.status(st).over; p++) {
+      const plies = [0, 2, 4, 6, 8, 10].map((d) => Object.assign({}, st, { ply: st.ply + d }));
+      const drawn = plies.map((s) => { const r = ref.legalActions(s).find((x) => x.t === 'revive'); return r && r.piece; });
+      if (new Set(drawn).size > 1) {
+        const picks = plies.map((s) => PowerChess().bestAction(s, { depth: 3, timeMs: 60000, noise: 0 }));
+        const plans = new Set(picks.map((a) => JSON.stringify(Object.assign({}, a, { piece: undefined }))));
+        if (plans.size > 1) problems.push('the bot\'s action depends on what a Revive would bring back (' + drawn.join('') + '): ' + picks.map((a) => ref.notation(st, a)).join(' | '));
+        picks.forEach((a, k) => { if (a.t === 'revive') { revives++; if (a.piece !== drawn[k]) problems.push('bestAction names a ' + a.piece + ' for a Revive that brings back a ' + drawn[k]); } });
+        tested++;
+        break;
+      }
+      st = ref.apply(st, e.bestAction(st, Object.assign({ seed: i * 131 + p }, PRESET.medium)));
+    }
+  }
+  console.log('\nRevive draw hidden from the search: ' + tested + ' positions at 6 plies each, ' + revives + ' Revives chosen');
+  if (!revives) problems.push('the Revive check never saw the bot choose a Revive');
 }
 
 if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }
