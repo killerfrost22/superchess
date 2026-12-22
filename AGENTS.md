@@ -100,7 +100,7 @@ The suites that `npm test` runs:
 | `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`. |
 | `tests/playtest-engine.js` | The games from the playtest report, replayed move by move: every action it reported, both power meters after each ply and each Revive's piece. |
 | `tests/fuzz-engine.js` | Random games checked against an independent reference implementation of the rules. |
-| `tests/bot-engine.js` | Bot strength and speed per preset. Timing-sensitive: a slow machine may need longer limits. |
+| `tests/bot-engine.js` | Bot strength and speed per preset. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
 | `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark. Writes `shots/`. |
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
