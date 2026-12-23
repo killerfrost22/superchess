@@ -979,7 +979,7 @@ function reportContrast(label, rows) {
       if (width > height) check('landscape: all eight ranks and turn indicator visible before scrolling', await fits('#board', '#st-msg') && await page.evaluate(() => scrollY === 0));
       check(width + ': no playable powers at the start', await page.locator('#pc-list .ready').count() === 0);
       const costs = await page.$$eval('#pc-list .pips', (els) => els.map((el) => [el.innerText, el.getAttribute('aria-label')]));
-      check(width + ': readable costs with accessible labels', JSON.stringify(costs) === JSON.stringify(E.POWERS.map((p) => [String(p.cost), 'Costs ' + p.cost + ' power'])), costs);
+      check(width + ': readable costs with accessible labels', JSON.stringify(costs) === JSON.stringify(E.POWERS.filter((p) => p.std).map((p) => [String(p.cost), 'Costs ' + p.cost + ' power'])), costs);
       await clickSq(page, 'e2');
       check(width + ': starting pawn, disabled action and explanation fit together', await fits('#board', '#btn-use', '#pp-why') && await page.isDisabled('#btn-use'));
       if (width === 360) {

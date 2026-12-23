@@ -842,7 +842,10 @@ const PROTO = 4; // online protocol v:4 (SPEC §4): rules version 3, signed seat
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const POW = {};
 const POWT = {};
-for (const p of (E.POWERS || [])) { POW[p.piece] = p; POWT[p.t] = p; }
+// every power by its action type (the log, labels, hints), and each piece type's standard power (std; the draft's
+// powers come with the draft UI)
+for (const p of (E.POWERS || [])) { POWT[p.t] = p; if (p.std !== false) POW[p.piece] = p; }
+const STD_POWERS = (E.POWERS || []).filter((p) => p.std !== false);
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const motion = () => !(mq && mq.matches);
 const $ = (id) => document.getElementById(id);
@@ -1171,7 +1174,7 @@ const PB = panelRefs(D.panelBottom);
 function buildCard() {
   buildSegs(PT.segs); buildSegs(PB.segs); buildSegs(D.pcSegs); buildSegs(D.exSegs);
   setSegs(D.exSegs, 4, -1);
-  for (const p of E.POWERS || []) {
+  for (const p of STD_POWERS) {
     const li = document.createElement('li');
     li.dataset.power = p.t;
     const button = document.createElement('button');
@@ -1202,7 +1205,7 @@ function buildGuide() {
   const li = $('ex-capture');
   if (li) li.textContent = 'Capturing an enemy piece by any means (a move, en passant, ' + nm('leap', 'Leap') + ', ' + nm('cannon', 'Cannon') + ' or ' +
     nm('pierce', 'Pierce') + ') gives 1 more. ' + nm('convert', 'Convert') + ' and ' + nm('revive', 'Revive') + ' take no piece, so they give none.';
-  for (const p of E.POWERS || []) {
+  for (const p of STD_POWERS) {
     if (!PNAME[p.piece]) continue;
     const art = document.createElement('article'); art.className = 'pcard';
     art.id = 'rule-' + p.t;
