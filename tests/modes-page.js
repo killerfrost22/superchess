@@ -663,7 +663,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
     check('a saved online game with drafted powers is resumed', (await modeLabel(page)) === 'Online · ABCD · Draft' && (await states(page))[0].opt.pw.w === 'BBBBBB', await modeLabel(page));
     await page.click('#btn-mode'); await page.click('#mo-online');
-    check('online: no Power draft switch', !(await page.isVisible('#opt-draft')));
+    check('online: the Power draft switch is in the Create a game box (protocol v:5)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
     await ctx.close();
   });
 

@@ -1,8 +1,10 @@
-/* Online play with game options (SPEC §4 protocol v:5, MODES.md E and F): the Create box's options and the guest taking
+/* Online play with game options (SPEC §4 protocol v:5, MODES.md D, E and F): the Create box's options and the guest taking
    them with the game, clocks over the wire (`clk`, signed with the rest), the increment, a reload that continues the
    clocks, a time-out called by the mover's own page, Claim the win (only once the opponent has left and more than 5 s
    late; the page it was made against agrees, also when it left while waiting), a false claim refused, crossings with
-   time-outs and claims, and New game keeping the options with a fresh shuffle while an invalid new game is refused.
+   time-outs and claims, and New game keeping the options with a fresh shuffle while an invalid new game is refused; the
+   power draft over the wire (pre-game drafts, signed picks, the host's build and the guest's checks of it, Rematch keeping
+   the picks, Re-draft, crossings, a reload, saved games alone).
    Two pages share one browser context (tests/mock-claude.js: the live room and saved games over BroadcastChannel) and
    Playwright's clock, so minutes pass in a moment; a scripted seat (tests/seats.js) stands in for a friend where a test
    needs one that never answers by itself.
@@ -86,12 +88,12 @@ async function openOnline(page) {
   if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await page.click('#btn-mode');
   await page.click('#mo-online');
 }
-/* Create with the given options in the Create box (o: { surge, shuffle, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
+/* Create with the given options in the Create box (o: { surge, shuffle, draft, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
 async function create(page, name, o) {
   await openOnline(page);
   await until(page, () => !/connecting/.test(document.getElementById('on-conn').textContent), null, 4000);
   await page.fill('#opt-name', name);
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle]]) if ((await page.isChecked(id)) !== on) await page.click(id);
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft]]) if ((await page.isChecked(id)) !== on) await page.click(id);
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
   await page.click('#on-create');
   const ok = await until(page, () => !document.getElementById('on-live').hidden, null, 8000);
@@ -118,7 +120,7 @@ async function verifies(code, pc) {
   try {
     const k = await subtle.importKey('raw', Buffer.from(pc.key, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     return await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, Buffer.from(pc.sig, 'base64url'),
-      Buffer.from(sigText(code, pc.role, pc.side, pc.g, pc.s, pc.opp, pc.st, pc.clk), 'utf8'));
+      Buffer.from(sigText(code, pc.role, pc.side, pc.g, pc.s, pc.opp, pc.st, pc.clk, PROTO, pc), 'utf8'));
   } catch (e) { return false; }
 }
 /* the start of game g of a code, as both pages make it (SPEC §4) */
@@ -159,8 +161,8 @@ async function clocks() {
     const o = document.getElementById('game-opts'), c = document.getElementById('on-create');
     return c.parentNode.contains(o) && !!(o.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) && !!o.offsetParent;
   }));
-  check(L + ': Power Surge, Shuffle start and Clock are there; the power draft is not (yet) online', await A.isVisible('#opt-surge') && await A.isVisible('#opt-shuffle') &&
-    await A.isVisible('#game-opts input[name=clock][value="5+3"]') && !(await A.isVisible('#opt-draft')));
+  check(L + ': Power Surge, Shuffle start, Power draft and Clock are there', await A.isVisible('#opt-surge') && await A.isVisible('#opt-shuffle') &&
+    await A.isVisible('#opt-draft') && await A.isVisible('#game-opts input[name=clock][value="5+3"]'));
   await A.keyboard.press('Escape');
   const code = await create(A, 'Ada', { surge: true, shuffle: true, clock: '5+3' });
   check(L + ': host created a code', /^[A-Z]{4}$/.test(code), code);
@@ -369,11 +371,211 @@ async function claim() {
   await closeAll();
 }
 
+/* ======================================================================
+   3. The power draft online (MODES.md F): pre-game drafts, picks published signed with ready, the host building the game,
+      the guest's checks of that build, Rematch keeping each player's picks, Re-draft, a reload in a draft, and a draft
+      through saved games alone
+   ====================================================================== */
+const POWER_ID = { P: ['charge', 'sidestep'], N: ['leap', 'step'], B: ['convert', 'phase'], R: ['cannon', 'vault'], Q: ['pierce', 'rampage'], K: ['revive', 'blink'] };
+/* in the open draft panel: Standard set, then each B of the picks (P N B R Q K), then Ready */
+async function choose(page, picks) {
+  await page.waitForSelector('#dlg-draft', { state: 'visible', timeout: 5000 });
+  await page.click('#dd-std');
+  for (let i = 0; i < 6; i++) if (picks[i] === 'B') await page.click('#dlg-draft label:has(#dr-' + POWER_ID['PNBRQK'[i]][1] + ')');
+  await page.click('#dd-go');
+}
+const onG = (page, g) => until(page, (n) => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.g === n, g, 6000);
+const withPw = (st, pw) => E.decode(Object.assign(JSON.parse(E.encode(st)), { opt: Object.assign({}, st.opt, { pw }) }));
+async function draft() {
+  const L = 'draft';
+  const errs = [];
+  const ctx = await context();
+  const A = await page(ctx, 'A', errs), B = await page(ctx, 'B', errs);
+  const OPT = { shuffle: true, clock: { base: 300, inc: 3 } };
+  const code = await create(A, 'Ada', { shuffle: true, draft: true, clock: '5+3' });
+  const d1 = startOf(code, 1, OPT);
+  let pa = await mine(A);
+  check(L + ': the host publishes a draft: pre, game 1\'s start with no powers chosen, signed', pa.pre === true && !('ready' in pa) && !('dr' in pa) && pa.g === 1 && pa.s === 0 &&
+    pa.st === E.encode(d1) && !d1.opt.pw && await verifies(code, pa), { pre: pa.pre, g: pa.g, st: pa.st && pa.st.slice(0, 60) });
+  check(L + ': while it waits for a friend: "You can choose your powers meanwhile", with Choose your powers',
+    (await txt(A, '#st-sub')).startsWith('You can choose your powers meanwhile') && await A.isVisible('#btn-draft'), await status(A));
+  check(L + ': no action and no New game or Resign in a draft', await A.isDisabled('#btn-new') && await A.isDisabled('#btn-resign'));
+  check(L + ': the header says Draft from the draft on: "Online · ' + code + ' · Shuffle · Draft · 5+3"', (await modeLabel(A)) === 'Online · ' + code + ' · Shuffle · Draft · 5+3', await modeLabel(A));
+  await A.click('#sq-e2');
+  check(L + ': the board says to choose first', (await stMsg(A)) === 'Choose your powers first', await stMsg(A));
+  await A.click('#btn-draft');
+  check(L + ': the panel online: "Choose your powers", Ready, the friend picks on their own screen', (await txt(A, '#dd-title')) === 'Choose your powers' && (await txt(A, '#dd-go')) === 'Ready' &&
+    (await txt(A, '#dd-lead')) === 'For each piece, take its standard power or the draft one. Your friend picks on their own screen; the game starts once you have both chosen.', await txt(A, '#dd-lead'));
+  await choose(A, 'BBAAAA');
+  await until(A, () => window.__mock.mine().pc.ready === true, null, 3000);
+  pa = await mine(A);
+  check(L + ': Ready publishes the picks: dr "BBAAAA", ready, signed with them', pa.pre === true && pa.ready === true && pa.dr === 'BBAAAA' && await verifies(code, pa) &&
+    !(await verifies(code, Object.assign({}, pa, { dr: 'BBAAAB' }))), { ready: pa.ready, dr: pa.dr });
+  check(L + ': "Your powers are chosen", and no button any more', (await txt(A, '#st-sub')).startsWith('Your powers are chosen') && await A.isHidden('#btn-draft'), await status(A));
+
+  // --- the guest joins the draft and its panel opens ---
+  await join(B, 'Bo', code);
+  check(L + ': the guest joins into the draft: its panel opens', await until(B, () => !document.getElementById('dlg-draft').hidden, null, 8000) &&
+    (await txt(B, '#dd-lead')).endsWith('Ada picks on their own screen; the game starts once you have both chosen.'), await txt(B, '#dd-lead'));
+  check(L + ': the guest holds the draft (Black, game 1\'s start)', E.encode(await last(B)) === E.encode(d1) && (await bottomSide(B)) === 'b');
+  check(L + ': …and sees Ada has chosen', /Ada has chosen/.test(await txt(B, '#st-sub')), await status(B));
+  await choose(B, 'AAABAB');
+  const g2 = withPw(d1, { w: 'BBAAAA', b: 'AAABAB' });
+  check(L + ': both ready: the host builds game 2 from the draft\'s start and both picks', await onG(A, 2) && E.encode(await last(A)) === E.encode(g2) && E.isStart(g2), (await last(A)).opt);
+  check(L + ': the guest takes it', await onG(B, 2) && E.encode(await last(B)) === E.encode(g2));
+  check(L + ': both say "You have both chosen — the game starts"', (await txt(A, '#st-sub')).startsWith('You have both chosen — the game starts') &&
+    (await txt(B, '#st-sub')).startsWith('You have both chosen — the game starts'), [await status(A), await status(B)]);
+  check(L + ': the panels show the picks: White "Draft: Sidestep, Step", Black "Draft: Vault, Blink"', (await txt(B, '#panel-top .picks')) === 'Draft: Sidestep, Step' &&
+    (await txt(B, '#panel-bottom .picks')) === 'Draft: Vault, Blink', [await txt(B, '#panel-top .picks'), await txt(B, '#panel-bottom .picks')]);
+  check(L + ': the header: "Online · ' + code + ' · Shuffle · Draft · 5+3"', (await modeLabel(B)) === 'Online · ' + code + ' · Shuffle · Draft · 5+3', await modeLabel(B));
+  pa = await mine(A);
+  check(L + ': the game\'s publication has no draft fields', !('pre' in pa) && !('dr' in pa) && !('ready' in pa) && await verifies(code, pa));
+  let exp = await mv(A, B, g2, 'e2', 'e4', L);
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  check(L + ': game over: Rematch and Re-draft on both pages', await until(A, () => !document.getElementById('btn-redraft').hidden && !document.getElementById('btn-again').hidden, null, 4000) &&
+    await B.isVisible('#btn-redraft'), await status(A));
+
+  // --- Rematch: each player keeps their picks, on the side they play now ---
+  await B.click('#btn-again');
+  const g3 = startOf(code, 3, Object.assign({ pw: { w: 'AAABAB', b: 'BBAAAA' } }, OPT));
+  check(L + ': Rematch: game 3 with Bo (now White) on Vault, Blink and Ada (Black) on Sidestep, Step', await onG(A, 3) && E.encode(await last(A)) === E.encode(g3) &&
+    E.encode(await last(B)) === E.encode(g3) && (await bottomSide(A)) === 'b', (await last(A)).opt);
+  check(L + ': no draft before it', await A.isHidden('#dlg-draft') && await B.isHidden('#dlg-draft') && (await stMsg(B)) === 'Your move', await status(B));
+  await A.click('#btn-resign'); await A.click('#dc-ok');
+  await until(B, () => !document.getElementById('btn-redraft').hidden, null, 4000);
+
+  // --- Re-draft: a new draft; the presser's panel opens, the friend gets the button ---
+  await A.click('#btn-redraft');
+  const d4 = startOf(code, 4, OPT);
+  check(L + ': Re-draft: the presser holds draft 4 (pre, its start, Ada White now) and picks', await A.isVisible('#dlg-draft') && E.encode(await last(A)) === E.encode(d4) &&
+    (await pageSeat(A)).pre === true && (await bottomSide(A)) === 'w');
+  check(L + ': the friend: "A new draft started — you play Black now", Choose your powers', await onG(B, 4) &&
+    await until(B, () => /^A new draft started — you play Black now/.test(document.getElementById('st-sub').textContent), null, 3000) && await B.isVisible('#btn-draft') &&
+    (await stMsg(B)) === 'Choose your powers', await status(B));
+  await A.click('#dd-cancel'); // Ada thinks it over
+  check(L + ': Cancel leaves Ada in the draft with the button', (await stMsg(A)) === 'Choose your powers' && await A.isVisible('#btn-draft'), await status(A));
+  await B.click('#btn-draft');
+  await choose(B, 'BAAAAA');
+  check(L + ': Bo is ready: "Waiting for Ada to choose"', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Ada to choose', null, 3000), await status(B));
+  // a reload in the draft keeps it
+  await B.reload(); await B.waitForSelector('#sq-e2');
+  check(L + ': after a reload Bo still waits, ready', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Ada to choose', null, 5000) &&
+    (await pageSeat(B)).ready === true && (await pageSeat(B)).dr === 'BAAAAA', await status(B));
+
+  // --- builds the guest refuses, signed with the host's own key (seen by the guest only) ---
+  const hk = await seat((await pageSeat(A)).priv), bk = (await pageSeat(B)).key;
+  const forge = async (st, extra) => signedPc(hk, Object.assign({ code, role: 'host', side: 'w', name: 'Ada', g: 5, s: 0, st: E.encode(st), opp: bk, clk: { w: 300000, b: 300000 } }, extra || {}));
+  const bad = [
+    ['Bo\'s picks changed', withPw(d4, { w: 'BBBBBB', b: 'ABAAAA' })],
+    ['not the draft\'s start', E.apply(withPw(d4, { w: 'AAAAAA', b: 'BAAAAA' }), act(withPw(d4, { w: 'AAAAAA', b: 'BAAAAA' }), 'move', 'e2', 'e4'))],
+    ['another shuffle', withPw(startOf(code, 5, OPT), { w: 'AAAAAA', b: 'BAAAAA' })],
+    ['a draft that isn\'t a start', E.apply(d4, act(d4, 'move', 'd2', 'd4')), { g: 4, pre: true }]
+  ];
+  for (const [what, st, extra] of bad) {
+    await B.evaluate((p) => window.__mock.injectHere('forger', p), await forge(st, extra));
+    await wait(500);
+    check(L + ': a build with ' + what + ' is refused', (await pageSeat(B)).g === 4 && (await pageSeat(B)).pre === true && E.encode(await last(B)) === E.encode(d4), (await pageSeat(B)).g);
+  }
+  await B.evaluate(() => window.__mock.removeHere('forger'));
+  await A.click('#btn-draft');
+  await choose(A, 'AAAAAB');
+  const g5 = withPw(d4, { w: 'AAAAAB', b: 'BAAAAA' });
+  check(L + ': Ada ready: game 5 built and taken by both', await onG(B, 5) && E.encode(await last(B)) === E.encode(g5) && E.encode(await last(A)) === E.encode(g5), (await last(B)).opt);
+  exp = await mv(A, B, g5, 'd2', 'd4', L + ' g5');
+  // a Re-draft and a Rematch started at once: the host's stands (here the host's draft over the guest's game)
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  await until(A, () => !document.getElementById('btn-redraft').hidden, null, 4000);
+  await A.click('#btn-redraft');
+  await A.click('#dd-cancel');
+  const gk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
+  const g6 = startOf(code, 6, Object.assign({ pw: { w: 'BAAAAA', b: 'AAAAAB' } }, OPT));
+  await A.evaluate(async (p) => window.__mock.injectHere('crossing', p), await signedPc(gk, { code, role: 'guest', side: 'w', name: 'Bo', g: 6, s: 0, st: E.encode(g6), opp: ak, clk: { w: 300000, b: 300000 } }));
+  await wait(500);
+  check(L + ': the host keeps its draft over a game 6 the guest started at the same time', (await pageSeat(A)).g === 6 && (await pageSeat(A)).pre === true &&
+    E.encode(await last(A)) === E.encode(startOf(code, 6, OPT)), (await pageSeat(A)));
+  check(L + ': …and the guest takes the host\'s draft', await until(B, () => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.pre === true, null, 4000) && (await pageSeat(B)).g === 6);
+  await A.evaluate(() => window.__mock.removeHere('crossing'));
+  await noErrors(errs, [A, B], L);
+  await closeAll();
+}
+
+/* the draft through saved games alone (no live room): the saved game holds one seat's picks at a time */
+async function draftDoc() {
+  const L = 'draft (saved games only)';
+  const errs = [];
+  const ctx = await context();
+  const A = await page(ctx, 'A', errs, 'db=1'), B = await page(ctx, 'B', errs, 'db=1');
+  const code = await create(A, 'Ada', { draft: true });
+  await join(B, 'Bo', code);
+  check(L + ': the guest joins into the draft', await until(B, () => !document.getElementById('dlg-draft').hidden, null, 8000), await status(B));
+  await choose(B, 'ABABAB');
+  await wait(400);
+  await A.click('#btn-draft');
+  await choose(A, 'BABABA');
+  const g2 = withPw(startOf(code, 1, {}), { w: 'BABABA', b: 'ABABAB' });
+  check(L + ': both picks meet in the saved game: game 2 built and taken', await onG(B, 2) && E.encode(await last(B)) === E.encode(g2) && E.encode(await last(A)) === E.encode(g2),
+    [await status(A), await status(B)]);
+  const d = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
+  check(L + ': the saved game holds game 2, no draft fields', d && d.g === 2 && !('pre' in d) && !('dr' in d) && d.st === E.encode(g2), d && { g: d.g, pre: d.pre });
+  await mv(A, B, g2, 'e2', 'e4', L);
+  await noErrors(errs, [A, B], L);
+  await closeAll();
+}
+
+/* a scripted host: a build with other picks than it published is refused; its Re-draft that crossed the guest's Rematch
+   stands even after the guest's first move */
+async function draftCross() {
+  const L = 'draft crossings';
+  const errs = [];
+  const ctx = await context();
+  const B = await page(ctx, 'B', errs);
+  const code = 'KXQM', h = await seat();
+  const pub = (st, g, s, extra) => signedPc(h, Object.assign({ code, role: 'host', name: 'Hal', side: 'w', g, s, st: E.encode(st), opp: bk }, extra || {}));
+  let bk = '';
+  const d1 = startOf(code, 1, {});
+  await openOnline(B); // the live room opens with the online pane
+  await until(B, () => typeof window.__mock.inject === 'function', null, 4000);
+  await B.evaluate((p) => window.__mock.inject('hal', p), await pub(d1, 1, 0, { pre: true, ready: true, dr: 'BAAAAA' }));
+  await join(B, 'Bo', code);
+  check(L + ': the guest is seated into Hal\'s draft and picks', await until(B, () => !document.getElementById('dlg-draft').hidden, null, 8000) && /Hal has chosen/.test(await txt(B, '#st-sub')),
+    await status(B));
+  await choose(B, 'AAAAAB');
+  await until(B, () => window.__mock.mine().pc.ready === true, null, 3000);
+  bk = (await pageSeat(B)).key;
+  check(L + ': "Waiting for Hal to start the game"', (await stMsg(B)) === 'Waiting for Hal to start the game', await status(B));
+  // a build with other picks for Hal than Hal published: refused
+  await B.evaluate(async (p) => window.__mock.inject('hal', p), await pub(withPw(d1, { w: 'BBBBBB', b: 'AAAAAB' }), 2, 0));
+  await wait(500);
+  check(L + ': a build with other picks than the host published is refused', (await pageSeat(B)).g === 1 && (await pageSeat(B)).pre === true, await pageSeat(B));
+  const g2 = withPw(d1, { w: 'BAAAAA', b: 'AAAAAB' });
+  await B.evaluate(async (p) => window.__mock.inject('hal', p), await pub(g2, 2, 0));
+  check(L + ': the right build is taken', await onG(B, 2) && E.encode(await last(B)) === E.encode(g2));
+  const e4 = E.apply(g2, act(g2, 'move', 'e2', 'e4'));
+  await B.evaluate(async (p) => window.__mock.inject('hal', p), await pub(e4, 2, 1));
+  await waitBoard(B, e4.b);
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  await until(B, () => !document.getElementById('btn-again').hidden, null, 3000);
+  // Bo presses Rematch (game 3: Bo White, picks kept) and moves; Hal's Re-draft for game 3 arrives: it stands
+  await B.click('#btn-again');
+  const g3 = startOf(code, 3, { pw: { w: 'AAAAAB', b: 'BAAAAA' } });
+  check(L + ': Bo\'s Rematch: game 3, Bo White with his picks', await onG(B, 3) && E.encode(await last(B)) === E.encode(g3) && (await bottomSide(B)) === 'w');
+  await mv(B, null, g3, 'e2', 'e4', L);
+  await B.evaluate(async (p) => window.__mock.inject('hal', p), await pub(startOf(code, 3, {}), 3, 0, { pre: true, side: 'b' }));
+  check(L + ': Hal\'s Re-draft that crossed it stands, after Bo\'s move too', await until(B, () => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.pre === true, null, 4000) &&
+    (await pageSeat(B)).g === 3 && (await pageSeat(B)).s === 0 && E.encode(await last(B)) === E.encode(startOf(code, 3, {})), await pageSeat(B));
+  check(L + ': "A new draft started — you play White now"', (await txt(B, '#st-sub')).startsWith('A new draft started — you play White now') && (await stMsg(B)) === 'Choose your powers',
+    await status(B));
+  await noErrors(errs, [B], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
   browser = await chromium.launch();
-  const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim]];
+  const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim],
+    ['draft', 'The power draft online', draft], ['draftdoc', 'The power draft through saved games only', draftDoc],
+    ['draftcross', 'Draft crossings with a scripted host', draftCross]];
   for (const [id, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(id)) continue;
     scen = name;
