@@ -78,6 +78,7 @@ async function play(page, a) {
   await page.click('#sq-' + E.name(a.from));
   if (a.t !== 'move') await page.click('#btn-use');
   await page.click('#sq-' + E.name(a.to ?? a.target));
+  if (a.promo) await page.click('#promo-' + a.promo);
 }
 const byNote = (s, n) => E.legalActions(s).find((a) => E.notation(s, a) === n);
 async function openPane(page) {
@@ -317,7 +318,12 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
   });
 
   await step('Fresh puzzle: a real search in its own Worker, kept under "Your puzzles" and started; and when it gives up', async () => {
-    const { ctx, page } = await open(browser, { tag: 'fresh' });
+    // the real search in its Worker, with its seed fixed so that every run finds the same puzzle: seed 5's is a Charge that
+    // promotes (Charge d3–d1=Q#), so the promotion picker is part of it
+    const { ctx, page } = await open(browser, { tag: 'fresh', init: () => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (m) { if (m && m.op === 'puzzle') m = Object.assign({}, m, { opts: Object.assign({}, m.opts, { seed: 5 }) }); send.call(this, m); };
+    } });
     await openPane(page);
     await page.click('#pz-fresh');
     check('a progress note while it searches', (await txt(page, '#pz-gen')) === 'Looking for a win in 1 in the bot’s games… this can take a few seconds.' &&
