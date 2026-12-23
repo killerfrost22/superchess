@@ -146,6 +146,11 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .segs i{width:8px;height:18px;border-radius:3px;background:var(--seg-off);box-shadow:inset 0 0 0 1px var(--seg-line)}
 .segs i.on{background:linear-gradient(var(--pw-hi),var(--pw));box-shadow:inset 0 0 0 1px rgb(255 255 255 / .25),0 0 7px var(--pw-glow)}
 .pv{min-width:1.7ch;text-align:right;font:700 17px/1 var(--sans);font-variant-numeric:lining-nums tabular-nums;color:var(--pw-ink)}
+/* clocks (MODES.md E): the running one stands out in brass, and turns red under 20 s */
+.clock{flex:none;position:relative;min-width:4.2em;padding:5px 8px;border-radius:10px;text-align:center;font:700 17px/1.1 var(--sans);font-variant-numeric:lining-nums tabular-nums;color:var(--ink-2);background:var(--card-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.clock.run{color:var(--ink);background:light-dark(#fff1cf,#3a2a12);box-shadow:inset 0 0 0 2px var(--brass)}
+.clock.low{color:var(--check-ink)}
+.clock.run.low{background:light-dark(#fde4e6,#3d1219);box-shadow:inset 0 0 0 2px var(--check-ink)}
 
 /* ---------- frame + board ---------- */
 .frame{--fp:clamp(20px,5%,30px);position:relative;padding:var(--fp);border-radius:20px;background:radial-gradient(110% 70% at 18% 0%,rgb(255 200 210 / .13),transparent 62%),var(--velvet),radial-gradient(150% 120% at 50% 35%,var(--crimson-hi) 0%,var(--crimson) 48%,var(--crimson-lo) 100%);box-shadow:inset 0 0 0 1px rgb(241 218 149 / .3),inset 0 2px 0 rgb(255 255 255 / .1),inset 0 -12px 26px rgb(0 0 0 / .28),0 26px 52px -26px light-dark(rgb(90 10 25 / .6),rgb(0 0 0 / .85)),0 2px 8px light-dark(rgb(90 10 25 / .22),rgb(0 0 0 / .5))}
@@ -324,6 +329,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .ex ul{margin:12px 0 0;padding-left:1.15em;display:grid;gap:8px}
 .ex li::marker{color:var(--brass-ink)}
 .ex .bigmeter{margin:0}
+.ex-lead{color:var(--ink-2)}
+.ex li b{font-weight:700}
 .ex-kings{display:flex;gap:6px;align-items:center}
 .ex-kings svg{width:54px;height:54px}
 /* ebony sprites on a dark card (dark theme only): a warm rim so they do not sink into the ground; static, never animated */
@@ -357,6 +364,18 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .seg-row input:focus-visible+span{outline:3px solid var(--focus);outline-offset:1px}
 .check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:500}
 .check input{width:22px;height:22px;margin:0;accent-color:var(--btn-pri)}
+/* game options (MODES.md H): switches and the clock, under the bot and two-player choices */
+fieldset.gopts{display:grid;gap:12px;border:0;border-top:1px solid var(--line);margin:0;padding:14px 0 0}
+fieldset.gopts>legend{float:left;width:100%;padding:0;margin-bottom:2px;font:700 17px/1.2 var(--sans);color:var(--ink)}
+.sw{display:grid;gap:2px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;font-weight:500}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:50px;height:30px;margin:0;border-radius:15px;border:2px solid var(--line-2);background:var(--seg-off);cursor:pointer;transition:background-color .15s,border-color .15s}
+.switch input::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--ink-2);transition:transform .15s}
+.switch input:checked{background:var(--btn-pri);border-color:var(--crimson-lo)}
+.switch input:checked::before{transform:translateX(20px);background:#fdf3e6}
+.switch input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.sw-d{font-size:14px;line-height:1.35;color:var(--ink-2)}
+fieldset.seg .sw-d{margin-top:6px}
 .field{display:grid;gap:6px}
 .field>span{font-weight:700;font-size:15px;color:var(--ink-2)}
 .field input{min-height:46px;width:100%;border-radius:12px;border:1px solid var(--line-2);background:var(--card);padding:0 14px;font-size:17px}
@@ -424,6 +443,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .segs{gap:2px}
   .segs i{width:7px;height:16px}
   .pn{font-size:16px}
+  .clock{min-width:0;padding:4px 6px;font-size:16px}
   .pcard{gap:14px;padding:16px}
   .medal{width:78px;height:78px}
   .medal svg{width:66px;height:66px;margin-top:-3px}
@@ -492,6 +512,12 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .arrow{color:Highlight}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
+  .clock{border:1px solid CanvasText}
+  .clock.run{outline:3px solid Highlight}
+  .switch input{forced-color-adjust:none;border-color:CanvasText;background:Canvas}
+  .switch input::before{background:CanvasText}
+  .switch input:checked{background:Highlight}
+  .switch input:checked::before{background:HighlightText}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -555,6 +581,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
           <div class="caps"></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Black power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
+        <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
       </div>
       <div class="frame" id="frame">
         <div class="ranks" id="ranks" aria-hidden="true"></div>
@@ -583,6 +610,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
           <div class="caps"></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="White power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
+        <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
       </div>
     </div>
 
@@ -644,13 +672,22 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
             <li>The meter holds 10. Using a power spends its cost, and you can only use a power you can afford. Revive takes the whole meter.</li>
           </ul>
         </article>
-        <article class="card ex">
+        <article class="card ex" id="ex-win">
           <h3>Winning</h3>
           <div class="ex-kings" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-wK"/></svg><svg viewBox="0 0 100 100"><use href="#p-bK"/></svg></div>
           <ul>
             <li>Checkmate wins. Check comes only from normal attacks: powers never capture or target a king, and no action may leave your own king in check.</li>
             <li>Leaving your opponent with no legal action, powers included, also wins: stalemate is a win for the side that delivers it.</li>
             <li>The only draws are 50 moves each without a capture, pawn move, Convert or Revive, and bare kings (or a lone bishop or knight).</li>
+          </ul>
+        </article>
+        <article class="card ex" id="ex-modes">
+          <h3>Game modes</h3>
+          <p class="ex-lead">Turn these on under Game options when you start a game against the bot or on one device. They combine freely.</p>
+          <ul id="ex-modes-list">
+            <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
+            <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
+            <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open.</li>
           </ul>
         </article>
       </div>
@@ -678,6 +715,23 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <label><input type="radio" name="side" value="b"><span>Black</span></label>
         <label><input type="radio" name="side" value="r"><span>Random</span></label>
       </div></fieldset>
+      <fieldset class="gopts" id="game-opts">
+        <legend>Game options</legend>
+        <div class="sw">
+          <label class="switch"><span>Power Surge</span><input type="checkbox" role="switch" id="opt-surge" aria-describedby="opt-surge-d"></label>
+          <p class="sw-d" id="opt-surge-d">Each normal move earns 2 power instead of 1, and both sides start with 3.</p>
+        </div>
+        <div class="sw">
+          <label class="switch"><span>Shuffle start</span><input type="checkbox" role="switch" id="opt-shuffle" aria-describedby="opt-shuffle-d"></label>
+          <p class="sw-d" id="opt-shuffle-d">The back-rank pieces start in a random order, the same for both sides. No castling.</p>
+        </div>
+        <fieldset class="seg" aria-describedby="opt-clock-d"><legend>Clock</legend><div class="seg-row">
+          <label><input type="radio" name="clock" value="off" checked><span>Off</span></label>
+          <label><input type="radio" name="clock" value="3+2"><span>3+2</span></label>
+          <label><input type="radio" name="clock" value="5+3"><span>5+3</span></label>
+          <label><input type="radio" name="clock" value="10+5"><span>10+5</span></label>
+        </div><p class="sw-d" id="opt-clock-d">Minutes for each side, plus seconds added after every action.</p></fieldset>
+      </fieldset>
       <div class="dlg-actions"><button class="btn primary" id="start-bot" type="button">Start game</button></div>
     </div>
     <div class="pane" id="pane-local" hidden>
@@ -767,7 +821,9 @@ const isInt = (n) => typeof n === 'number' && Number.isInteger(n);
 const MAXN = 100000;
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0 && n <= MAXN;
 const isSq = (n) => isInt(n) && n >= 0 && n < 64;
-const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w' };
+/* game options (MODES.md E, H): the clock presets, minutes + increment seconds */
+const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10+5': { base: 600, inc: 5 } };
+const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off' };
 
 const D = {};
 ['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
@@ -778,13 +834,13 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'arrow'
+  'btn-hint', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
 /* hinted: a hint has shown its answer in this game (askHint); its result says so, and the desktop version gives it no
-   achievement for a win */
-let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false };
+   achievement for a win. clock: the clocks of a timed game (see makeClock), else null */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false, clock: null };
 let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
@@ -876,12 +932,14 @@ function legalActions() {
   return stCache.actions;
 }
 /* every change of the board ends the status note about the last one (see setNote) and the hint for it. A new history is a
-   new game, where no hint has been seen, unless it is a saved game that had one (`hinted`). */
-function setHistory(states, hinted) {
+   new game, where no hint has been seen, unless it is a saved game that had one (`hinted`), and its clocks start full
+   unless the save has them (`clock`). */
+function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   S = states;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
+  G.clock = makeClock(clock);
   ui.note = '';
   dropTip();
 }
@@ -901,7 +959,8 @@ function cleanName(x) {
 function oppLabel() { return ON.oppName || 'your friend'; }
 
 /* ================= validation + persistence ================= */
-function validState(s) {
+/* online: a state from a peer or a saved doc, or the online game of a save */
+function validState(s, online) {
   if (!s || typeof s !== 'object') return false;
   if (typeof s.b !== 'string' || !/^[PNBRQKpnbrqk.]{64}$/.test(s.b)) return false;
   if (s.turn !== 'w' && s.turn !== 'b') return false;
@@ -910,18 +969,21 @@ function validState(s) {
   if (!isInt(s.half) || !isInt(s.ply) || s.ply < 0) return false;
   if (s.b.split('K').length !== 2 || s.b.split('k').length !== 2) return false;
   if (s.caps && (typeof s.caps.w !== 'string' || typeof s.caps.b !== 'string')) return false;
-  // game options and time-outs (MODES.md) are engine-only until the page offers them with online v:5:
-  // a state that uses them, from a peer or a save, is refused, so every game here is still rules version 3
-  if (s.opt || (s.end && s.end.reason !== 'resign')) return false;
+  if (s.end && s.end.reason !== 'resign' && s.end.reason !== 'time') return false;
+  // game options and time-outs (MODES.md) are played against the bot and on one device; online play is still protocol
+  // v:4 (rules version 3) until v:5, so a peer's or saved game's state that uses them is refused there
+  if (online && (s.opt || (s.end && s.end.reason !== 'resign'))) return false;
   return true;
 }
-function safeDecode(str) {
+function safeDecode(str, online) {
   if (typeof str !== 'string' || !str || str.length > 4000) return null;
-  try { const s = E.decode(str); return validState(s) ? s : null; } catch (e) { return null; }
+  try { const s = E.decode(str); return validState(s, online) ? s : null; } catch (e) { return null; }
 }
 function snapshotData() {
+  const c = G.clock;
   return {
     v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
+    clock: c ? { w: Math.round(c.w), b: Math.round(c.b), at: c.at } : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp } : null
   };
@@ -949,16 +1011,19 @@ function cleanSettings(x) {
   o.flipEach = !!x.flipEach;
   o.flipped = !!x.flipped;
   o.name = cleanName(x.name);
+  o.surge = x.surge === true;
+  o.shuffle = x.shuffle === true;
+  if (CLOCKS[x.clock]) o.clock = x.clock;
   return o;
 }
 function restore(d) {
   if (d && typeof d === 'object') {
     G.settings = cleanSettings(d.settings);
+    const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
     const states = [];
     if (Array.isArray(d.history)) {
-      for (const h of d.history) { const s = safeDecode(h); if (!s) { states.length = 0; break; } states.push(s); }
+      for (const h of d.history) { const s = safeDecode(h, mode === 'online'); if (!s) { states.length = 0; break; } states.push(s); }
     }
-    const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
     if (!states.length && mode === 'local') { G.mode = 'local'; setHistory([E.newGame()]); return; }
     if (states.length) {
       if (mode === 'online') {
@@ -984,7 +1049,7 @@ function restore(d) {
         }
       } else {
         G.mode = mode;
-        setHistory(states, d.hinted === true); // older saves have no mark: no hint
+        setHistory(states, d.hinted === true, d.clock); // older saves have no mark: no hint
         return;
       }
     }
@@ -1063,7 +1128,8 @@ function buildBoard() {
 }
 function panelRefs(P) {
   return { av: P.querySelector('.av use'), name: P.querySelector('.pn'), sub: P.querySelector('.ps'), think: P.querySelector('.thinking'),
-    caps: P.querySelector('.caps'), segs: P.querySelector('.segs'), pv: P.querySelector('.pv'), meter: P.querySelector('.meter') };
+    caps: P.querySelector('.caps'), segs: P.querySelector('.segs'), pv: P.querySelector('.pv'), meter: P.querySelector('.meter'),
+    clock: P.querySelector('.clock'), clockSay: P.querySelector('.clock .vh'), clockTime: P.querySelector('.clock .ct') };
 }
 const PT = panelRefs(D.panelTop);
 const PB = panelRefs(D.panelBottom);
@@ -1489,6 +1555,16 @@ function overText(t) {
       else if (G.mode === 'online' && ON.side) l = cap1(oppLabel()) + ' resigned';
       return l + ' — ' + who;
     }
+    case 'time': {
+      // the page flags only the side to move; a draw when the other side has only its king (MODES.md E)
+      const out = win ? other(win) : cur().turn;
+      const you = (x) => (G.mode === 'bot' && x === humanSide()) || (G.mode === 'online' && x === ON.side);
+      const name = (x) => you(x) ? 'you' : G.mode === 'bot' ? DIFF[G.settings.diff] + ' bot' : G.mode === 'online' && ON.side ? oppLabel() : CNAME[x];
+      const l = cap1(name(out)) + ' ran out of time';
+      if (win) return l + ' — ' + who;
+      const k = other(out);
+      return l + ' — a draw, as ' + (you(k) ? 'you have only your king' : (G.mode === 'bot' ? 'the bot' : name(k)) + ' has only its king');
+    }
     case 'stalemate': return 'Stalemate — ' + who;
     case 'fifty': return 'Draw by the 50-move rule';
     case 'material': return 'Draw — not enough material to mate';
@@ -1667,7 +1743,8 @@ function viewerSide() {
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
-const EARN = 'Each normal move earns 1 power, a capture 1 more.'; // how power is earned (SPEC §1), for new players
+// how power is earned (SPEC §1, with Power Surge MODES.md B), for new players
+const earnText = () => 'Each normal move earns ' + (cur().opt && cur().opt.surge ? 2 : 1) + ' power, a capture 1 more.';
 function renderCard() {
   const s = cur();
   const t = st();
@@ -1681,13 +1758,13 @@ function renderCard() {
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
   if (!showPiece) {
-    let hint = s.ply < 2 ? 'Select a piece to play. ' + EARN : 'Select a piece to play or a power below to read its rule.';
+    let hint = s.ply < 2 ? 'Select a piece to play. ' + earnText() : 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
     else if (ui.thinking) hint = 'The bot is choosing its action…';
     else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
     else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
     else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
-    else if (G.mode === 'local') hint = CNAME[s.turn] + (s.ply < 2 ? ': select a piece to play. ' + EARN : ': select a piece to play or a power for its rule.');
+    else if (G.mode === 'local') hint = CNAME[s.turn] + (s.ply < 2 ? ': select a piece to play. ' + earnText() : ': select a piece to play or a power for its rule.');
     D.pcHint.textContent = hint;
     D.pcLbl.textContent = G.mode === 'local' ? CNAME[s.turn] + '’s power' : 'Your power';
     const pw = s.pw[me];
@@ -1734,7 +1811,7 @@ function renderCard() {
     if (poor) { // how to get more; left out where the card has no room for it (CSS .earn)
       const more = document.createElement('span');
       more.className = 'earn';
-      more.textContent = ' ' + EARN;
+      more.textContent = ' ' + earnText();
       D.ppWhy.append(more);
     }
   }
@@ -1821,10 +1898,16 @@ function renderLog() {
   D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
   ol.scrollTop = ol.scrollHeight;
 }
+/* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H) */
+function optSummary(opt) {
+  if (!opt) return '';
+  const c = opt.clock;
+  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+}
 function renderHeader() {
   const t = st();
-  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot'; D.modeIc.setAttribute('href', '#i-cpu'); }
-  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players'; D.modeIc.setAttribute('href', '#i-people'); }
+  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
+  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
   else { D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code : 'Online'; D.modeIc.setAttribute('href', '#i-globe'); }
   D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
   D.btnUndo.hidden = G.mode === 'online';
@@ -1836,8 +1919,10 @@ function render(o) {
   o = o || {};
   const had = document.activeElement;
   if (!o.keepOrient) ui.orient = wantOrient();
+  syncClock();
   renderBoard(o);
   renderPanels();
+  renderClocks();
   renderStatus();
   renderHint();
   renderCard();
@@ -1862,9 +1947,11 @@ function sameAction(x, a) {
 }
 function commit(a) {
   const before = cur();
+  if (G.clock && clockLeft(before.turn) <= 0) { timeUp(before.turn); return; } // too late: the time ran out first
   let after;
   try { after = E.apply(before, a); } catch (x) { return; }
   pushState(after);
+  if (G.clock) clockAfter(before.turn, before.opt.clock.inc);
   ui.sel = -1; ui.tgt = null;
   closePromo();
   if (G.mode === 'online') { ON.s += 1; shareState(); }
@@ -1959,6 +2046,7 @@ function openPromo(acts) {
     D.promoRow.appendChild(b);
   }
   D.promo.hidden = false;
+  clockPause();
   // Solve's promotion: its piece is the one to pick
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const bw = D.board.clientWidth, sqw = bw / 8;
@@ -1977,10 +2065,11 @@ function closePromo(silent) {
   ui.promo = null;
   D.promo.hidden = true;
   D.promoRow.replaceChildren();
+  clockPause();
   if (!silent) focusSquare(ui.focus);
 }
 function undoTarget() {
-  if (S.length < 2) return 0;
+  if (S.length < 2 || G.clock) return 0; // no Undo in a timed game
   if (G.mode === 'local') return S.length - 1;
   if (G.mode === 'bot') {
     const h = humanSide();
@@ -2006,11 +2095,28 @@ function doUndo() {
   render({});
   maybeBot();
 }
-function newGame() {
+/* the options of a new game (MODES.md H): from the settings (a game started from the mode dialog), else the current
+   game's (New game, Play again); a shuffled start is shuffled afresh each time */
+function gameOpts(fromSettings) {
+  const o = {};
+  if (fromSettings) {
+    const set = G.settings;
+    if (set.surge) o.surge = true;
+    if (set.shuffle) o.shuffle = true;
+    if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
+  } else {
+    const opt = cur() && cur().opt;
+    if (opt && opt.surge) o.surge = true;
+    if (opt && opt.shuffle) o.shuffle = true;
+    if (opt && opt.clock) o.clock = { base: opt.clock.base, inc: opt.clock.inc };
+  }
+  return o;
+}
+function newGame(fromSettings) {
   cancelBot();
   if (G.mode === 'online') { rematch(); return; }
   if (G.mode === 'bot') G.settings.human = G.settings.sideChoice === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : (G.settings.sideChoice === 'b' ? 'b' : 'w');
-  setHistory([E.newGame()]);
+  setHistory([E.newGame(gameOpts(fromSettings === true))]);
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   save();
   render({});
@@ -2037,6 +2143,101 @@ function doResign() {
   render({ keepOrient: true });
 }
 function gameInProgress() { return cur().ply > 0 && !st().over; }
+
+/* ================= clocks (MODES.md E) ================= */
+/* G.clock = { w, b, at, run }: each side's time left in ms as of `at` (Date.now()), when the side to move's time began
+   to run: the start of its turn, or the end of a pause. `run`: it is running now. It stops while a dialog or the
+   promotion picker is open and once the game is over. The save keeps w, b and at, so a reload continues from there and the
+   time the page was closed counts; a background tab is right when it shows again, since the time left is worked out from
+   the clock, not counted down. Online play has no clocks yet (v:4). */
+function makeClock(saved) {
+  const s = cur(), c = s && s.opt && s.opt.clock;
+  if (!c) return null;
+  const now = Date.now();
+  const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 864e5;
+  if (saved && typeof saved === 'object' && ok(saved.w) && ok(saved.b) && typeof saved.at === 'number' && Number.isFinite(saved.at) && saved.at > 0) {
+    return { w: saved.w, b: saved.b, at: Math.min(saved.at, now), run: !st().over };
+  }
+  return { w: c.base * 1000, b: c.base * 1000, at: now, run: false };
+}
+function clockLeft(side) {
+  const c = G.clock;
+  if (!c) return 0;
+  return c.run && side === cur().turn ? Math.max(0, c[side] - (Date.now() - c.at)) : c[side];
+}
+/* start or stop the side to move's clock as the page changes (a dialog opens or closes, the game ends) */
+function syncClock() {
+  const c = G.clock;
+  if (!c) return;
+  const want = G.mode !== 'online' && !st().over && !openDlg && !ui.promo;
+  if (c.run === want) return;
+  const now = Date.now(), t = cur().turn;
+  if (c.run) c[t] = Math.max(0, c[t] - (now - c.at));
+  c.at = now;
+  c.run = want;
+  save();
+}
+/* the side that just acted: its time is spent up to now, then it gets the increment, and the other side's time runs */
+function clockAfter(mover, inc) {
+  const c = G.clock;
+  if (!c) return;
+  const now = Date.now();
+  if (c.run) c[mover] = Math.max(0, c[mover] - (now - c.at));
+  c[mover] += inc * 1000;
+  c.at = now;
+}
+/* "4:59", and with tenths under 10 s: "0:09.7" */
+function clockText(ms) {
+  if (ms < 10000) return '0:0' + (Math.floor(ms / 100) / 10).toFixed(1);
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+/* what a screen reader reads on the clock (it is no live region: read when the player goes to it) */
+function clockWords(ms) {
+  const s = Math.floor(ms / 1000), m = Math.floor(s / 60), r = s % 60;
+  const n = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+  return m ? n(m, 'minute') + (r ? ' ' + n(r, 'second') : '') : n(r, 'second');
+}
+let clockTimer = 0;
+function renderClocks() {
+  clearTimeout(clockTimer);
+  const c = G.clock;
+  PB.clock.hidden = PT.clock.hidden = !c;
+  if (!c) return;
+  const s = cur(), over = st().over;
+  for (const [R, P] of [[PB, D.panelBottom], [PT, D.panelTop]]) {
+    const side = P.dataset.side, ms = clockLeft(side), running = !over && side === s.turn;
+    setText(R.clockTime, clockText(ms));
+    setText(R.clockSay, CNAME[side] + '’s clock: ' + clockWords(ms) + (running ? ', running' : ''));
+    R.clock.classList.toggle('run', running);
+    R.clock.classList.toggle('low', ms < 20000);
+  }
+  if (!c.run) return;
+  // next when the shown time changes: each tenth under 10 s, else each second
+  const ms = clockLeft(s.turn), unit = ms < 10000 ? 100 : 1000;
+  clockTimer = setTimeout(clockTick, ms <= 0 ? 0 : ms % unit + 1);
+}
+/* a dialog or the promotion picker opened or closed: the clock stops or runs on */
+function clockPause() { if (G.clock) { syncClock(); renderClocks(); } }
+function clockTick() {
+  const c = G.clock;
+  if (c && c.run && clockLeft(cur().turn) <= 0) timeUp(cur().turn);
+  else renderClocks();
+}
+/* a side's clock reached 0: the engine ends the game (it loses, or a draw against a lone king) */
+function timeUp(side) {
+  let f;
+  try { f = E.flag(cur(), side); } catch (x) { return; }
+  cancelBot();
+  closePromo(true);
+  G.clock[side] = 0;
+  G.clock.at = Date.now();
+  G.clock.run = false;
+  pushState(f);
+  ui.sel = -1; ui.tgt = null;
+  save();
+  render({ keepOrient: true });
+}
 
 /* ================= bot ================= */
 function killWorker(m, why) {
@@ -3015,7 +3216,7 @@ function takeCandidate(c, via) {
   const seating = !ON.side;
   const welcome = !c.opp || c.opp === ON.key; // the other seat hasn't locked someone else
   if (seating ? !(twin || (welcome && (fromOpp || (!ON.opp && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
-  const sNew = safeDecode(c.st);
+  const sNew = safeDecode(c.st, true);
   if (!sNew) return false;
   const k = E.encode(sNew);
   if (!seating && k === curKey()) return false;
@@ -3243,7 +3444,7 @@ function onDocSnap(sub, snap) {
   const by = d.by === 'host' ? host : d.by === 'guest' ? guest : null;
   // the saved game is the publication of the seat that wrote it last
   const c = by && hostSide ? pubOf({ role: d.by, key: by.key, g: d.g, s: d.s, side: d.by === 'host' ? hostSide : other(hostSide), st: d.st, opp: d.opp, sig: d.sig, name: by.name }) : null;
-  const sNew = c && c.seated ? safeDecode(c.st) : null;
+  const sNew = c && c.seated ? safeDecode(c.st, true) : null;
   if (!sNew) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
   // a seated host takes the guest the saved game names, if it has none yet
   const gKey = guest && isKey(guest.key) ? guest.key : '';
@@ -3610,7 +3811,7 @@ function openInvite() {
   };
   if (G.mode !== 'online' || !ON.code) { show(); return; }
   // this tab still has another online game: leave it first (asking, if it isn't over), so the join form can show
-  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; newGame(); show(); });
+  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; newGame(true); show(); });
 }
 function leaveOnline() {
   clearTimeout(joinTimer);
@@ -3691,6 +3892,7 @@ function openDialog(scrim, focusEl) {
   dlgReturn = document.activeElement;
   scrim.hidden = false;
   openDlg = scrim;
+  clockPause();
   const f = focusEl || focusables(scrim)[0];
   if (f) f.focus();
 }
@@ -3700,6 +3902,7 @@ function closeDialog(noRestore) {
   openDlg.hidden = true;
   openDlg = null;
   confirmFn = null;
+  clockPause();
   if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
   dlgReturn = null;
 }
@@ -3731,6 +3934,11 @@ function showPane(which) {
   for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
+  }
+  // the game options show under the bot and two-player choices, before Start game (online: not yet, with v:4)
+  if (which !== 'online') {
+    const pane = which === 'local' ? D.paneLocal : D.paneBot;
+    if (D.gameOpts.parentNode !== pane) pane.insertBefore(D.gameOpts, pane.querySelector('.dlg-actions'));
   }
   // ask for the live room and saved games as soon as the online pane opens, so what this viewer can reach shows up front
   if (which === 'online') { connectAll(); renderOnlinePane(); }
@@ -3773,6 +3981,9 @@ function openModeDialog() {
   for (const r of document.querySelectorAll('input[name=side]')) r.checked = r.value === set.sideChoice;
   for (const r of document.querySelectorAll('input[name=hostside]')) r.checked = r.value === set.hostSide;
   D.optFlip.checked = !!set.flipEach;
+  D.optSurge.checked = !!set.surge;
+  D.optShuffle.checked = !!set.shuffle;
+  for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
   showPane(G.mode);
@@ -3933,11 +4144,15 @@ function bindEvents() {
         G.settings.diff = DIFF[diff] ? diff : 'medium';
         G.settings.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
       } else G.settings.flipEach = D.optFlip.checked;
+      G.settings.surge = D.optSurge.checked;
+      G.settings.shuffle = D.optShuffle.checked;
+      const clock = radioVal('clock', 'off');
+      G.settings.clock = CLOCKS[clock] ? clock : 'off';
       G.settings.flipped = false;
       leaveOnline();
       G.mode = mode;
       closeDialog();
-      newGame();
+      newGame(true);
     }));
   }
   D.optName.addEventListener('change', () => { D.optName.value = cleanName(D.optName.value); });
@@ -3972,7 +4187,7 @@ function bindEvents() {
   D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
     leaveOnline();
     G.mode = 'bot';
-    newGame();
+    newGame(true);
     renderOnlinePane();
     D.moOnline.focus();
   }));
@@ -4050,6 +4265,8 @@ function start(data) {
     if (!ON.side) armJoinTimer();
   }
   window.addEventListener('pagehide', leaveSeat);
+  // a background tab's timers run late: the clocks are right (and a time-out is called) as soon as it shows again
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) clockTick(); });
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 1000);
   maybeBot();

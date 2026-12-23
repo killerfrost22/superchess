@@ -967,7 +967,7 @@ async function contrastReport(page, selectors) {
     check('no ward / frost symbols left', await page.evaluate(() => !document.getElementById('fx-ward') && !document.getElementById('fx-frost')));
     const cards = await page.$$eval('#pgrid .pcard', (els) => els.map((e) => [e.querySelector('h3').textContent, e.querySelector('p').textContent]));
     check('guide cards = engine POWERS (names and rules)', JSON.stringify(cards) === JSON.stringify(E.POWERS.map((x) => [x.name, x.text])), cards);
-    const win = await text(page, '.ex:last-child ul');
+    const win = await text(page, '#ex-win ul');
     check('Winning card: checkmate wins, stalemate wins, draws only by 50 moves / material', /Checkmate wins/.test(win) && /no legal action/.test(win) && /stalemate is a win/i.test(win) && /50 moves/.test(win) && !/frozen/i.test(win), win);
     check('Power meter card names Pierce among the captures', /Leap, Cannon or Pierce/.test(await text(page, '#ex-capture')), await text(page, '#ex-capture'));
     await ctx.close();
