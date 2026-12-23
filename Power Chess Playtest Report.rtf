@@ -1,0 +1,44 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2908
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww18920\viewh12500\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs28 \cf0 Power Chess \'97 Playtest and Release Readiness\
+21 December 2026 | Chrome on macOS | Web build: killerfrost22.github.io/superchess/\
+\
+Assessment\
+No confirmed defect was observed in this limited manual pass. This is not a Steam release sign-off: only the browser build was exercised, and several high-risk flows remain untested. The results below are single examples, not exhaustive verification.\
+\
+Checks performed\
+\'95 Medium bot: normal moves and captures, a Charge, a Leap, check and the bot\'92s response. Undo returned the previous position, captures and power in the tested sequence.\
+\'95 Local two-player: Charge e3\'96e5 after 1.e3 d5 allowed dxe4 en passant immediately, removing the pawn on e5. Undo restored the position and meter. After 2\'85a6 3.a3, the en passant target was no longer offered.\
+\'95 Pierce: after 1.e3 d5 2.Charge e3\'96e5 a6 3.a3, Pierce Qd8xd2 jumped the d5 pawn, captured d2 and gave check. An unrelated pawn had no legal response; Qxd2 ended the check.\
+\'95 Convert: 4.Qxd2 h6 5.Bb5+ c6 6.Convert Bb5\uc0\u8594 c6 changed the c6 pawn to white while the bishop stayed on b5. The converted pawn moved toward c7 and later captured on b8 and promoted to a knight.\
+\'95 Cannon: after 6\'85h5 7.g4 hxg4 8.h4, Cannon Rh8xh4 removed the h4 pawn at four squares without moving the rook. Undo restored the pawn and black\'92s power.\
+\'95 Revive: after undoing the Cannon, 8\'85Nf6 9.c7+ Bd7 10.cxb8=N Rxb8 11.h5, black used Revive from e8 to restore its captured queen on d8 and spent the full meter.\
+\'95 Check with powers: 1.f3 e5 2.g4 Qh4+ was not declared mate. White had the legal escape Leap Ng1\'96h3\'96f2, which blocked the check. A Chrome reload retained the board, turn, meters, and history in this example; Undo after reload returned to the checked position.\
+\
+Coverage remaining before Steam release\
+The Steam build itself and platform integration were not tested. Also untested: online multiplayer, other AI difficulties, complete end states and draws, castling, many power interactions, broader save/reload cases, accessibility, and performance across supported hardware. Test these on the actual release candidate, include regression tests for the scenarios above, and resolve any failures before deciding readiness.\
+\
+Conclusion\
+No confirmed issue was found in this small pass. The available evidence is insufficient to say that the game is ready for Steam release.\
+\
+Further browser-demo testing \'97 Medium bot\
+Environment: Chrome on macOS, browser build killerfrost22.github.io/superchess/ at 1024\'d7664. These are observations from one additional game, not broad coverage.\
+Opening and castling: 1.e4 Nc6 2.Nf3 Leap Nc6\'96e5xf3+ 3.gxf3 Nf6 4.Bc4 e5 5.O-O d6. The bot\'92s Leap captured the knight and gave check; gxf3 resolved it. White castling placed king g1 and rook f1. Undo of the move pair restored the prior position, history and meters; O-O could be replayed. In the replay the bot chose \'85Bd6; 6.Pierce Qd1xd6 jumped the d2 pawn and captured the bishop; \'85cxd6 captured the queen. After 7.d3, \'85O-O placed the black king on g8 and rook on f8.\
+Further sequence: 8.Nc3 Qa5 9.Be3 Rd8 10.b4 Pierce Qa5xc3. The bot jumped the b4 pawn and captured the c3 knight, leaving the pawn in place. 11.Bd5 Nxd5. At 12.Revive Kg1\uc0\u8594 Ng2, a captured knight was randomly returned on g2 and the full meter was spent. The bot replied Leap Nd5\'96f4\'96e2+, checking the king. 13.Kh1 escaped; Leap Ne2-g3xf1 captured the rook. 14.Rxf1 captured that knight and the bot replied Qxb4. The revived knight was usable: 15.Leap Ng2-f4-d5 Qa3 16.Ne7+ Pierce Qa3xe7.\
+\
+Medium end-state sample: Resign showed 0-1 and Medium wins. Clicking a pawn did not move it after game over. Undo removed the result and restored White to move with the same board and meters. This was one example, not a checkmate or draw test.\
+\
+Hard bot, user Black: 1.Nc3 e5 2.d4 exd4 3.Leap Ng1-f3xd4 Nc6 4.Leap Nd4-e6xd8 Kxd8 5.e4 Nf6 6.Bg5. The pinned f6 knight had no normal moves; Leap Nf6-g8-e7 ended on the pin line. 7.Nd5 f6 8.Convert Bg5->f6 gxf6 9.Bxf6 d6 10.Leap Nd5-b4xc6+ bxc6 11.Bxh8 Revive Kd8->Ne8. Black revived a knight and spent 10. Later, Hard resolved checks with 18.Kd1 and 19.Qxg4. No defect was confirmed in this sample.\
+\
+Easy bot, user White: 1.e4 Nc6 2.Leap Ng1-f3-e5 Nxe5 3.d4 Leap Ne5-d3xc1 4.Qxc1 b6 5.Pierce Qc1xc7 Qxc7. The bot captured with Leap; Pierce jumped c2 and captured c7. 6.Nd2 e6 7.Bb5 g6 8.O-O Qxc2 9.f4 Qxd2 10.Rf2 Qxf2+ 11.Kxf2 Revive Ke8->Qe7. Castling and the king capture resolved as expected; the bot spent 10 to revive its queen. No defect was confirmed in this unfinished game.\
+\
+Easy continuation and end state: 12.Bc6 dxc6 13.a3 Nf6 14.Revive Kf2 to Nf3 Ng4+. Undo restored the prior position and meters. On replay, the bot used Pierce Qe7xe4 over its e6 pawn. Two later white Leaps blocked checks. After 23\'85Leap Ne2-c1-b3+ 24.Kf3 Nd2#, the UI showed 0-1 and Easy wins. A pawn could not move after mate. Undo removed the result and move pair, restoring the checked position with White at 3 power and Black at 8. This is one mate example, not exhaustive end-state coverage.\
+\
+Another Easy game included Revive as a check defense: 24.Qg6+ Revive Ke8 to Nf7 placed a knight on the checking line. On one branch 27.Revive Kg1 to Nf2 blocked Qd4+; Easy replied with Leap Nf7-h8xg6, capturing the queen. Undo restored the pair. On a later branch, Pierce Qg7xe5 jumped the f6 pawn and captured the queen; fxe5 recaptured. Easy also used successive Leaps to check and capture pieces. No defect was confirmed in these isolated examples.\
+\
+Coverage update: Easy, Medium and Hard were each sampled, and one checkmate was observed. These samples do not cover all bot behavior or end states. Draws, broader power interactions, accessibility, other browsers and the Steam build remain untested. This is not a release sign-off.}

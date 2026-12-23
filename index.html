@@ -2247,7 +2247,8 @@ const D = {};
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
-/* hinted: a hint has shown its answer in this game (askHint); the desktop version gives such a game no achievement for a win */
+/* hinted: a hint has shown its answer in this game (askHint); its result says so, and the desktop version gives it no
+   achievement for a win */
 let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false };
 let S = [];
 let ON = freshOnline();
@@ -3005,6 +3006,11 @@ function statusInfo() {
     out.msg = overText(t);
     out.icon = t.result === '1-0' ? 'w' : t.result === '0-1' ? 'b' : s.turn;
     out.sub = t.result === '1/2-1/2' ? 'Result ½–½' : 'Result ' + String(t.result || '').replace('-', '–');
+    // a game that had a hint says so; in the desktop version, winning one against the bot earns no achievement
+    if (G.hinted) {
+      out.sub += DESKTOP && G.mode === 'bot' && t.result === (humanSide() === 'w' ? '1-0' : '0-1')
+        ? ' · with hints, so the win earns no achievement' : ' · with hints';
+    }
     if (t.reason === 'stalemate' && (t.result === '1-0' || t.result === '0-1')) {
       // stalemate is a win for the side that delivered it (since rules v2); say why
       const win = t.result === '1-0' ? 'w' : 'b';
@@ -3624,8 +3630,43 @@ function tipSet() {
   const t = ui.tip;
   return !!t && t.solved && ui.sel === t.a.from && ui.tgt === (t.a.t === 'move' ? null : t.a.t);
 }
-/* Solve's words: the action, the two most telling things it does that the board or the search can vouch for, and how to
-   play it once it is set up */
+// the action takes the piece on q, or destroys or turns it
+const takesOn = (a, q) => (a.cap && !a.ep && a.to === q) || ((a.t === 'cannon' || a.t === 'convert') && a.target === q);
+// the position with the other side to move, as if this one had passed. The engine reads only the board, the meters, the
+// captured pieces, castling rights and whose turn it is; an en passant capture belonged to the skipped turn.
+const passTurn = (s, pw) => Object.assign({}, s, { turn: other(s.turn), ep: -1, ply: s.ply + 1, last: null, pw: pw || s.pw });
+/* The squares of the pieces the side to move can win now: by Cannon or Convert, which leave nothing to take back; with a
+   cheaper piece; or where nothing can take back. With `by`, only normal moves of the piece on that square count. */
+function winnable(s, by) {
+  const won = new Set();
+  for (const a of E.legalActions(s)) {
+    if (by !== undefined && (a.from !== by || a.t !== 'move')) continue;
+    const gone = a.t === 'cannon' || a.t === 'convert', q = gone ? a.target : a.cap && !a.ep ? a.to : -1;
+    if (q < 0 || won.has(q)) continue;
+    if (gone || VAL[U(s.b[a.from])] < VAL[U(s.b[q])] || !E.legalActions(E.apply(s, a)).some((r) => takesOn(r, q))) won.add(q);
+  }
+  return won;
+}
+/* A quiet action's most telling reason that the board can vouch for, in this order: it saves the piece that moves, or
+   protects another, from being lost; it attacks pieces the other side would lose; it puts a pawn a step from promoting.
+   '' if none. Only one, so that how the game stands always follows: a quiet action can still give something away. */
+function quietReason(s, a, after) {
+  const me = s.turn, them = other(me);
+  const what = (q) => 'the ' + PNAME[U(s.b[q])] + ' on ' + E.name(q);
+  const dearest = (x, y) => VAL[U(s.b[y])] - VAL[U(s.b[x])];
+  // what the other side could win if this side passed (with the power it will have on its turn), and what it can after
+  const before = winnable(passTurn(s, Object.assign({}, s.pw, { [them]: after.pw[them] }))), now = winnable(after);
+  if (before.has(a.from) && !now.has(a.to)) return 'saves ' + what(a.from);
+  const kept = [...before].filter((q) => q !== a.from && !now.has(q)).sort(dearest);
+  if (kept.length) return 'protects ' + what(kept[0]);
+  // pieces the one that moved could win next turn by a normal move, and couldn't take from where it stood
+  const had = new Set(E.legalActions(s).filter((x) => x.from === a.from && x.t === 'move' && x.cap).map((x) => x.to));
+  const hit = [...winnable(passTurn(after), a.to)].filter((q) => !had.has(q)).sort(dearest);
+  if (hit.length) return 'attacks ' + hit.slice(0, 2).map(what).join(' and ');
+  return U(s.b[a.from]) === 'P' && (a.to >> 3) === (me === 'w' ? 6 : 1) ? 'puts the pawn a step from promoting' : '';
+}
+/* Solve's words: the action; the two most telling things it does that the board or the search can vouch for, the last of
+   them how the game then stands where there is room; and how to play it once it is set up */
 function solution(s, a, info) {
   const at = a.to ?? a.target, to = E.name(at);
   const how = ' · choose ' + to + (a.promo ? ', then the ' + PNAME[a.promo] : ' to play it');
@@ -3636,9 +3677,11 @@ function solution(s, a, info) {
   else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
   else if (end.over) does.push('ends the game in a draw');
   else {
+    let told = true; // the rules or the search have said how the game goes from here
     if (legalActions().length === 1) does.push('your only legal action');
     else if (info.win > 0) does.push('wins by force in ' + info.win + ' turns');
     else if (info.win < 0) does.push('nothing stops the loss, but this holds out longest');
+    else told = false;
     if (a.t === 'cannon') does.push('destroys the ' + hit);
     else if (a.t === 'convert') does.push('turns the ' + hit + ' to your side');
     else if (a.t === 'pierce') does.push('jumps over ' + E.name(a.over) + ' and takes the ' + hit);
@@ -3647,8 +3690,10 @@ function solution(s, a, info) {
     if (st().check) does.push('gets out of check');
     if (end.check) does.push('gives check');
     if (a.castle) does.push('castles, sheltering the king');
-    // a quiet move: how the game stands after it, in the search's view (a pawn and a half is a lead)
-    if (!does.length) does.push(info.score > 150 ? 'keeps you ahead' : info.score < -150 ? 'your best try from behind' : 'keeps the game level');
+    if (!does.length) { const why = quietReason(s, a, after); if (why) does.push(why); }
+    // where there is room, how the game stands after it in the search's view (a pawn and a half is a lead): a capture that
+    // will be taken back, or a way out of check, says whether the game still goes well
+    if (!told && does.length < 2) does.push(info.score > 150 ? 'keeps you ahead' : info.score < -150 ? 'your best try from behind' : 'keeps the game level');
   }
   return ['Play ' + E.notation(s, a), cap1(does.slice(0, 2).join(' · ')), how];
 }
