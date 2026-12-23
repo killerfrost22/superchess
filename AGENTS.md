@@ -173,7 +173,8 @@ partner site; keep its paths, launch options, achievements and commands in step 
   `node fonts/fetch-fonts.js` refreshes `desktop/fonts/`.
 - **Shell:** `main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
   desktop version yet." The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
-  are refused, links open in the system browser, and every request except `file:`, `blob:` and `data:` is cancelled. On a
+  are refused, links open in the system browser, and every request except `blob:`, `data:` and `file:` under `app/` is
+  cancelled, so the page can't read other local files. On a
   Steam Deck and in Big Picture the window opens fullscreen, on the Deck a quarter larger so small text stays readable.
 - **Save file:** `preload.js` mirrors `powerchess.v1` and `powerchess.theme` from localStorage into
   `<userData>/saves/<Steam ID>/powerchess.json` (`saves/powerchess.json` without Steam), which Steam Cloud syncs. At launch
