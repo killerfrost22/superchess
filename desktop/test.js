@@ -404,8 +404,16 @@ async function controllerSuite(target) {
       check('a direction steps to the next choice', await focusOn(page, 'mo-local'), await focused(page));
       await tap(app, 'select');
       check('select opens the two-player settings', await soon(page, () => !document.getElementById('pane-local').hidden));
-      for (let i = 0; i < 3; i++) await tap(app, 'down');
-      check('down to "Start game"', await focusOn(page, 'start-local'), await focused(page));
+      // past the other choices (Online, Puzzles), "Flip board each turn" and the game options, one control at a time
+      const passed = [];
+      for (let i = 0; i < 12 && (await focused(page)) !== 'start-local'; i++) {
+        const was = await focused(page);
+        await tap(app, 'down');
+        await soon(page, (x) => document.activeElement.id !== x, was);
+        passed.push(await focused(page));
+      }
+      check('down to "Start game", by way of the game options', await focusOn(page, 'start-local') &&
+        ['mo-puzzle', 'opt-flip', 'opt-surge', 'opt-draft'].every((id) => passed.includes(id)), passed);
       await tap(app, 'select');
       check('it asks before dropping the game', await soon(page, () => !document.getElementById('dlg-confirm').hidden));
       await tap(app, 'back');
