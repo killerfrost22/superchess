@@ -427,7 +427,7 @@ const timed = (fen, clock, pw) => Object.assign(E.fromFEN(fen, pw || { w: 0, b: 
   await step('The guide explains the game modes', async () => {
     const { ctx, page } = await open(browser, { tag: 'guide' });
     const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
-    check('a "Game modes" block on Power Surge, Shuffle start and Clocks', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Clocks:', g);
+    check('a "Game modes" block on Power Surge, Shuffle start, Clocks and Puzzles', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Clocks:|Puzzles:', g);
     await ctx.close();
   });
 

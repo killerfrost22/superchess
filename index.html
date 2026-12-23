@@ -398,6 +398,24 @@ fieldset.seg .sw-d{margin-top:6px}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
+/* puzzles (MODES.md G): the pane's numbered tiles (a solved one has a tick, the current one a ring) and the puzzle's
+   buttons on their own row of the status line */
+.pz-progress{font-weight:700}
+.pz-groups{display:grid;gap:16px}
+.pz-group{display:grid;gap:8px}
+.pz-group h3{font:700 17px/1.2 var(--sans)}
+.pz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
+.pz-tiles:empty{display:none}
+.pz-tile{position:relative;display:grid;place-items:center;min-height:48px;padding:0;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card-2);font:700 17px/1 var(--sans);font-variant-numeric:lining-nums;cursor:pointer}
+.pz-tile:hover{border-color:var(--brass)}
+.pz-tile.done{background:light-dark(#fff1cf,#3a2a12);border-color:var(--brass-ink)}
+.pz-tile .tk{position:absolute;top:3px;right:3px;width:16px;height:16px;color:var(--brass-ink)}
+.pz-tile[aria-current=true]{border-color:var(--crimson-ink);box-shadow:inset 0 0 0 2px var(--crimson-ink)}
+.pz-fresh{display:grid;justify-items:start;gap:6px}
+#pz-gen:empty{display:none}
+.status.pz{flex-wrap:wrap}
+.pz-bar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
+.pz-bar .btn{flex:1 1 auto;padding:0 12px}
 
 /* ---------- narrow ---------- */
 @media (max-width:959px){
@@ -553,6 +571,8 @@ fieldset.seg .sw-d{margin-top:6px}
   <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 2v3M14.5 2v3M9.5 19v3M14.5 19v3M2 9.5h3M2 14.5h3M19 9.5h3M19 14.5h3"/><path d="M12.8 8.4 9.8 12.6h3l-1.6 3"/></g></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.6 20c.7-3.7 3.2-5.6 6.4-5.6s5.7 1.9 6.4 5.6"/><circle cx="17.2" cy="9" r="2.6"/><path d="M16.8 14.4c2.5.2 4.1 2 4.7 4.8"/></g></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></g></symbol>
+  <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 4.5a2 2 0 0 1 4 0V6h3.5a1 1 0 0 1 1 1v3.5H17a2 2 0 0 0 0 4h1.5V18a1 1 0 0 1-1 1H14v-1.5a2 2 0 0 0-4 0V19H6.5a1 1 0 0 1-1-1v-3.5H7a2 2 0 0 0 0-4H5.5V7a1 1 0 0 1 1-1H10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a7.5 7.5 0 0 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
 </svg>
@@ -620,6 +640,12 @@ fieldset.seg .sw-d{margin-top:6px}
       <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
+      <div class="pz-bar" id="pz-bar" role="group" aria-label="Puzzle" aria-live="off" hidden>
+        <button class="btn" id="pz-hint" type="button">Hint</button>
+        <button class="btn" id="pz-show" type="button">Show solution</button>
+        <button class="btn" id="pz-retry" type="button">Retry</button>
+        <button class="btn" id="pz-next" type="button">Next puzzle</button>
+      </div>
     </div>
 
     <section class="card powers" id="powers" aria-labelledby="powers-h">
@@ -689,6 +715,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open.</li>
+            <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
         </article>
       </div>
@@ -704,6 +731,17 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
+      <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
+    </div>
+    <div class="pane" id="pane-puzzle" hidden>
+      <p class="pz-progress" id="pz-progress"></p>
+      <div class="pz-groups" id="pz-groups"></div>
+      <div class="pz-group">
+        <h3 id="pzg-u">Your puzzles</h3>
+        <p class="note" id="pz-mine-none">Fresh puzzle looks for a new win in 1 or 2 in the bot's own games. The ones it finds are kept here.</p>
+        <div class="pz-tiles" id="pz-mine" role="group" aria-labelledby="pzg-u"></div>
+        <div class="pz-fresh"><button class="btn" id="pz-fresh" type="button" aria-describedby="pz-gen">Fresh puzzle</button><p class="note" id="pz-gen" role="status"></p></div>
+      </div>
     </div>
     <div class="pane" id="pane-bot">
       <fieldset class="seg"><legend>Difficulty</legend><div class="seg-row">
@@ -2961,12 +2999,15 @@ function safeDecode(str, online) {
 }
 function snapshotData() {
   const c = G.clock;
-  return {
+  const d = {
     v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
     clock: c ? { w: Math.round(c.w), b: Math.round(c.b), at: c.at } : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp } : null
   };
+  // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
+  if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
+  return d;
 }
 function readSaved(name) {
   try { return JSON.parse(window[name].getItem(KEY)); } catch (e) { return null; }
@@ -2999,6 +3040,10 @@ function cleanSettings(x) {
 function restore(d) {
   if (d && typeof d === 'object') {
     G.settings = cleanSettings(d.settings);
+    if (d.mode === 'puzzle') {
+      if (!pzRestore(d)) { G.mode = 'bot'; setHistory([E.newGame()]); }
+      return;
+    }
     const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
     const states = [];
     if (Array.isArray(d.history)) {
@@ -3043,6 +3088,7 @@ function wantOrient() {
   let s;
   if (G.mode === 'bot') s = humanSide();
   else if (G.mode === 'online') s = ON.side || 'w';
+  else if (G.mode === 'puzzle' && PZ) s = PZ.side;
   else s = G.settings.flipEach ? cur().turn : 'w';
   return G.settings.flipped ? other(s) : s;
 }
@@ -3056,11 +3102,12 @@ function controls(side) {
   if (G.mode === 'local') return true;
   if (G.mode === 'bot') return side === humanSide();
   if (G.mode === 'online') return !!ON.side && side === ON.side;
+  if (G.mode === 'puzzle') return !!PZ && side === PZ.side;
   return false;
 }
 function canAct() {
   const s = cur();
-  if (!s || st().over || ui.thinking) return false;
+  if (!s || st().over || ui.thinking || ui.pzWrong) return false;
   if (G.mode === 'online' && (!ON.side || !canSend())) return false;
   return controls(s.turn);
 }
@@ -3481,6 +3528,7 @@ function capsHtml(el, side, s) {
 }
 function sideName(side) {
   if (G.mode === 'bot') return side === humanSide() ? 'You' : DIFF[G.settings.diff] + ' bot';
+  if (G.mode === 'puzzle' && PZ) return side === PZ.side ? 'You' : 'Defender';
   if (G.mode === 'online') {
     if (ON.side && side === ON.side) return G.settings.name || 'You';
     if (!ON.side && ON.role === 'guest') return side === 'w' ? 'White' : 'Black';
@@ -3499,7 +3547,7 @@ function fillPanel(R, P, side, s) {
   R.av.setAttribute('href', sprite(side, 'K'));
   R.name.textContent = sideName(side);
   R.sub.textContent = sideSub(side);
-  R.think.hidden = !(ui.thinking && G.mode === 'bot' && side === botSide());
+  R.think.hidden = !(ui.thinking && ((G.mode === 'bot' && side === botSide()) || (G.mode === 'puzzle' && !!PZ && side !== PZ.side)));
   P.classList.toggle('turn', !t.over && s.turn === side);
   const pw = s.pw[side];
   const prev = ui.lastPw[side];
@@ -3593,7 +3641,10 @@ function statusInfo() {
   const s = cur();
   const t = st();
   const out = { msg: '', sub: '', over: !!t.over, check: !!t.check && !t.over, icon: s.turn };
-  if (t.over) {
+  if (G.mode === 'puzzle' && PZ) {
+    puzzleInfo(out, s, t);
+    if (t.over && !ui.pzWrong) return out;
+  } else if (t.over) {
     out.msg = overText(t);
     out.icon = t.result === '1-0' ? 'w' : t.result === '0-1' ? 'b' : s.turn;
     out.sub = t.result === '1/2-1/2' ? 'Result ½–½' : 'Result ' + String(t.result || '').replace('-', '–');
@@ -3616,7 +3667,7 @@ function statusInfo() {
     if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
-  if (G.mode === 'bot') {
+  if (G.mode === 'puzzle') { /* said above */ } else if (G.mode === 'bot') {
     const bn = DIFF[G.settings.diff] + ' bot';
     out.sub = 'Playing the ' + bn + ' · you are ' + CNAME[humanSide()];
     if (s.turn === humanSide()) {
@@ -3704,7 +3755,7 @@ function renderStatus() {
   } else D.stMsg.textContent = fl || i.msg;
   D.stMsg.classList.toggle('flash', !!fl);
   D.stSub.textContent = i.sub;
-  const showAgain = i.over && (G.mode !== 'online' || !!ON.side);
+  const showAgain = i.over && G.mode !== 'puzzle' && (G.mode !== 'online' || !!ON.side);
   D.btnAgain.hidden = !showAgain;
   D.btnAgain.textContent = G.mode === 'online' ? 'Rematch' : 'Play again';
 }
@@ -3720,6 +3771,7 @@ function flash(msg) {
 function setNote(msg, keep) { ui.note = msg; ui.noteKeep = !!keep; renderStatus(); }
 function viewerSide() {
   if (G.mode === 'bot') return humanSide();
+  if (G.mode === 'puzzle' && PZ) return PZ.side;
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
@@ -3740,7 +3792,7 @@ function renderCard() {
   if (!showPiece) {
     let hint = s.ply < 2 ? 'Select a piece to play. ' + earnText() : 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
-    else if (ui.thinking) hint = 'The bot is choosing its action…';
+    else if (ui.thinking) hint = G.mode === 'puzzle' ? 'The other side is choosing its reply…' : 'The bot is choosing its action…';
     else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
     else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
     else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
@@ -3889,9 +3941,16 @@ function renderHeader() {
   const t = st();
   if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
   else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
+  else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
   else { D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code : 'Online'; D.modeIc.setAttribute('href', '#i-globe'); }
   D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
-  D.btnUndo.hidden = G.mode === 'online';
+  // a puzzle has no Undo or Resign (a wrong action is taken back by itself), and New game starts it again
+  const retry = G.mode === 'puzzle';
+  setText(D.btnNew.querySelector('.lbl'), retry ? 'Retry' : 'New game');
+  D.btnNew.title = retry ? 'Retry the puzzle' : 'New game';
+  D.btnNew.setAttribute('aria-label', D.btnNew.title);
+  D.btnResign.hidden = retry;
+  D.btnUndo.hidden = G.mode === 'online' || retry;
   D.btnUndo.disabled = !undoTarget();
   D.btnResign.disabled = t.over || (G.mode === 'online' && (!ON.side || !canSend()));
   D.btnNew.disabled = G.mode === 'online' && (!ON.side || !canSend());
@@ -3906,6 +3965,7 @@ function render(o) {
   renderClocks();
   renderStatus();
   renderHint();
+  renderPuzzleBar();
   renderCard();
   renderLog();
   renderHeader();
@@ -3955,7 +4015,8 @@ function onSquare(sq) {
   ui.focus = sq;
   if (!canAct()) {
     const t = st();
-    if (t.over) flash('The game is over');
+    if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
+    else if (t.over) flash('The game is over');
     else if (ui.thinking) flash('Wait — the bot is thinking');
     else if (G.mode === 'online' && !hasPlatform()) flash(FILE_MSG);
     else if (G.mode === 'online' && noneHere()) flash(NONE_MSG);
@@ -4123,7 +4184,7 @@ function doResign() {
   save();
   render({ keepOrient: true });
 }
-function gameInProgress() { return cur().ply > 0 && !st().over; }
+function gameInProgress() { return (G.mode === 'puzzle' ? S.length > 1 : cur().ply > 0) && !st().over; }
 
 /* ================= clocks (MODES.md E) ================= */
 /* G.clock = { w, b, at, run }: each side's time left in ms as of `at` (Date.now()), when the side to move's time began
@@ -4233,8 +4294,10 @@ function getWorker(m) {
   try {
     const src = PowerChess.toString() +
       '\nvar E = PowerChess();\nself.onmessage = function (e) { var d = e.data || {}; var a = null, err = null;' +
-      ' try { a = E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
-      ' self.postMessage({ id: d.id, a: a, info: a && E.searchInfo(), err: err }); };';
+      // op: none for the bot and hints; 'win' (forcedWin's moves), 'defence' and 'puzzle' (makePuzzle) for puzzles
+      ' try { var o = d.op; a = o === "win" ? E.forcedWin(E.decode(d.st), d.n).moves : o === "defence" ? E.defence(E.decode(d.st), d.n) :' +
+      ' o === "puzzle" ? E.makePuzzle(d.opts) : E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
+      ' self.postMessage({ id: d.id, a: a, info: !d.op && a ? E.searchInfo() : null, err: err }); };';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     const w = new Worker(url);
     w.onmessage = (e) => { const d = e.data || {}; const cb = m.pending.get(d.id); if (cb) { m.pending.delete(d.id); cb(d); } };
@@ -4278,6 +4341,7 @@ function think(m, enc, opts) {
   });
 }
 function maybeBot() {
+  if (G.mode === 'puzzle') { puzzleTurn(); return; }
   if (G.mode !== 'bot' || ui.thinking) return;
   const s = cur();
   if (!s || st().over || s.turn !== botSide()) return;
@@ -4309,7 +4373,7 @@ function cancelBot() {
 /* ================= hint and solve ================= */
 /* Help on your own turn, against the bot or on one device; never online, where it would play the engine against your friend.
    Hint says which piece to use and how; Solve shows the whole action and sets it up, so that choosing the arrow's end plays it. */
-function canHint() { return G.mode !== 'online' && canAct(); }
+function canHint() { return G.mode !== 'online' && G.mode !== 'puzzle' && canAct(); }
 function dropTip() {
   if (ui.tip && !ui.tip.a) killWorker(hintMind, 'cancel');
   ui.tip = null;
@@ -4438,6 +4502,355 @@ function renderHint() {
   D.arrow.classList.toggle('pw', !!a && a.t !== 'move');
   const html = a ? arrowHtml(a) : '';
   if (html !== arrowShown) { arrowShown = html; D.arrow.innerHTML = html; }
+}
+
+/* ================= puzzles (MODES.md G) ================= */
+/* A puzzle is a position whose side to move (the player) wins in n of its own actions; the engine defends the other side.
+   PZ = { p: the puzzle {id, n, title, hint, st, sol}, side: the player's side, shown: Show solution was used (a puzzle
+   solved after it is not ticked), done: its end has been counted, ok: the position whose player action was checked }.
+   An action counts only if forcedWin lists it for the moves left: a wrong one is said and taken back after 800 ms.
+   forcedWin and defence run in a Worker of their own (puzMind), makePuzzle in another (genMind: it plays the bot, whose
+   game memory stays the bot's). The solved ids and the generated puzzles are kept in localStorage under PZ_KEY:
+   { v: 1, solved: [id, …], mine: [puzzle, …] } (the newest PZ_MINE generated ones, ids 'u-1', 'u-2', …). */
+const PZ_KEY = 'powerchess.puzzles';
+const PZ_MINE = 20;
+const PZ_WRONG = 'Not the winning move — try again';
+const PZ_GROUPS = [{ pre: 'w1', name: 'Win in 1' }, { pre: 'w2', name: 'Win in 2' }, { pre: 'h', name: 'Harder' }, { pre: 'u', name: 'Your puzzles' }];
+const puzMind = { worker: null, ok: true, pending: new Map() };
+const genMind = { worker: null, ok: true, pending: new Map() };
+const pzWins = new Map(); // position + moves left -> promise of the winning actions there
+const PD = {};
+['pz-bar', 'pz-hint', 'pz-show', 'pz-retry', 'pz-next', 'pz-progress', 'pz-groups', 'pz-mine', 'pz-mine-none', 'pz-fresh', 'pz-gen', 'mo-puzzle', 'pane-puzzle']
+  .forEach((id) => { PD[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
+let PZ = null;
+let pzGen = { busy: false, msg: '' };
+let pzMemo = { raw: undefined, val: null };
+
+/* one request to a Worker of m; resolves its answer (null included), on the main thread if the Worker fails (like think) */
+function askWorker(m, msg, local, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const main = () => setTimeout(() => { let r = null; try { r = local(); } catch (x) { r = null; } resolve(r); }, 30);
+    const w = getWorker(m);
+    if (!w) { main(); return; }
+    const id = ++workerSeq;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true; m.pending.delete(id); m.ok = false; killWorker(m, 'timeout'); main();
+    }, ms);
+    m.pending.set(id, (d) => {
+      if (done) return;
+      done = true; clearTimeout(timer);
+      if (d.cancelled) resolve(null);
+      else if (d.err) main();
+      else resolve(d.a === undefined ? null : d.a);
+    });
+    try { w.postMessage(Object.assign({ id }, msg)); } catch (x) { done = true; clearTimeout(timer); m.pending.delete(id); main(); }
+  });
+}
+function pzText(x, max) {
+  if (typeof x !== 'string') return '';
+  let out = '';
+  for (const ch of x) { const c = ch.codePointAt(0); if (!BAD_CP.some((r) => c >= r[0] && c <= r[1])) out += ch; }
+  return out.replace(/\s+/g, ' ').trim().slice(0, max);
+}
+/* a puzzle from storage (a generated one, or the one a save plays), checked; null if anything is off */
+function pzClean(x) {
+  if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^(w1|w2|h|u)-\d{1,6}$/.test(x.id)) return null;
+  if (![1, 2, 3].includes(x.n) || !Array.isArray(x.sol) || !x.sol.length || x.sol.length > 2 * x.n - 1) return null;
+  const s = safeDecode(x.st);
+  if (!s || s.opt || s.end) return null;
+  const title = pzText(x.title, 80), hint = pzText(x.hint, 120), sol = x.sol.map((m) => pzText(m, 40));
+  if (!title || sol.some((m) => !m)) return null;
+  try { if (E.status(s).over) return null; } catch (e) { return null; }
+  return { id: x.id, n: x.n, title, hint, st: E.encode(s), sol };
+}
+/* the saved progress, checked (read again only when another tab or a write changed it); a copy the caller may change */
+function pzStore() {
+  let raw = null;
+  try { raw = localStorage.getItem(PZ_KEY); } catch (x) { raw = null; }
+  if (!pzMemo.val || pzMemo.raw !== raw) {
+    let o = null;
+    try { o = JSON.parse(raw); } catch (x) { o = null; }
+    const val = { v: 1, solved: [], mine: [] };
+    if (o && typeof o === 'object') {
+      if (Array.isArray(o.mine)) {
+        for (const x of o.mine.slice(-PZ_MINE)) { const p = pzClean(x); if (p && p.id.startsWith('u-') && !val.mine.some((q) => q.id === p.id)) val.mine.push(p); }
+      }
+      if (Array.isArray(o.solved)) {
+        for (const id of o.solved) if (typeof id === 'string' && !val.solved.includes(id) && (PUZZLES.some((p) => p.id === id) || val.mine.some((p) => p.id === id))) val.solved.push(id);
+      }
+    }
+    pzMemo = { raw, val };
+  }
+  return { v: 1, solved: pzMemo.val.solved.slice(), mine: pzMemo.val.mine.slice() };
+}
+function pzKeep(o) {
+  let raw = null;
+  try { localStorage.setItem(PZ_KEY, JSON.stringify(o)); raw = localStorage.getItem(PZ_KEY); } catch (x) { raw = null; /* storage unavailable: kept for this page */ }
+  pzMemo = { raw, val: { v: 1, solved: o.solved.slice(), mine: o.mine.slice() } };
+}
+const pzGroupOf = (id) => PZ_GROUPS.find((g) => id.startsWith(g.pre + '-')) || PZ_GROUPS[3];
+const pzList = (store) => PUZZLES.concat(store.mine);
+/* "Puzzle 3 · Win in 1", "Your puzzle 2": its number in its group */
+function pzName(p) {
+  const g = pzGroupOf(p.id), k = pzList(pzStore()).filter((q) => pzGroupOf(q.id) === g).findIndex((q) => q.id === p.id) + 1;
+  return g.pre === 'u' ? 'Your puzzle' + (k ? ' ' + k : '') : 'Puzzle ' + k + ' · ' + g.name;
+}
+/* the player's actions still allowed in S[i] (default: the position on the board) */
+function pzLeft(i) {
+  if (i === undefined) i = S.length - 1;
+  let made = 0;
+  for (let j = 1; j <= i; j++) if (S[j - 1].turn === PZ.side && !S[j].end) made++;
+  return PZ.p.n - made;
+}
+/* the winning actions of the player in S[i], from the Worker (asked once per position) */
+function pzWinsAt(i) {
+  const enc = G.history[i], left = pzLeft(i), k = enc + '|' + left;
+  if (!pzWins.has(k)) {
+    pzWins.set(k, askWorker(puzMind, { op: 'win', st: enc, n: left }, () => E.forcedWin(E.decode(enc), left).moves, 20000)
+      .then((r) => (Array.isArray(r) ? r : [])));
+  }
+  return pzWins.get(k);
+}
+/* the winning action Hint and Show solution point at: the stored solution's while the game follows it */
+function pzNextWin() {
+  const n = S.length - 1, s = cur(), want = PZ.p.sol[n];
+  return pzWinsAt(n).then((wins) => {
+    const same = want && wins.find((w) => { try { return E.notation(s, w) === want; } catch (x) { return false; } });
+    return same || wins[0] || null;
+  });
+}
+function pzStart(p) {
+  cancelBot();
+  closePromo(true);
+  clearTimeout(ui.pzTimer);
+  ui.pzWrong = false;
+  G.mode = 'puzzle';
+  G.settings.flipped = false;
+  const s = E.decode(p.st);
+  PZ = { p, side: s.turn, shown: false, done: false, ok: '' };
+  pzWins.clear();
+  setHistory([s]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  save();
+  render({});
+  puzzleTurn();
+}
+/* the next puzzle not solved yet, after this one in the list (else simply the next one) */
+function pzNext() {
+  const store = pzStore(), list = pzList(store), i = list.findIndex((q) => q.id === PZ.p.id);
+  for (let k = 1; k <= list.length; k++) {
+    const q = list[(i + k + list.length) % list.length];
+    if (!store.solved.includes(q.id)) { pzStart(q); return; }
+  }
+  pzStart(list[(i + 1) % list.length]);
+}
+/* What the position on the board asks for: a finished puzzle is counted (or its wrong last action taken back); on the
+   player's turn its winning actions are worked out ahead; on the other side's, the player's action is checked, then the
+   engine defends (defence: the longest resistance), with the thinking indicator. */
+function puzzleTurn() {
+  if (G.mode !== 'puzzle' || !PZ || ui.thinking || ui.pzWrong) return;
+  const s = cur(), t = st(), n = S.length - 1, key = curKey();
+  const byPlayer = n >= 1 && S[n - 1].turn === PZ.side;
+  if (t.over) {
+    if (byPlayer && t.result === (PZ.side === 'w' ? '1-0' : '0-1')) pzSolved();
+    else if (byPlayer) pzWrong();
+    return;
+  }
+  if (s.turn === PZ.side) { pzWinsAt(n); return; }
+  if (PZ.ok !== key) {
+    if (!byPlayer) { PZ.ok = key; puzzleTurn(); return; }
+    const a = s.last;
+    pzWinsAt(n - 1).then((wins) => {
+      if (G.mode !== 'puzzle' || curKey() !== key) return;
+      if (pzLeft() >= 1 && a && wins.some((w) => sameAction(w, a))) { PZ.ok = key; puzzleTurn(); } else pzWrong();
+    });
+    return;
+  }
+  const job = ++ui.job, left = pzLeft(), t0 = performance.now();
+  ui.thinking = true;
+  render({ keepOrient: true });
+  askWorker(puzMind, { op: 'defence', st: key, n: left }, () => E.defence(E.decode(key), left), 20000).then((a) => {
+    if (job !== ui.job) return;
+    setTimeout(() => {
+      if (job !== ui.job) return;
+      ui.thinking = false;
+      let legal = [];
+      try { legal = E.legalActions(cur()); } catch (x) { legal = []; }
+      if (!legal.length || st().over) { render({ keepOrient: true }); return; }
+      commit((a && legal.find((x) => sameAction(x, a))) || legal[0]);
+    }, Math.max(0, 350 - (performance.now() - t0)));
+  });
+}
+function pzSolved() {
+  if (PZ.done) return;
+  PZ.done = true;
+  if (!PZ.shown) {
+    const o = pzStore();
+    if (!o.solved.includes(PZ.p.id)) { o.solved.push(PZ.p.id); pzKeep(o); }
+  }
+  save();
+  render({ keepOrient: true });
+}
+/* a wrong action stays on the board for a moment with the message, then it is taken back */
+function pzWrong() {
+  const key = curKey();
+  ui.pzWrong = true;
+  ui.sel = -1; ui.tgt = null;
+  render({ keepOrient: true });
+  clearTimeout(ui.pzTimer);
+  ui.pzTimer = setTimeout(() => {
+    ui.pzWrong = false;
+    if (G.mode !== 'puzzle' || curKey() !== key) return;
+    S.length -= 1; G.history.length -= 1;
+    dropTip();
+    ui.note = PZ_WRONG; // until the next action
+    save();
+    render({});
+    puzzleTurn();
+  }, 800);
+}
+/* Hint: first the piece to use (and, at the start, the puzzle's own hint), then its power or a normal move */
+function pzHint() {
+  if (!canAct()) return;
+  const tip = ui.tip;
+  if (tip && tip.pz && tip.stage === 1 && !tip.solved) {
+    const pow = POWT[tip.a.t];
+    tip.stage = 2;
+    tip.sub = pow ? 'Use its power, ' + pow.name : 'Make a normal move with it';
+    ui.sel = ui.focus = tip.a.from; ui.tgt = null;
+    render({ keepOrient: true });
+    return;
+  }
+  const key = curKey();
+  pzNextWin().then((a) => {
+    if (!a || G.mode !== 'puzzle' || curKey() !== key || !canAct()) return;
+    ui.tip = { a, info: { win: pzLeft(), score: 0 }, solved: false, pz: true, stage: 1,
+      msg: 'Try the ' + PNAME[U(cur().b[a.from])] + ' on ' + E.name(a.from), sub: S.length === 1 ? PZ.p.hint : '', how: '' };
+    ui.sel = ui.focus = a.from; ui.tgt = null;
+    render({ keepOrient: true });
+  });
+}
+/* Show solution: Solve's arrow, words and set-up for the next winning action; the puzzle is then no longer ticked */
+function pzShow() {
+  if (!canAct()) return;
+  const key = curKey();
+  pzNextWin().then((a) => {
+    if (!a || G.mode !== 'puzzle' || curKey() !== key || !canAct()) return;
+    if (!PZ.shown) { PZ.shown = true; save(); }
+    ui.tip = { a, info: { win: pzLeft(), score: 0 }, solved: false, pz: true, stage: 2, msg: '', sub: '', how: '' };
+    solve();
+  });
+}
+/* the status line in a puzzle (statusInfo): what to do, which puzzle, and how it went */
+function puzzleInfo(out, s, t) {
+  const p = PZ.p, me = PZ.side, them = other(me), n = S.length - 1;
+  const by = n >= 1 ? S[n - 1].turn : '', did = by ? moveText(n) : '';
+  if (ui.pzWrong) {
+    Object.assign(out, { msg: PZ_WRONG, sub: (did ? 'You played ' + did + ' · ' : '') + p.title, icon: me, over: false, check: false });
+    return;
+  }
+  if (t.over) {
+    out.icon = me;
+    out.msg = (PZ.shown ? 'Done with the solution shown — ' : 'Solved — ') + (t.reason === 'checkmate' ? 'checkmate' : CNAME[them] + ' has no legal action left');
+    const store = pzStore(), solved = PUZZLES.filter((q) => store.solved.includes(q.id)).length;
+    out.sub = (PZ.shown ? 'Not ticked: retry it without the solution to tick it · ' : p.id.startsWith('u-') ? '' : solved + ' of ' + PUZZLES.length + ' solved · ') + p.title;
+    return;
+  }
+  if (s.turn !== me) { out.msg = CNAME[them] + ' is replying…'; out.sub = p.title; return; }
+  out.msg = (t.check ? 'Check — ' : '') + CNAME[me] + ' to move and win in ' + pzLeft();
+  out.sub = (by === them && did ? CNAME[them] + ' played ' + did + ' · ' : '') + p.title;
+}
+/* the puzzle's buttons under the status line */
+function renderPuzzleBar() {
+  const on = G.mode === 'puzzle' && !!PZ;
+  D.status.classList.toggle('pz', on);
+  PD.pzBar.hidden = !on;
+  if (!on) return;
+  const over = st().over && !ui.pzWrong, act = canAct(), tip = ui.tip && ui.tip.pz ? ui.tip : null;
+  PD.pzHint.hidden = over;
+  PD.pzShow.hidden = over;
+  PD.pzHint.disabled = !act || !!(tip && (tip.stage > 1 || tip.solved));
+  PD.pzShow.disabled = !act || tipSet();
+  PD.pzRetry.disabled = S.length < 2;
+  PD.pzNext.classList.toggle('primary', over);
+}
+function pzTile(p, k, store) {
+  const b = document.createElement('button'), done = store.solved.includes(p.id);
+  b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'pz-t-' + p.id;
+  b.textContent = String(k);
+  if (done) b.appendChild(svgUse('#i-tick', 'tk'));
+  b.setAttribute('aria-label', pzGroupOf(p.id).name + ', puzzle ' + k + ': ' + p.title + (done ? ', solved' : ''));
+  if (G.mode === 'puzzle' && PZ && PZ.p.id === p.id) b.setAttribute('aria-current', 'true');
+  b.addEventListener('click', () => replaceFromMenu(b, () => { leaveOnline(); closeDialog(); pzStart(p); }, 'Start puzzle'));
+  return b;
+}
+/* the mode dialog's Puzzles pane: progress, a numbered tile per puzzle by group, and Fresh puzzle */
+function renderPuzzlePane() {
+  const store = pzStore(), had = document.activeElement && document.activeElement.id;
+  setText(PD.pzProgress, PUZZLES.filter((p) => store.solved.includes(p.id)).length + ' of ' + PUZZLES.length + ' solved');
+  PD.pzGroups.textContent = '';
+  for (const g of PZ_GROUPS.slice(0, 3)) {
+    const list = PUZZLES.filter((p) => pzGroupOf(p.id) === g);
+    if (!list.length) continue;
+    const box = document.createElement('div'), h = document.createElement('h3'), tiles = document.createElement('div');
+    box.className = 'pz-group';
+    h.id = 'pzg-' + g.pre; h.textContent = g.name;
+    tiles.className = 'pz-tiles'; tiles.setAttribute('role', 'group'); tiles.setAttribute('aria-labelledby', h.id);
+    list.forEach((p, i) => tiles.appendChild(pzTile(p, i + 1, store)));
+    box.append(h, tiles);
+    PD.pzGroups.appendChild(box);
+  }
+  PD.pzMine.textContent = '';
+  store.mine.forEach((p, i) => PD.pzMine.appendChild(pzTile(p, i + 1, store)));
+  PD.pzMineNone.hidden = store.mine.length > 0;
+  PD.pzFresh.setAttribute('aria-disabled', String(pzGen.busy));
+  setText(PD.pzGen, pzGen.msg);
+  if (had && had.startsWith('pz-t-') && $(had)) $(had).focus();
+}
+/* Fresh puzzle: a new win in 1 or 2 (in turn) from the bot's own games, kept under "Your puzzles", then started */
+function pzFresh() {
+  if (pzGen.busy) return;
+  const n = (pzStore().mine.length % 2) + 1, seed = Math.floor(Math.random() * 4294967296);
+  pzGen = { busy: true, msg: 'Looking for a win in ' + n + ' in the bot’s games… this can take a few seconds.' };
+  renderPuzzlePane();
+  askWorker(genMind, { op: 'puzzle', opts: { seed, timeMs: 8000, n } }, () => E.makePuzzle({ seed, timeMs: 8000, n }), 16000).then((r) => {
+    const o = pzStore();
+    const p = r && pzClean(Object.assign({}, r, { id: 'u-' + (o.mine.reduce((m, q) => Math.max(m, Number(q.id.slice(2))), 0) + 1) }));
+    if (!p) pzGen = { busy: false, msg: 'No puzzle turned up this time. Try again: each search plays new games.' };
+    else {
+      o.mine.push(p);
+      o.mine = o.mine.slice(-PZ_MINE);
+      pzKeep(o);
+      pzGen = { busy: false, msg: 'Found ' + pzName(p) + ': ' + p.title + '.' };
+    }
+    if (openDlg !== D.dlgMode || panes !== 'puzzle') return;
+    renderPuzzlePane();
+    if (p) replaceFromMenu(PD.pzFresh, () => { leaveOnline(); closeDialog(); pzStart(p); }, 'Start puzzle');
+  });
+}
+function pzRestore(d) {
+  const x = d.puzzle;
+  if (!x || typeof x !== 'object' || typeof x.id !== 'string') return false;
+  const p = PUZZLES.find((q) => q.id === x.id) || (x.id.startsWith('u-') && (pzClean(x.data) || pzStore().mine.find((q) => q.id === x.id))) || null;
+  if (!p || p.id !== x.id || !Array.isArray(d.history)) return false;
+  const states = [];
+  for (const h of d.history) { const s = safeDecode(h); if (!s) return false; states.push(s); }
+  if (!states.length || E.encode(states[0]) !== E.encode(E.decode(p.st))) return false;
+  G.mode = 'puzzle';
+  PZ = { p, side: states[0].turn, shown: x.shown === true, done: x.done === true, ok: '' };
+  pzWins.clear();
+  setHistory(states);
+  return true;
+}
+function bindPuzzle() {
+  PD.moPuzzle.addEventListener('click', () => showPane('puzzle'));
+  PD.pzFresh.addEventListener('click', pzFresh);
+  PD.pzHint.addEventListener('click', () => { closePromo(true); pzHint(); });
+  PD.pzShow.addEventListener('click', () => { closePromo(true); pzShow(); });
+  PD.pzRetry.addEventListener('click', () => { if (PZ) pzStart(PZ.p); });
+  PD.pzNext.addEventListener('click', () => { if (PZ) pzNext(); });
 }
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
@@ -5975,7 +6388,7 @@ function askConfirm(title, text, okLabel, fn) {
 }
 /* Keep the current settings and history until the player accepts. Online setup needs its pane
    open again to show connection progress, the game code or a recoverable error. */
-function replaceFromMenu(button, start) {
+function replaceFromMenu(button, start, label) {
   if (!gameInProgress()) { start(); return; }
   closeDialog();
   const online = G.mode === 'online';
@@ -5983,7 +6396,7 @@ function replaceFromMenu(button, start) {
   if (online) warning = (ON.role === 'host' ? 'Leaving gives up your host seat. You can come back to it' : 'You can come back') +
     ' from this browser with the code while your friend or the saved game still has the game.';
   askConfirm(online ? 'Leave game ' + ON.code + '?' : 'Replace the current game?', warning,
-    button.textContent, () => {
+    label || button.textContent, () => {
       if (panes === 'online') openDialog(D.dlgMode, D.moOnline);
       start();
     });
@@ -5991,12 +6404,14 @@ function replaceFromMenu(button, start) {
 function showPane(which) {
   panes = which;
   if (which !== 'online') waitAct = null;
-  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline]]) {
+  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
   }
+  // puzzles: always the standard game, so no game options
+  if (which === 'puzzle') renderPuzzlePane();
   // the game options show under the bot and two-player choices, before Start game (online: not yet, with v:4)
-  if (which !== 'online') {
+  if (which === 'bot' || which === 'local') {
     const pane = which === 'local' ? D.paneLocal : D.paneBot;
     if (D.gameOpts.parentNode !== pane) pane.insertBefore(D.gameOpts, pane.querySelector('.dlg-actions'));
   }
@@ -6048,7 +6463,7 @@ function openModeDialog() {
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
   showPane(G.mode);
-  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : D.moOnline);
+  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : D.moOnline);
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
 
@@ -6162,6 +6577,7 @@ function bindEvents() {
   });
   D.btnAgain.addEventListener('click', () => { if (G.mode === 'online') rematch(); else newGame(); });
   D.btnNew.addEventListener('click', () => {
+    if (G.mode === 'puzzle') { if (PZ) pzStart(PZ.p); return; }
     if (G.mode === 'online') {
       if (!ON.side) return;
       askConfirm('Start a new game?', 'Your friend’s board resets too, and you swap colours.', 'New game', rematch);
@@ -6295,6 +6711,7 @@ function start(data) {
   buildCard();
   buildGuide();
   bindEvents();
+  bindPuzzle();
   renderTheme();
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;

@@ -7,7 +7,7 @@ OUT=${1:-test-results}
 mkdir -p "$OUT"
 node build.js > "$OUT/build.log" 2>&1 || { echo "build FAILED (see $OUT/build.log)"; exit 1; }
 fail=0
-for t in test-engine.js tests/edge-engine.js tests/modes-engine.js tests/puzzles-engine.js tests/playtest-engine.js tests/fuzz-engine.js tests/bot-engine.js tests/smoke.js tests/visual.js tests/playtest-page.js tests/release-page.js tests/a11y-page.js tests/hint-page.js tests/modes-page.js tests/perf-page.js tests/online.js tests/online-join.js tests/review-online.js tests/online-relay.js; do
+for t in test-engine.js tests/edge-engine.js tests/modes-engine.js tests/puzzles-engine.js tests/playtest-engine.js tests/fuzz-engine.js tests/bot-engine.js tests/smoke.js tests/visual.js tests/playtest-page.js tests/release-page.js tests/a11y-page.js tests/hint-page.js tests/modes-page.js tests/puzzles-page.js tests/perf-page.js tests/online.js tests/online-join.js tests/review-online.js tests/online-relay.js; do
   n=$(basename "$t" .js)
   s=$(date +%s)
   node "$t" > "$OUT/$n.log" 2>&1; code=$?
