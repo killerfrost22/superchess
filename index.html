@@ -5,6 +5,11 @@
 <title>Power Chess</title>
 <meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Power Chess">
+<meta property="og:description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236e0f1f'/%3E%3Cpath d='M18 3 7 18h7l-2 11 11-15h-7z' fill='%2346e0ee'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <style>
@@ -424,6 +429,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .medal svg{width:66px;height:66px;margin-top:-3px}
   .pcard h3{font-size:21px}
 }
+/* Phones up to 700px tall: the reason beside the action has room for one short sentence */
+@media (max-width:440px) and (max-height:700px){.pp-why .earn{display:none}}
 /* Short upright phones, as with the browser's bars showing: less room above the board, so a selected piece's action
    still fits under it. */
 @media (max-width:440px) and (max-height:570px){
@@ -643,7 +650,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
           <ul>
             <li>Checkmate wins. Check comes only from normal attacks: powers never capture or target a king, and no action may leave your own king in check.</li>
             <li>Leaving your opponent with no legal action, powers included, also wins: stalemate is a win for the side that delivers it.</li>
-            <li>The only draws are 50 moves each without a capture, pawn move or Convert, and bare kings (or a lone bishop or knight).</li>
+            <li>The only draws are 50 moves each without a capture, pawn move, Convert or Revive, and bare kings (or a lone bishop or knight).</li>
           </ul>
         </article>
       </div>
@@ -2200,7 +2207,7 @@ const E = PowerChess();
 const MAXP = E.MAXP || 10;
 const KEY = 'powerchess.v1';
 const SVGNS = 'http://www.w3.org/2000/svg';
-const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 0 } };
+const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 10 } };
 const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
 const CNAME = { w: 'White', b: 'Black' };
@@ -3118,6 +3125,7 @@ function viewerSide() {
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
+const EARN = 'Each normal move earns 1 power, a capture 1 more.'; // how power is earned (SPEC §1), for new players
 function renderCard() {
   const s = cur();
   const t = st();
@@ -3131,13 +3139,13 @@ function renderCard() {
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
   if (!showPiece) {
-    let hint = 'Select a piece to play or a power below to read its rule.';
+    let hint = s.ply < 2 ? 'Select a piece to play. ' + EARN : 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
     else if (ui.thinking) hint = 'The bot is choosing its action…';
     else if (G.mode === 'online' && !ON.side) hint = 'Waiting to join the game…';
     else if (G.mode === 'online' && !canSend()) hint = 'Your moves can\'t reach ' + oppLabel() + ' right now. The status above says why.';
     else if (G.mode === 'online' && s.turn !== ON.side) hint = 'Waiting for ' + oppLabel() + '. You can read up on the powers meanwhile.';
-    else if (G.mode === 'local') hint = CNAME[s.turn] + ': select a piece to play or a power for its rule.';
+    else if (G.mode === 'local') hint = CNAME[s.turn] + (s.ply < 2 ? ': select a piece to play. ' + EARN : ': select a piece to play or a power for its rule.');
     D.pcHint.textContent = hint;
     D.pcLbl.textContent = G.mode === 'local' ? CNAME[s.turn] + '’s power' : 'Your power';
     const pw = s.pw[me];
@@ -3171,9 +3179,9 @@ function renderCard() {
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
-    let why = '';
+    let why = '', poor = false;
     if (pow.t === 'charge' && moveMap.has(double)) why = E.name(ui.sel) + '–' + E.name(double) + ' is a free normal move.';
-    else if (have < pow.cost) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
+    else if ((poor = have < pow.cost)) why = 'Not enough power: need ' + pow.cost + ', have ' + have + '.';
     else if (!n) why = noTargetWhy(s, pow);
     D.btnUse.hidden = false;
     D.btnCancel.hidden = true;
@@ -3181,6 +3189,12 @@ function renderCard() {
     D.btnUse.disabled = !!why;
     D.ppWhy.className = 'pp-why' + (why ? ' no' : '');
     D.ppWhy.textContent = why || (n === 1 ? '1 target available.' : n + ' targets available.');
+    if (poor) { // how to get more; left out where the card has no room for it (CSS .earn)
+      const more = document.createElement('span');
+      more.className = 'earn';
+      more.textContent = ' ' + EARN;
+      D.ppWhy.append(more);
+    }
   }
 }
 /* why an affordable power has no target: Revive needs a captured piece to bring back and an empty square by the king */
@@ -3580,7 +3594,7 @@ function askHint() {
   const tip = ui.tip = { a: null, info: null, solved: false, msg: 'Looking for a good action…', sub: '', how: '' };
   ui.sel = -1; ui.tgt = null;
   render({ keepOrient: true });
-  think(hintMind, curKey(), PRESETS.hard).then((r) => {
+  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0 })).then((r) => {
     if (ui.tip !== tip) return; // the board has changed since
     if (!r) dropTip();
     else {
@@ -5211,10 +5225,45 @@ function toggleTheme() {
 
 /* ================= events ================= */
 function bindEvents() {
+  /* Drag with a mouse or pen: pressing on your piece picks it up (its targets show); releasing over a target, at least
+     8px from where it was pressed, plays it. A release closer than that is a click, which then has nothing left to do:
+     selecting may move the board (short landscape screens), and a click must never play a move. Touch keeps tap-tap,
+     so a finger on the board still scrolls the page. */
+  let drag = null, pressed = -1;
   D.hit.addEventListener('click', (e) => {
     const b = e.target.closest('.sq');
-    if (b) onSquare(Number(b.dataset.sq));
+    const done = pressed >= 0 && e.detail > 0; // the press already selected; a keyboard click (detail 0) always counts
+    pressed = -1;
+    if (b && !done) onSquare(Number(b.dataset.sq));
   });
+  D.hit.addEventListener('pointerdown', (e) => {
+    drag = null; pressed = -1;
+    const b = e.target.closest('.sq');
+    if (e.pointerType === 'touch' || e.button !== 0 || !b || ui.promo || !canAct()) return;
+    const sq = Number(b.dataset.sq), s = cur(), p = s.b[sq];
+    if (p === '.' || colorOf(p) !== s.turn || (ui.tgt ? ui.tgMap : moveMap).has(sq)) return;
+    drag = { sq, x: e.clientX, y: e.clientY };
+    if (ui.sel === sq) return;
+    pressed = sq;
+    ui.tgt = null; ui.sel = ui.focus = sq;
+    render({ keepOrient: true });
+  });
+  D.hit.addEventListener('pointerup', (e) => {
+    const d = drag;
+    drag = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+    // where the pointer is now: a pen on a touchscreen keeps sending its events to the square it pressed
+    const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('#hit .sq');
+    if (!b) return;
+    const to = Number(b.dataset.sq);
+    if (to === d.sq) return;
+    pressed = -1;
+    if (ui.sel === d.sq && canAct() && (ui.tgt ? ui.tgMap : moveMap).has(to)) onSquare(to);
+  });
+  // a drag let go off the board, or taken over by the browser (scrolling), is over
+  const dropDrag = () => { drag = null; };
+  window.addEventListener('pointerup', dropDrag);
+  window.addEventListener('pointercancel', dropDrag);
   D.hit.addEventListener('keydown', (e) => {
     const b = e.target.closest('.sq');
     if (!b) return;

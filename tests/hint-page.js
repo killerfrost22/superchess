@@ -226,6 +226,22 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
     await ctx.close();
   });
 
+  await step('Hint gives the best action every time, without the Hard bot\'s noise', async () => {
+    // at the start Hard with noise picks among several first moves; the best one alone is 1.Nc3
+    const best = E.bestAction(E.newGame(), { depth: 5, timeMs: 60000, noise: 0 });
+    const want = 'Try the ' + { N: 'knight', P: 'pawn', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' }[E.newGame().b[best.from]] + ' on ' + E.name(best.from);
+    const { ctx, page } = await open(browser, { mode: 'bot', states: [E.newGame()], tag: 'nonoise' });
+    const said = [];
+    for (let i = 0; i < 5; i++) {
+      if (i) { await page.reload(); await page.waitForSelector('#sq-e2'); }
+      await page.click('#btn-hint');
+      await waitStatus(page, /^Try the /);
+      said.push((await status(page)).split(' | ')[0]);
+    }
+    check('5 hints at the start all say "' + want + '"', said.every((x) => x === want), said);
+    await ctx.close();
+  });
+
   await step('Online: never a Hint, even on your move', async () => {
     const { ctx, page } = await open(browser, { mock: true, query: '?room=1&db=1', tag: 'online' });
     await page.click('#btn-mode'); await page.click('#mo-online');

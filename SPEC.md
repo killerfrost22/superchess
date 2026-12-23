@@ -46,7 +46,7 @@ position decides, so both online pages and the bot always agree and an Undo can'
   Powers never capture or target a king.
 - Any action (move or power) that leaves your own king in check is illegal.
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
-- **50-move rule**: 100 plies with no capture (any kind) and no pawn move (incl. Charge) → draw.
+- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge), no Convert and no Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back).
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
@@ -154,7 +154,7 @@ Functions on `api`:
   that ply on; a root more than 2 plies after the newest one drops them all.
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
-Hard `{depth:5, timeMs:1500, noise:0}`.
+Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0`.
 
 ## 3. Page (`index.html`, one file)
 
@@ -226,7 +226,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   "Choose a Leap target" and, beneath, the target count and "Choose a highlighted square" (no colour or pointer words).
   Keep the action and its reason or target count together. Explain free opening double-steps. The idle list gives each
   power's numeric cost and only highlights playable powers. Both the list and the selected piece link to the relevant rule
-  and back without losing selection.
+  and back without losing selection. The idle hint for each side's first turn says how power is earned: "Select a piece
+  to play. Each normal move earns 1 power, a capture 1 more." So does the reason on an unaffordable power ("Not enough
+  power: need 4, have 1. Each normal move earns 1 power, a capture 1 more."), except on phones up to 700px tall, where
+  only its first sentence fits beside the action.
 - Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
   other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.
@@ -265,6 +268,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
   is left alone. Board squares are buttons with aria-labels ("e4, white knight");
   arrow keys move focus across the board, Enter/Space selects. An automatic flip keeps focus on the same chess square.
+  With a mouse or pen a piece can also be dragged: pressing on it selects it, releasing over one of its targets plays
+  it, releasing anywhere else keeps it selected. A release less than 8px from the press is a click and never plays a
+  move, even if selecting moved the board. Touch stays tap, then tap, so a finger on the board still scrolls; where the
+  browser scrolls for a pen too (a stylus on a touchscreen), the pen scrolls the same way.
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.

@@ -147,6 +147,7 @@ async function checkScreenMatches(page, s, label) {
 async function text(page, sel) { return (await page.textContent(sel)).replace(/\s+/g, ' ').trim(); }
 async function visible(page, sel) { return page.isVisible(sel); }
 async function classes(page, sel) { return page.getAttribute(sel, 'class'); }
+async function selectedSq(page) { return page.$$eval('#hit .sq', (els) => els.filter((e) => /selected/.test(e.getAttribute('aria-label'))).map((e) => e.id.slice(3))); }
 async function ptTargets(page) { return page.$$eval('#hit .sq.pt', (els) => els.map((e) => e.id.slice(3)).sort()); }
 
 /* ---------- contrast ---------- */
@@ -202,6 +203,7 @@ async function contrastReport(page, selectors) {
     check('32 piece sprites', (await page.$$eval('#pieces .pc', (e) => e.length)) === 32);
     check('white power meter shows 1', (await text(page, '#panel-bottom .pv')) === '1');
     check('black power meter shows 1', (await text(page, '#panel-top .pv')) === '1');
+    check('first turn: the hint says how power is earned', (await text(page, '#pc-hint')) === 'Select a piece to play. Each normal move earns 1 power, a capture 1 more.', await text(page, '#pc-hint'));
     await clickSq(page, 'e2');
     check('e2 selected', /selected/.test(await page.getAttribute('#sq-e2', 'aria-label')));
     check('e4 shows legal-move dot', /\bmv\b/.test(await classes(page, '#sq-e4')));
@@ -216,6 +218,7 @@ async function contrastReport(page, selectors) {
     check('board locked while bot thinks', /locked/.test(await classes(page, '#board')) || (await histLen(page)) >= 3);
     check('bot replied', await waitHist(page, 3, 6000));
     await waitFor(page, () => document.getElementById('st-msg').textContent === 'Your move');
+    check('after the first turns the hint is the usual one', (await text(page, '#pc-hint')) === 'Select a piece to play or a power below to read its rule.', await text(page, '#pc-hint'));
     const d = await readSave(page);
     const s1 = E.decode(d.history[1]), s2 = E.decode(d.history[2]);
     const legal = E.legalActions(s1).some((a) => E.encode(E.apply(s1, a)) === d.history[2]);
@@ -248,7 +251,7 @@ async function contrastReport(page, selectors) {
       const why = await text(page, '#pp-why');
       const disabled = await page.isDisabled('#btn-use');
       check(n + ' use button state has a reason when disabled', !disabled || why.length > 5, { disabled, why });
-      if (pw === 'Revive') check('Revive (cost 10) disabled at low power: "Not enough power: need 10, have 2."', disabled && why === 'Not enough power: need 10, have 2.' && pips === 10 && (await page.getAttribute('#pp-pips', 'aria-label')) === 'Costs 10 power', { disabled, why, pips });
+      if (pw === 'Revive') check('Revive (cost 10) disabled at low power, saying how power is earned', disabled && why === 'Not enough power: need 10, have 2. Each normal move earns 1 power, a capture 1 more.' && pips === 10 && (await page.getAttribute('#pp-pips', 'aria-label')) === 'Costs 10 power', { disabled, why, pips });
       await clickSq(page, n); // deselect
     }
     check('idle card after deselect', await visible(page, '#pc-idle') && !(await visible(page, '#pc-piece')));
@@ -324,6 +327,50 @@ async function contrastReport(page, selectors) {
     await page.click('#btn-undo');
     check('local undo takes back one action', (await histLen(page)) === 2);
     await clickSq(page, 'e7'); await clickSq(page, 'e5');
+    // drag with the mouse: onto a square that is no target keeps the piece selected, onto a target plays it
+    const centre = async (n) => { const b = await page.locator('#sq-' + n).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const dragSq = async (a, b) => {
+      await page.mouse.move(...await centre(a)); await page.mouse.down();
+      await page.mouse.move(...await centre(b), { steps: 5 }); await page.mouse.up();
+    };
+    await dragSq('g1', 'g4');
+    check('mouse drag onto a non-target: no move, the knight stays selected', (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', await selectedSq(page));
+    await dragSq('g1', 'f3');
+    check('mouse drag g1 to f3 plays Nf3', (await histLen(page)) === 4 && (await curState(page)).b[sq('f3')] === 'N', await histLen(page));
+    await dragSq('b8', 'c6');
+    check('mouse drag b8 to c6 plays Nc6 with nothing selected first', (await histLen(page)) === 5 && (await curState(page)).b[sq('c6')] === 'n', await histLen(page));
+    await page.click('#btn-undo'); await page.click('#btn-undo');
+    check('a plain click still selects and a second click still deselects', await (async () => {
+      await clickSq(page, 'g1'); const on = (await selectedSq(page)).join() === 'g1';
+      await clickSq(page, 'g1'); return on && (await selectedSq(page)).length === 0;
+    })());
+    // selecting can move the board (short landscape screens): a click whose release lands on a target is still a click
+    const [gx, gy] = await centre('g1'), side = (await page.locator('#sq-g1').boundingBox()).width;
+    await page.mouse.move(gx, gy); await page.mouse.down();
+    await page.evaluate((s) => { document.getElementById('board').style.transform = 'translate(' + s + 'px,' + 2 * s + 'px)'; }, side);
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [gx, gy]);
+    await page.mouse.up();
+    await page.evaluate(() => { document.getElementById('board').style.transform = ''; });
+    check('a click on g1 released over f3 (the board moved under it) plays nothing and keeps g1 selected', under === 'sq-f3' && (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', { under, hist: await histLen(page), sel: await selectedSq(page) });
+    await clickSq(page, 'g1');
+    // a drag let go off the board is over: a later press elsewhere and release on f3 plays nothing
+    const off = await page.locator('#pc-hint').boundingBox();
+    await page.mouse.move(gx, gy); await page.mouse.down();
+    await page.mouse.move(off.x + 4, off.y + off.height / 2, { steps: 5 }); await page.mouse.up();
+    await page.mouse.down();
+    await page.mouse.move(...await centre('f3'), { steps: 5 }); await page.mouse.up();
+    check('a drag dropped off the board does not play on a later release over f3', (await histLen(page)) === 3, await histLen(page));
+    await page.keyboard.press('Escape');
+    if ((await selectedSq(page)).length) await clickSq(page, (await selectedSq(page))[0]);
+    // a pen on a touchscreen sends the release to the square it pressed: the drop still counts where the pen is
+    await page.evaluate(([a, b]) => {
+      const g1 = document.getElementById('sq-g1');
+      const ev = (type, [x, y]) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'pen', pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y });
+      g1.dispatchEvent(ev('pointerdown', a));
+      g1.dispatchEvent(ev('pointerup', b));
+    }, [[gx, gy], await centre('f3')]);
+    check('a pen drag g1 to f3, its release sent to g1, plays Nf3', (await histLen(page)) === 4 && (await curState(page)).b[sq('f3')] === 'N', await histLen(page));
+    await page.click('#btn-undo');
 
     await page.click('#btn-mode');
     await page.click('#mo-bot');
@@ -339,6 +386,18 @@ async function contrastReport(page, selectors) {
     const dd = await readSave(page);
     check('saved settings diff hard', dd.settings.diff === 'hard' && dd.mode === 'bot');
     await checkScreenMatches(page, await curState(page), 'hard bot reply');
+    // Hard's noise: fresh games open differently (without noise it played 1.Nc3 every time)
+    await page.click('#btn-mode');
+    await page.click('#pane-bot label:has(input[name=side][value=b])');
+    await page.click('#start-bot');
+    await page.click('#dc-ok');
+    const openings = new Set();
+    for (let g = 0; g < 8; g++) {
+      if (g) { await page.click('#btn-new'); await page.click('#dc-ok'); }
+      await waitHist(page, 2, 8000);
+      openings.add((await readSave(page)).history[1]);
+    }
+    check('Hard as White opens differently over 8 new games', openings.size >= 2, openings.size);
 
     /* ---------- play as Black ---------- */
     console.log('\n# Play as Black vs Easy');
@@ -1031,6 +1090,15 @@ async function contrastReport(page, selectors) {
       return [...new Set(bad)];
     });
     check('every <use> points at an existing symbol', missing.length === 0, missing);
+    // a shared link gets an icon, a description and a preview, all from the page itself
+    const head = await page.evaluate(async () => {
+      const icon = document.querySelector('link[rel=icon]'), meta = (s) => (document.querySelector('meta[' + s + ']') || {}).content || '';
+      let w = 0;
+      if (icon) { const img = new Image(); img.src = icon.href; try { await img.decode(); w = img.naturalWidth; } catch (e) { w = -1; } }
+      return { icon: icon ? icon.href.slice(0, 5) : '', w, desc: meta('name=description'), title: meta('property="og:title"'), ogDesc: meta('property="og:description"') };
+    });
+    check('the icon is inline and draws', head.icon === 'data:' && head.w > 0, head);
+    check('description and og: preview tags', head.desc.length > 50 && head.title === 'Power Chess' && head.ogDesc === head.desc, head);
     const sizes = await page.$$eval('#pieces .pc .art', (els) => els.slice(0, 4).map((e) => { const b = e.getBBox ? e.getBBox() : null; return b ? b.width * b.height : 0; }));
     check('piece art has drawn geometry', sizes.every((v) => v > 100), sizes);
     await ctx.close();

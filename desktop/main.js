@@ -12,8 +12,12 @@ const steam = require('./steam/client.js');
 if (process.env.POWERCHESS_USER_DATA) app.setPath('userData', process.env.POWERCHESS_USER_DATA);
 
 const PAGE = path.join(__dirname, 'app', 'index.html');
-const PAGE_URL = pathToFileURL(PAGE).href; // no query or hash
 const isMac = process.platform === 'darwin';
+// Windows paths ignore case (c:\ and C:\ are the same folder), so file URLs are compared without it there.
+const fold = process.platform === 'win32' ? (s) => s.toLowerCase() : (s) => s;
+// The page is loaded from PAGE_URL itself (createWindow), so its requests use the same escapes ([ ] ~ % in a folder name).
+const PAGE_URL = fold(pathToFileURL(PAGE).href); // no query or hash
+const APP_URL = fold(pathToFileURL(path.dirname(PAGE)).href + '/'); // the page may read files under app/ and nowhere else
 // What the page may load; every other request is cancelled.
 const LOCAL = new Set(app.isPackaged ? ['file:', 'blob:', 'data:'] : ['file:', 'blob:', 'data:', 'devtools:']);
 
@@ -27,7 +31,7 @@ function parse(url) {
   try { return new URL(url); } catch (e) { return null; }
 }
 function isWeb(u) { return !!u && (u.protocol === 'http:' || u.protocol === 'https:'); }
-function isAppPage(u) { return !!u && u.protocol === 'file:' && u.href.split(/[?#]/)[0] === PAGE_URL; }
+function isAppPage(u) { return !!u && u.protocol === 'file:' && fold(u.href.split(/[?#]/)[0]) === PAGE_URL; }
 function openOutside(url) {
   const u = parse(url);
   if (isWeb(u)) shell.openExternal(u.href);
@@ -35,7 +39,7 @@ function openOutside(url) {
 
 function allowRequest(url) {
   const u = parse(url);
-  return !!u && LOCAL.has(u.protocol);
+  return !!u && LOCAL.has(u.protocol) && (u.protocol !== 'file:' || fold(u.href).startsWith(APP_URL));
 }
 
 /* ---------- save file ---------- */
@@ -141,7 +145,7 @@ function createWindow() {
     openOutside(url);
   });
 
-  win.loadFile(PAGE, { query: { shell: 'desktop' } });
+  win.loadURL(pathToFileURL(PAGE).href + '?shell=desktop');
 }
 
 if (!app.requestSingleInstanceLock()) {

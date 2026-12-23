@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFileSync } = require('child_process');
+const { pathToFileURL } = require('url');
 // Reuse the root's Playwright (pinned in ../package.json) instead of installing a second copy.
 const { _electron } = require(path.resolve(__dirname, '../node_modules/playwright'));
 const E = require('../engine.js')();
@@ -41,7 +42,7 @@ function packagedApp() {
 async function launch(target, userData, errors) {
   const opts = target.packaged
     ? { executablePath: target.exe, args: [] }
-    : { executablePath: require('electron'), args: [...(target.args || []), __dirname] };
+    : { executablePath: require('electron'), args: [...(target.args || []), target.dir || __dirname] };
   opts.env = Object.assign({}, process.env, { POWERCHESS_USER_DATA: userData, POWERCHESS_STEAM: 'off' }, target.env);
   const app = await _electron.launch(opts);
   // Record external opens instead of starting the system browser.
@@ -207,6 +208,24 @@ async function suite(target) {
         const seen = (await app.evaluate(() => globalThis.__requests)).filter((r) => r.url === url);
         check('a request to ' + host + ' is refused by the app', seen.length === 1 && seen[0].error === 'net::ERR_BLOCKED_BY_CLIENT', seen);
       }
+    });
+
+    await step(target.name + ': the page reads only its own files', async () => {
+      // a file outside the app: the system's hosts file, one in userData, and the app folder's neighbour
+      const outside = [
+        pathToFileURL(process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'drivers', 'etc', 'hosts') : '/etc/hosts').href,
+        pathToFileURL(path.join(userData, 'secret.txt')).href,
+        new URL('../package.json', page.url()).href,
+        new URL('../app-other/x.txt', page.url()).href,
+      ];
+      fs.writeFileSync(path.join(userData, 'secret.txt'), 'secret');
+      for (const url of outside) {
+        const got = await page.evaluate((u) => fetch(u).then((r) => r.text()).then((t) => 'read ' + t.length + ' chars', (e) => 'refused'), url);
+        const seen = (await app.evaluate(() => globalThis.__requests)).filter((r) => r.url === url);
+        check('reading ' + url.replace(/^.*\//, '…/') + ' is refused by the app', got === 'refused' && seen.length >= 1 && seen.every((r) => r.error === 'net::ERR_BLOCKED_BY_CLIENT'), { got, seen });
+      }
+      const own = await page.evaluate(() => fetch('fonts/fonts.css').then((r) => r.text()).then((t) => t.length, () => -1));
+      check('its own files still load (fonts/fonts.css)', own > 0, own);
     });
 
     await step(target.name + ': renderer is sandboxed', async () => {
@@ -476,6 +495,34 @@ async function steamSuite() {
   }
 }
 
+// The app installed in a folder whose name needs escaping in a file URL ([ ] ~ %, as in "Games [SSD]"): its page, fonts
+// and saves still work, and other files stay out of reach.
+async function oddFolderSuite() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-path-'));
+  const dir = path.join(root, 'Games [SSD] ~50%', 'desktop');
+  const userData = path.join(root, 'data');
+  for (const f of ['main.js', 'preload.js', 'package.json', 'steam', 'app']) fs.cpSync(path.join(__dirname, f), path.join(dir, f), { recursive: true });
+  const errors = [];
+  let app, page;
+  try {
+    await step('folder "Games [SSD] ~50%": the page, its fonts and a save', async () => {
+      ({ app, page } = await launch({ dir }, userData, errors));
+      check('page loaded with shell=desktop', page.url().endsWith('/app/index.html?shell=desktop') && await page.isVisible('#sq-e2'), page.url());
+      const fonts = await page.evaluate((f) => Promise.all(f.map(async (x) => (await document.fonts.load(x)).length > 0)), FONTS);
+      check('bundled fonts load', fonts.every(Boolean), fonts);
+      await page.click('#sq-e2');
+      await page.click('#sq-e4');
+      check('e2-e4 played and saved to the file', await waitHist(page, 2) && await fileFollows(page, userData), readSaveFile(userData));
+      const hosts = await page.evaluate(() => fetch('file:///etc/hosts').then(() => 'read', () => 'refused'));
+      check('/etc/hosts is still refused', hosts === 'refused', hosts);
+      check('no console or page errors', errors.length === 0, errors);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 (async () => {
   console.log('# copying the page');
   try { execFileSync(process.execPath, [path.join(__dirname, 'scripts/copy-page.js')], { stdio: 'inherit' }); }
@@ -484,6 +531,7 @@ async function steamSuite() {
   const exe = packagedApp();
   if (exe) targets.push({ name: 'packaged', packaged: true, exe });
   for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await libraryLoads(t); }
+  await oddFolderSuite();
   await steamSuite();
   if (exe) console.log('\npackaged app: ' + path.relative(__dirname, exe));
   else console.log('\n# packaged: skipped (no app under dist/; run `npm run dist`)');
