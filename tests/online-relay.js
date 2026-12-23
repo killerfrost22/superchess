@@ -514,6 +514,85 @@ async function comeBack() {
 }
 
 /* ======================================================================
+   The friend joins while the host's tab is closed (the relay keeps the game); the host comes back with the code and
+   plays them. A stranger with the code can't hand that host a game: not as a guest of another host, and not with a
+   position the host's absence doesn't allow.
+   ====================================================================== */
+// put a saved game straight on every broker, as anyone could (retained, and to the pages watching it)
+function inject(brokers, code, d) {
+  const env = Buffer.from(JSON.stringify({ d, v: Date.now() + 1000, by: 'stranger01' }));
+  for (const b of brokers.values()) {
+    const t = [...b.retained.keys()].find((x) => x.endsWith('/doc/games/' + code));
+    if (!t) continue;
+    b.retained.set(t, env);
+    for (const c of b.conns) if (c.subs.has(t)) b.send(c, frame(0x30, utf(t), env));
+  }
+}
+async function awayJoin() {
+  const { seat, signedDoc } = require('./seats');
+  for (const who of ['friend', 'stranger']) {
+    const L = 'away join (' + who + ')', errs = [], brokers = freshBrokers();
+    const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
+    const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+    await A0.goto(base);
+    const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+    await A1.goto(base);
+    const code = await create(A1, 'Ada');
+    if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
+    await A1.click('#on-done');
+    let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+    await clickMove(A1, 'e2', 'e4'); // the host's first move, then it goes
+    await wait(1500);
+    const hostKey = (await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key));
+    await A1.close();
+    let B = null;
+    if (who === 'friend') {
+      B = await cb.newPage(); watchErrors(B, 'B', errs);
+      await B.goto(base + '?join=' + code);
+      await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
+      await B.fill('#opt-name', 'Bo');
+      await B.click('#on-join');
+      check(L + ': the friend joins while the host is away: Black, its move', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 12000), await statusLine(B));
+      exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+      await clickMove(B, 'e7', 'e5');
+      await wait(1500);
+    } else {
+      // a guest of another host, with a game that could be this one: refused
+      const mal = await seat(), other = await seat();
+      const fair = E.encode(E.apply(exp, act(exp, 'move', 'e7', 'e5')));
+      inject(brokers, code, await signedDoc(mal, { code, g: 1, s: 2, st: fair, by: 'guest', opp: other.key, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Mal', key: mal.key }, t: Date.now() }));
+    }
+    await clickMove(A0, 'd2', 'd4'); // the bot game is the latest save: a new tab doesn't resume the online game
+    await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+    const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+    await A2.goto(base + '?join=' + code);
+    await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
+    await A2.click('#on-join');
+    if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+    if (who === 'friend') {
+      if (check(L + ': the host is back as White on the friend\'s board, its move, playing Bo', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
+        document.getElementById('st-msg').textContent === 'Your move' && document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await statusLine(A2))) {
+        exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+        await clickMove(A2, 'g1', 'f3');
+        check(L + ': the friend gets the host\'s next move', await waitBoard(B, exp.b, 8000), await pageBoard(B));
+      }
+    } else {
+      await wait(4000);
+      const seated = () => A2.evaluate(() => { const o = JSON.parse(sessionStorage.getItem('powerchess.v1')).online; return !!(o && o.side); });
+      check(L + ': a guest of another host doesn\'t seat the returning host', !(await seated()), await statusLine(A2));
+      // this host's key, but a position its absence doesn't allow (White's queen gone)
+      const mal = await seat();
+      const s0 = E.newGame(), forged = E.encode(Object.assign({}, s0, { b: s0.b.slice(0, 3) + '.' + s0.b.slice(4), turn: 'w', ply: 2 }));
+      inject(brokers, code, await signedDoc(mal, { code, g: 1, s: 2, st: forged, by: 'guest', opp: hostKey, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Mal', key: mal.key }, t: Date.now() }));
+      await wait(4000);
+      check(L + ': nor does one that locked this host with a position the host\'s absence doesn\'t allow', !(await seated()) && (await pageBoard(A2)) !== E.decode(forged).b, await statusLine(A2));
+    }
+    noErrors(errs, L);
+    await ca.close(); await cb.close();
+  }
+}
+
+/* ======================================================================
    Two pages that share only one broker still meet: A can't reach the first broker at all.
    ====================================================================== */
 async function split() {
@@ -719,7 +798,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

@@ -301,6 +301,11 @@ neither, the online pane says why and how to get access.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
   role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
+- A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
+  open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
+  key. Only with a game the host's absence allows: in the first game at most the host's own first action, then an action
+  and a resignation of the guest's; in a later game (the guest's rematch) at most an action and a resignation of the
+  guest's. Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game

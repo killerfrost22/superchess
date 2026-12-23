@@ -2970,7 +2970,8 @@ function takeCandidate(c, via) {
   const fromOpp = c.role !== ON.role && !!ON.opp && c.key === ON.opp;
   const seating = !ON.side;
   const welcome = !c.opp || c.opp === ON.key; // the other seat hasn't locked someone else
-  if (seating ? !(twin || (welcome && (fromOpp || (!ON.opp && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
+  const away = !twin && joinedAway(c);
+  if (seating ? !(twin || away || (welcome && (fromOpp || (!ON.opp && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
   const sNew = safeDecode(c.st);
   if (!sNew) return false;
   const k = E.encode(sNew);
@@ -2978,7 +2979,7 @@ function takeCandidate(c, via) {
   const id = [c.key, c.g, c.s, k, curKey()].join('|');
   if (id === refused) return false; // judged already (the live room repeats every peer on each change)
   const same = !seating && c.g === ON.g && c.s === ON.s;
-  let ok = seating;
+  let ok = seating && (!away || awayGame(k, c.side, c.g, c.s));
   let take = sNew;
   if (!seating) {
     if (twin) ok = c.g > ON.g || (c.g === ON.g && c.s > ON.s);
@@ -3019,6 +3020,26 @@ function takeCandidate(c, via) {
   // keep the saved game current even when the other page can't write it, and put a draw made here where it can see it
   else if (via === 'room' || take !== sNew) saveDoc();
   return true;
+}
+/* A host coming back with the code (its seat has locked nobody: it never saw a friend) takes the guest that joined while it
+   was away, as an open host takes the first guest to turn up: one whose signed update locked this host's key. Only with a
+   game its absence allows (awayGame), so nobody with the code can hand it any other position. */
+function joinedAway(c) { return ON.role === 'host' && !ON.side && !ON.opp && c.role === 'guest' && c.opp === ON.key; }
+/* could the guest (`side`) have reached k while the host was away? In the first game, at most the host's own first action
+   from before, then an action and a resignation of the guest's; in a later one (the guest's rematch), at most an action and a
+   resignation of the guest's, as in any new game. */
+function awayGame(k, side, g, s) {
+  if (g !== 1) return g > 1 && fresh(k, side, s);
+  if (fresh(k, side, s)) return true; // the host hadn't acted
+  const g0 = E.newGame();
+  if (g0.turn === side || s < 1) return false;
+  try {
+    for (const a of E.legalActions(g0)) {
+      const r = E.apply(g0, a);
+      if (s === 1 ? E.encode(r) === k : follows(r, k, side, s - 1)) return true;
+    }
+  } catch (x) { /* a state the engine can't take: not this game */ }
+  return false;
 }
 /* does the encoded state k follow from `from` by n actions of `side`? n = 1: one action, or a resignation; n = 2: an action
    and then a resignation. Nothing follows a finished game. */
@@ -3094,7 +3115,7 @@ function onPeers(ch) {
     if (first) lockOpp(first.key);
   }
   const twins = pubs.filter((c) => c.role === ON.role && c.key === ON.key && c.seated);
-  const theirs = pubs.filter((c) => c.role !== ON.role && (ON.opp ? c.key === ON.opp : ON.role === 'guest' && c.role === 'host'));
+  const theirs = pubs.filter((c) => c.role !== ON.role && (ON.opp ? c.key === ON.opp : ON.role === 'guest' ? c.role === 'host' : joinedAway(c)));
   // what a seat publishes counts only with its signature: check those first (moments; this runs again when done)
   for (const c of twins.concat(theirs)) if (c.seated && signedBy(c, peersLater) === undefined) return;
   let twin = null, opp = null, full = false;
@@ -3209,7 +3230,7 @@ function onDocSnap(sub, snap) {
   const fromOpp = c.role !== ON.role && !!ON.opp && c.key === ON.opp;
   const openGuest = ON.role === 'guest' && !ON.opp; // a new guest, or a guest seat saved by an older page
   // only this game's seats count, and only with their signature (checked once; this runs again when the check is done)
-  const signed = twin || fromOpp || openGuest ? signedBy(c, () => { if (docSub === sub && sub.snap === snap) onDocSnap(sub, snap); }) : false;
+  const signed = twin || fromOpp || openGuest || joinedAway(c) ? signedBy(c, () => { if (docSub === sub && sub.snap === snap) onDocSnap(sub, snap); }) : false;
   if (signed === undefined) return;
   const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
   if (signed) docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
