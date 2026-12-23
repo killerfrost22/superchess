@@ -34,6 +34,8 @@ async function until(page, fn, arg, ms) {
 }
 const txt = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
 const statusLine = async (page) => (await txt(page, '#st-msg')) + ' | ' + (await txt(page, '#st-sub'));
+// the online pane's help line, if it shows ('' when hidden)
+const helpShown = (page) => page.evaluate(() => { const el = document.getElementById('on-help'); return el.closest('[hidden]') ? '' : el.textContent; });
 const pane = (page) => page.evaluate(() => {
   const t = (id) => { const el = document.getElementById(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; };
   return { unavail: document.getElementById('on-unavail').hidden ? '' : t('on-unavail'), msg: document.getElementById('on-live').hidden ? '' : t('on-msg'), room: t('on-room'), db: t('on-db') };
@@ -299,7 +301,11 @@ async function invite() {
   check(L + ': and A\'s is "Power Chess" again', (await A.title()) === 'Power Chess', await A.title());
   await B.click('#btn-mode');
   check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
+  check(L + ': nor the "Send your friend the code or the link" line', (await helpShown(B)) === '', await helpShown(B));
   await B.keyboard.press('Escape');
+  await A.click('#btn-mode');
+  check(L + ': once Bo is there, the host pane drops that line too', (await helpShown(A)) === '', await helpShown(A));
+  await A.keyboard.press('Escape');
 
   // a second invite while B's game with Ada isn't over: B is asked first, then gets the join form with the new code
   const cc = await relayContext('C', brokers);
@@ -359,11 +365,19 @@ async function ownLink() {
   check(L + ': that tab keeps its bot game', (await txt(A2, '#mode-label')) === 'Medium bot', await txt(A2, '#mode-label'));
   await A2.keyboard.press('Escape');
 
-  // the friend, with the link
+  // the friend: a wrong code first (on the relay the game is saved, so the friend's page needn't be open), then the link
   const B = await cb.newPage(); watchErrors(B, 'B', errs);
+  await B.goto(base);
+  await openOnline(B);
+  await B.fill('#opt-name', 'Bo');
+  await B.fill('#opt-code', 'ZZZZ');
+  await B.click('#on-join');
+  const nogame = 'No game ZZZZ yet. Check the code with your friend, and that you both have the latest version of the page: reload it.';
+  check(L + ': a wrong code: "' + nogame + '"', await until(B, (s) => document.getElementById('on-msg').textContent === s, nogame, 15000), (await pane(B)).msg);
+  check(L + ': a guest still looking gets no "Send your friend the code or the link" line', (await helpShown(B)) === '', await helpShown(B));
+  await B.click('#on-leave');
   await B.goto(base + '?join=' + code);
   await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
-  await B.fill('#opt-name', 'Bo');
   await B.click('#on-join');
   check(L + ': the friend joins with the link', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
   check(L + ': the host plays Bo', await until(A1, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A1));

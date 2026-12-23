@@ -3394,8 +3394,9 @@ function lookDetail(withSecs) {
 function joinSettled() { return settled(roomState) && settled(dbState) && !(dbUp() && (docInfo.state === 'looking' || docInfo.state === 'idle')); }
 function noGameYet() { return G.mode === 'online' && !ON.side && !ON.full && ON.slow && anyUp() && joinSettled(); }
 function noGameLine() {
-  return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (' +
-    (relayHere() ? 'reload it to get the latest' : 'the owner can move the shared version forward in Share') + ').';
+  // on the relay a created game is saved on the brokers, so the friend's page needn't be open
+  if (relayHere()) return 'No game ' + ON.code + ' yet. Check the code with your friend, and that you both have the latest version of the page: reload it.';
+  return 'No game ' + ON.code + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (the owner can move the shared version forward in Share).';
 }
 function roomShort() {
   if (roomUp()) return reconnecting || !linked() ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
@@ -3714,7 +3715,8 @@ function renderOnlinePane() {
   D.onUnavail.hidden = plat && !none;
   if ((!plat || none) && D.onForm.contains(document.activeElement)) D.moOnline.focus();
   D.onForm.hidden = live || !plat || none;
-  D.onHelp.hidden = !plat || none;
+  // how to bring a friend in: for the form, and for a host still waiting (never for a guest, or once the friend is here)
+  D.onHelp.hidden = !plat || none || (live && (ON.role !== 'host' || ON.oppSeen));
   D.onLive.hidden = !live;
   D.onShare.hidden = !live || !relayHere() || ON.role !== 'host';
   setText(D.onCopied, live && linkMsg.code === ON.code ? linkMsg.text : '');

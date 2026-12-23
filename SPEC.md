@@ -332,8 +332,9 @@ neither, the online pane says why and how to get access.
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check
-  the code; …". A host that has locked another guest (in its signed presence or saved game, or a saved game a guest
-  wrote): "Game KXQM already has two players".
+  the code; …" (on a relay page, where the host's page needn't be open: "No game KXQM yet. Check the code with your
+  friend, and that you both have the latest version of the page: reload it."). A host that has locked another guest (in
+  its signed presence or saved game, or a saved game a guest wrote): "Game KXQM already has two players".
 - **Coming back**: a seat whose page let go of it (Leave, another game in that tab, the tab closed) is marked left in
   the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
   opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
@@ -433,7 +434,7 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   (its seat is in the ring and its lock is held), the link doesn't offer Join, which would seat this tab as the opponent
   and lock the friend out: the pane says "You already play game KXQM in another tab of this browser. The link is for your
   friend." and this tab's game stays. The help line reads "Send your friend the code or the link. They can join now or
-  later."
+  later." It shows with the form and for a host still waiting for a friend, never for a guest or once the friend is there.
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
