@@ -171,6 +171,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 /* Pierce aim: the piece the queen would jump (the screen) for the target under the pointer / focus */
 .bg i.scr{outline:3px dashed var(--pw);outline-offset:-7px}
 .bg i.scr::after,.bg i.d.scr::after{background:var(--pw-soft)}
+/* the other side's piece whose power the card shows (a drafted game) */
+.bg i.peek::after{box-shadow:inset 0 0 0 3px var(--brass),inset 0 0 0 5px rgb(40 14 0 / .35)}
 .bg i.chk::after{background:radial-gradient(circle at 50% 56%,rgb(255 80 80 / .95) 0,rgb(230 28 52 / .72) 34%,rgb(200 20 40 / 0) 74%)}
 .sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgb(255 248 230 / .16),transparent 45%,rgb(40 14 0 / .12))}
 .pieces{position:absolute;inset:0;z-index:2;pointer-events:none}
@@ -317,7 +319,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .medal{width:116px;height:116px}
 .medal svg{width:100px;height:100px;margin-top:-5px}
 .pc-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.pcard h3{font:700 24px/1.15 var(--serif);letter-spacing:0}
+.pcard h3,.pcard h4{font:700 24px/1.15 var(--serif);letter-spacing:0}
+.guide-sub{display:grid;gap:8px;max-width:780px;margin:30px 0 16px}
+.guide-sub h3{font:700 clamp(24px,2.6vw,30px)/1.2 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.guide-sub p{font-size:17px;color:var(--ink-2)}
 .pc-kind{font-size:15px;color:var(--ink-2);margin:3px 0 8px}
 .pcard p{font-size:16.5px}
 .pcard p+p{margin-top:8px}
@@ -376,6 +381,26 @@ fieldset.gopts>legend{float:left;width:100%;padding:0;margin-bottom:2px;font:700
 .switch input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .sw-d{font-size:14px;line-height:1.35;color:var(--ink-2)}
 fieldset.seg .sw-d{margin-top:6px}
+/* the power draft (MODES.md D): one of two powers per piece type */
+.dd-quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.dd-list{display:grid;gap:14px;margin-bottom:18px}
+.dd-row{border:0;margin:0;padding:0;min-width:0}
+.dd-row legend{display:flex;align-items:center;gap:6px;padding:0;margin-bottom:6px;font-weight:700;font-size:16px}
+.dd-row legend svg{width:30px;height:30px}
+.dd-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.dd-opt{position:relative;display:block;cursor:pointer}
+.dd-opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.dd-card{display:grid;gap:4px;height:100%;min-height:44px;padding:10px 12px 10px 38px;border-radius:14px;border:1.5px solid var(--line-2);background:var(--card);position:relative}
+.dd-card::before{content:"";position:absolute;left:12px;top:13px;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ink-2)}
+.dd-top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.dd-nm{font-weight:700;font-size:17px}
+.dd-kind{font-size:14px;color:var(--ink-2)}
+.dd-tx{font-size:14px;line-height:1.35;color:var(--ink-2)}
+.dd-opt input:checked+.dd-card{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
+.dd-opt input:checked+.dd-card::before{background:var(--crimson-ink);box-shadow:inset 0 0 0 2px var(--crimson-ink),inset 0 0 0 5px var(--card)}
+.dd-opt input:focus-visible+.dd-card{outline:3px solid var(--focus);outline-offset:2px}
+/* each side's drafted powers, in its panel */
+.picks{font-size:14px;line-height:1.25;color:var(--pw-ink);white-space:normal}
 .field{display:grid;gap:6px}
 .field>span{font-weight:700;font-size:15px;color:var(--ink-2)}
 .field input{min-height:46px;width:100%;border-radius:12px;border:1px solid var(--line-2);background:var(--card);padding:0 14px;font-size:17px}
@@ -466,7 +491,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .pcard{gap:14px;padding:16px}
   .medal{width:78px;height:78px}
   .medal svg{width:66px;height:66px;margin-top:-3px}
-  .pcard h3{font-size:21px}
+  .pcard h3,.pcard h4{font-size:21px}
 }
 /* Phones up to 700px tall: the reason beside the action has room for one short sentence */
 @media (max-width:440px) and (max-height:700px){.pp-why .earn{display:none}}
@@ -531,6 +556,10 @@ fieldset.seg .sw-d{margin-top:6px}
   .arrow{color:Highlight}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
+  .bg i.peek::after{box-shadow:none;outline:3px dotted LinkText;outline-offset:-6px}
+  .dd-card::before{border:2px solid CanvasText}
+  .dd-opt input:checked+.dd-card{border:3px solid Highlight}
+  .dd-opt input:checked+.dd-card::before{background:Highlight}
   .clock{border:1px solid CanvasText}
   .clock.run{outline:3px solid Highlight}
   .switch input{forced-color-adjust:none;border-color:CanvasText;background:Canvas}
@@ -600,6 +629,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="who">
           <div class="nm"><span class="pn">Medium bot</span><span class="ps">Black</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
           <div class="caps"></div>
+          <div class="picks" hidden></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Black power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
         <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
@@ -629,6 +659,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="who">
           <div class="nm"><span class="pn">You</span><span class="ps">White</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
           <div class="caps"></div>
+          <div class="picks" hidden></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="White power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
         <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
@@ -689,6 +720,11 @@ fieldset.seg .sw-d{margin-top:6px}
         <p>It is normal chess with one twist: every piece type has a power. On your turn you take exactly one action, either a normal move or one power your meter can pay for.</p>
       </div>
       <div class="pgrid" id="pgrid"></div>
+      <div class="guide-sub">
+        <h3 id="draft-h">Draft powers</h3>
+        <p>With the power draft on, each player takes, for each piece type, its power above or its draft power below before the game starts. During a drafted game, tap an opponent’s piece to see its power.</p>
+      </div>
+      <div class="pgrid" id="pgrid-draft" role="group" aria-labelledby="draft-h"></div>
       <div class="explain">
         <article class="card ex">
           <h3>Power meter</h3>
@@ -714,6 +750,7 @@ fieldset.seg .sw-d{margin-top:6px}
           <ul id="ex-modes-list">
             <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
+            <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -763,6 +800,10 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="sw">
           <label class="switch"><span>Shuffle start</span><input type="checkbox" role="switch" id="opt-shuffle" aria-describedby="opt-shuffle-d"></label>
           <p class="sw-d" id="opt-shuffle-d">The back-rank pieces start in a random order, the same for both sides. No castling.</p>
+        </div>
+        <div class="sw">
+          <label class="switch"><span>Power draft</span><input type="checkbox" role="switch" id="opt-draft" aria-describedby="opt-draft-d"></label>
+          <p class="sw-d" id="opt-draft-d">Before each game, choose each piece’s power: its standard one or a draft one.</p>
         </div>
         <fieldset class="seg" aria-describedby="opt-clock-d"><legend>Clock</legend><div class="seg-row">
           <label><input type="radio" name="clock" value="off" checked><span>Off</span></label>
@@ -816,6 +857,16 @@ fieldset.seg .sw-d{margin-top:6px}
       <p class="note" id="on-help">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
     </div>
     <div class="dlg-actions quit" id="dm-quit-row" hidden><button class="btn" id="dm-quit" type="button">Quit Power Chess</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="dlg-draft" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dd-title" aria-describedby="dd-lead">
+    <div class="dlg-head"><h2 id="dd-title">Choose your powers</h2><button class="btn icon" id="dd-close" type="button" aria-label="Cancel the draft"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="lead" id="dd-lead"></p>
+    <div class="dd-quick"><button class="btn" id="dd-std" type="button">Standard set</button><button class="btn" id="dd-rand" type="button">Random</button></div>
+    <div class="dd-list" id="dd-list"></div>
+    <div class="dlg-actions"><button class="btn" id="dd-cancel" type="button">Cancel</button><button class="btn primary" id="dd-go" type="button">Start game</button></div>
   </div>
 </div>
 
@@ -2820,12 +2871,15 @@ const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const PROTO = 4; // online protocol v:4 (SPEC §4): rules version 3, signed seats; peers on another version are never adopted
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
-const POW = {};
 const POWT = {};
-// every power by its action type (the log, labels, hints), and each piece type's standard power (std; the draft's
-// powers come with the draft UI)
-for (const p of (E.POWERS || [])) { POWT[p.t] = p; if (p.std !== false) POW[p.piece] = p; }
+// every power by its action type (the log, labels, hints); the six standard ones and the six of the power draft
+// (MODES.md D), each in the order P N B R Q K
+for (const p of (E.POWERS || [])) POWT[p.t] = p;
 const STD_POWERS = (E.POWERS || []).filter((p) => p.std !== false);
+const DRAFT_POWERS = (E.POWERS || []).filter((p) => p.std === false);
+const PIECES = 'PNBRQK';
+// the power of a piece type for a side in this game (a drafted set, or the standard one)
+const powerOf = (s, side, P) => E.powersOf(s, side)[P];
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const motion = () => !(mq && mq.matches);
 const $ = (id) => document.getElementById(id);
@@ -2841,7 +2895,11 @@ const isCount = (n) => Number.isSafeInteger(n) && n >= 0 && n <= MAXN;
 const isSq = (n) => isInt(n) && n >= 0 && n < 64;
 /* game options (MODES.md E, H): the clock presets, minutes + increment seconds */
 const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10+5': { base: 600, inc: 5 } };
-const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off' };
+/* draft: the power draft (MODES.md D) before each new game; picks: the last ones, one letter per piece type P N B R Q K
+   (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
+const STD_PICKS = 'AAAAAA';
+const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
+  draft: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
 
 const D = {};
 ['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
@@ -2852,7 +2910,8 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle'
+  'btn-hint', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft',
+  'pgrid-draft', 'dlg-draft', 'dd-title', 'dd-lead', 'dd-list', 'dd-std', 'dd-rand', 'dd-go', 'dd-cancel', 'dd-close'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
@@ -2863,7 +2922,7 @@ let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
    whole), and the status line's words for it */
-const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, tip: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', noteKeep: false, flipTimer: 0, lastPw: { w: -1, b: -1 } };
+const ui = { peek: null, sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, tip: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', noteKeep: false, flipTimer: 0, lastPw: { w: -1, b: -1 } };
 const bgCells = [];
 const hitCells = [];
 const moveMap = new Map();
@@ -3035,6 +3094,9 @@ function cleanSettings(x) {
   o.surge = x.surge === true;
   o.shuffle = x.shuffle === true;
   if (CLOCKS[x.clock]) o.clock = x.clock;
+  o.draft = x.draft === true;
+  const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
+  o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
 }
 function restore(d) {
@@ -3156,7 +3218,7 @@ function buildBoard() {
 function panelRefs(P) {
   return { av: P.querySelector('.av use'), name: P.querySelector('.pn'), sub: P.querySelector('.ps'), think: P.querySelector('.thinking'),
     caps: P.querySelector('.caps'), segs: P.querySelector('.segs'), pv: P.querySelector('.pv'), meter: P.querySelector('.meter'),
-    clock: P.querySelector('.clock'), clockSay: P.querySelector('.clock .vh'), clockTime: P.querySelector('.clock .ct') };
+    clock: P.querySelector('.clock'), clockSay: P.querySelector('.clock .vh'), clockTime: P.querySelector('.clock .ct'), picks: P.querySelector('.picks') };
 }
 const PT = panelRefs(D.panelTop);
 const PB = panelRefs(D.panelBottom);
@@ -3165,18 +3227,24 @@ function buildCard() {
   setSegs(D.exSegs, 4, -1);
   for (const p of STD_POWERS) {
     const li = document.createElement('li');
-    li.dataset.power = p.t;
     const button = document.createElement('button');
     button.type = 'button';
-    button.setAttribute('aria-controls', 'rule-' + p.t);
     button.addEventListener('click', showRule);
-    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
-    const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
-    pips.prepend(String(p.cost));
-    button.append(svgUse(sprite('w', p.piece)), nm, pips);
     li.appendChild(button);
+    powerItem(li, p);
     D.pcList.appendChild(li);
   }
+}
+/* one entry of the Powers card's list: the power of its piece type in the viewer's set (renderCard) */
+function powerItem(li, p) {
+  if (li.dataset.power === p.t) return;
+  li.dataset.power = p.t;
+  const button = li.firstElementChild;
+  button.setAttribute('aria-controls', 'rule-' + p.t);
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+  const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+  pips.prepend(String(p.cost));
+  button.replaceChildren(svgUse(sprite('w', p.piece)), nm, pips);
 }
 function showRule(e) {
   closePromo(true);
@@ -3193,37 +3261,42 @@ function buildGuide() {
   const nm = (t, d) => (POWT[t] && POWT[t].name) || d;
   const li = $('ex-capture');
   if (li) li.textContent = 'Capturing an enemy piece by any means (a move, en passant, ' + nm('leap', 'Leap') + ', ' + nm('cannon', 'Cannon') + ' or ' +
-    nm('pierce', 'Pierce') + ') gives 1 more. ' + nm('convert', 'Convert') + ' and ' + nm('revive', 'Revive') + ' take no piece, so they give none.';
-  for (const p of STD_POWERS) {
-    if (!PNAME[p.piece]) continue;
-    const art = document.createElement('article'); art.className = 'pcard';
-    art.id = 'rule-' + p.t;
-    art.tabIndex = -1;
-    const medal = document.createElement('div'); medal.className = 'medal';
-    medal.appendChild(svgUse(sprite('w', p.piece)));
-    const body = document.createElement('div');
-    const top = document.createElement('div'); top.className = 'pc-top';
-    const h = document.createElement('h3'); h.textContent = p.name;
-    h.id = art.id + '-title';
-    art.setAttribute('aria-labelledby', h.id);
-    const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
-    top.append(h, pips);
-    const kind = document.createElement('div'); kind.className = 'pc-kind';
-    kind.textContent = cap1(PNAME[p.piece]) + ' power · costs ' + p.cost;
-    const tx = document.createElement('p'); tx.textContent = p.text;
-    body.append(top, kind, tx);
-    if (p.t === 'charge') {
-      const example = document.createElement('p');
-      example.textContent = 'On the last rank, choose a queen, rook, bishop or knight to promote. An enemy pawn can take a charged pawn en passant on the very next turn: 1. e3 d5 2. Charge e3–e5 dxe4. Black lands on e4 and removes the pawn on e5.';
-      body.appendChild(example);
-    }
-    const back = document.createElement('button');
-    back.type = 'button'; back.className = 'rule-back'; back.textContent = 'Back to board';
-    back.addEventListener('click', backToBoard);
-    body.appendChild(back);
-    art.append(medal, body);
-    D.pgrid.appendChild(art);
+    nm('pierce', 'Pierce') + ', and in a draft ' + nm('step', 'Step') + ', ' + nm('phase', 'Phase') + ', ' + nm('vault', 'Vault') + ' or ' + nm('rampage', 'Rampage') +
+    ') gives 1 more. ' + nm('convert', 'Convert') + ', ' + nm('revive', 'Revive') + ', ' + nm('sidestep', 'Sidestep') + ' and ' + nm('blink', 'Blink') +
+    ' take no piece, so they give none.';
+  for (const p of STD_POWERS) if (PNAME[p.piece]) D.pgrid.appendChild(ruleCard(p, 'h3'));
+  // the power draft's six (MODES.md D), under their own heading
+  for (const p of DRAFT_POWERS) if (PNAME[p.piece]) D.pgridDraft.appendChild(ruleCard(p, 'h4'));
+}
+/* a power's card in the guide: sprite, name, cost, rule, and the way back to the board */
+function ruleCard(p, hTag) {
+  const art = document.createElement('article'); art.className = 'pcard';
+  art.id = 'rule-' + p.t;
+  art.tabIndex = -1;
+  const medal = document.createElement('div'); medal.className = 'medal';
+  medal.appendChild(svgUse(sprite('w', p.piece)));
+  const body = document.createElement('div');
+  const top = document.createElement('div'); top.className = 'pc-top';
+  const h = document.createElement(hTag); h.textContent = p.name;
+  h.id = art.id + '-title';
+  art.setAttribute('aria-labelledby', h.id);
+  const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+  top.append(h, pips);
+  const kind = document.createElement('div'); kind.className = 'pc-kind';
+  kind.textContent = cap1(PNAME[p.piece]) + (p.std === false ? ' draft power' : ' power') + ' · costs ' + p.cost;
+  const tx = document.createElement('p'); tx.textContent = p.text;
+  body.append(top, kind, tx);
+  if (p.t === 'charge') {
+    const example = document.createElement('p');
+    example.textContent = 'On the last rank, choose a queen, rook, bishop or knight to promote. An enemy pawn can take a charged pawn en passant on the very next turn: 1. e3 d5 2. Charge e3–e5 dxe4. Black lands on e4 and removes the pawn on e5.';
+    body.appendChild(example);
   }
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'rule-back'; back.textContent = 'Back to board';
+  back.addEventListener('click', backToBoard);
+  body.appendChild(back);
+  art.append(medal, body);
+  return art;
 }
 
 /* ================= pieces + animation ================= */
@@ -3258,6 +3331,12 @@ function movePairs(a) {
     case 'charge': return [[a.from, a.to, 'charge']];
     case 'leap': return [[a.from, a.to, 'leap', a.mid]];
     case 'pierce': return [[a.from, a.to, 'pierce']];
+    // the power draft's (MODES.md D)
+    case 'sidestep': case 'step': return [[a.from, a.to, 'slide']];
+    case 'phase': return [[a.from, a.to, 'charge']];
+    case 'vault': return [[a.from, a.to, 'vault', a.over]];
+    case 'rampage': return [[a.from, a.to, 'rampage', a.mid]];
+    case 'blink': return [[a.from, a.to, 'blink']];
     default: return [];
   }
 }
@@ -3362,6 +3441,23 @@ function animateMove(m, anim) {
     } catch (x) { e.style.transition = ''; }
     return;
   }
+  if (m.kind === 'vault' || m.kind === 'rampage' || m.kind === 'blink') {
+    // Vault hops over the piece beside it; Rampage makes two queen moves by way of its middle square; Blink fades out and
+    // back in two squares away
+    let kf;
+    if (m.kind === 'vault') kf = [{ transform: Tc(ax, ay) }, { transform: Tc((ax + cx) / 2, (ay + cy) / 2 - 0.45, ' scale(1.14)'), offset: 0.5 }, { transform: Tc(cx, cy) }];
+    else if (m.kind === 'rampage' && isSq(m.mid)) { const dM = sqToDisp(m.mid); kf = [{ transform: Tc(ax, ay) }, { transform: Tc(dM & 7, dM >> 3), offset: 0.5 }, { transform: Tc(cx, cy) }]; }
+    else if (m.kind === 'blink') kf = [{ transform: Tc(ax, ay), opacity: 1 }, { transform: Tc(ax, ay), opacity: 0, offset: 0.45 }, { transform: Tc(cx, cy), opacity: 0, offset: 0.55 }, { transform: Tc(cx, cy), opacity: 1 }];
+    if (kf) {
+      e.style.transition = 'none';
+      e.style.transform = T(m.to);
+      try {
+        const an = e.animate(kf, { duration: m.kind === 'blink' ? 520 : 480, easing: 'ease-in-out' });
+        an.onfinish = an.oncancel = () => { e.style.transition = ''; };
+      } catch (x) { e.style.transition = ''; }
+      return;
+    }
+  }
   if (m.kind === 'charge') { e.classList.add('slow'); setTimeout(() => e.classList.remove('slow'), 500); }
   e.style.transform = T(m.to);
 }
@@ -3406,6 +3502,27 @@ function playFx(a) {
     h = '<path class="fx-lance" pathLength="100" d="' + d + '"/><path class="fx-lance core" pathLength="100" d="' + d + '"/>';
     if (isSq(a.over)) { const [xs, ys] = fxPos(a.over); h += '<rect class="fx-screen" x="' + (xs - 43) + '" y="' + (ys - 43) + '" width="86" height="86" rx="12"/>'; }
     h += burst(x2, y2, PIERCE.burst);
+  } else if ((a.t === 'sidestep' || a.t === 'step' || a.t === 'phase') && isSq(a.to)) {
+    // a streak along the way (Phase's runs through the pieces it passes), and a burst on a capture
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, cls = a.t === 'phase' ? 'fx-lance' : 'fx-trail';
+    h = '<path class="' + cls + '" pathLength="100" d="' + d + '"/><path class="' + cls + ' core" pathLength="100" d="' + d + '"/>' + (a.cap ? burst(x2, y2) : '');
+  } else if (a.t === 'vault' && isSq(a.to)) {
+    // an arc over the piece it jumps
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'Q' + f1((x1 + x2) / 2) + ' ' + f1((y1 + y2) / 2 - 90) + ' ' + x2 + ' ' + y2;
+    h = '<path class="fx-arc" pathLength="100" d="' + d + '"/><path class="fx-arc core" pathLength="100" d="' + d + '"/>';
+    if (isSq(a.over)) { const [xs, ys] = fxPos(a.over); h += '<rect class="fx-screen" x="' + (xs - 43) + '" y="' + (ys - 43) + '" width="86" height="86" rx="12"/>'; }
+    if (a.cap) h += burst(x2, y2);
+  } else if (a.t === 'rampage' && isSq(a.mid) && isSq(a.to)) {
+    // two straight queen moves, with a node on the middle square
+    const [x1, y1] = fxPos(a.from), [xm, ym] = fxPos(a.mid), [x2, y2] = fxPos(a.to);
+    const d = 'M' + x1 + ' ' + y1 + 'L' + xm + ' ' + ym + 'L' + x2 + ' ' + y2;
+    h = '<path class="fx-arc" pathLength="100" d="' + d + '"/><path class="fx-arc core" pathLength="100" d="' + d + '"/><circle class="fx-node" cx="' + xm + '" cy="' + ym + '" r="10"/>' + (a.cap ? burst(x2, y2) : '');
+  } else if (a.t === 'blink' && isSq(a.to)) {
+    // the king fades out in a ring and lands in another
+    const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
+    h = ring('fx-ring', x1, y1, 40) + ring('fx-land', x2, y2, 42);
   }
   if (!h) return;
   const g = document.createElementNS(SVGNS, 'g');
@@ -3418,11 +3535,13 @@ function playFx(a) {
 function squareLabel(sq, p, mv, tg) {
   let t = E.name(sq) + ', ' + (p === '.' ? 'empty' : CNAME[colorOf(p)].toLowerCase() + ' ' + PNAME[U(p)]);
   if (sq === ui.sel) t += ', selected';
+  else if (ui.peek && sq === peekSq()) t += ', its power shown';
   if (mv.has(sq)) t += p !== '.' ? ', capture' : mv.get(sq).ep ? ', capture en passant' : ', legal move';
   if (ui.tgt && tg.has(sq)) {
     const a = tg.get(sq);
     t += ', ' + ((POWT[ui.tgt] && POWT[ui.tgt].name) || 'power') + ' target';
-    if (a.t === 'pierce' && isSq(a.over)) t += ', jumping over ' + E.name(a.over);
+    if ((a.t === 'pierce' || a.t === 'vault') && isSq(a.over)) t += ', jumping over ' + E.name(a.over);
+    else if (a.t === 'rampage' && isSq(a.mid)) t += ', by way of ' + E.name(a.mid);
   }
   return t;
 }
@@ -3435,11 +3554,12 @@ function lastSquares(s) {
   if (isSq(a.target)) out.add(a.target);
   return out;
 }
-/* Pierce aim: the screen square of the target under the pointer / keyboard focus (-1 when none) */
+/* Pierce or Vault aim: the square jumped for the target under the pointer / keyboard focus; a Rampage's middle square
+   (-1 when none) */
 function screenSq() {
-  if (ui.tgt !== 'pierce' || ui.sel < 0 || ui.aim < 0) return -1;
-  const a = ui.tgMap.get(ui.aim);
-  return a && a.t === 'pierce' && isSq(a.over) ? a.over : -1;
+  if (!['pierce', 'vault', 'rampage'].includes(ui.tgt) || ui.sel < 0 || ui.aim < 0) return -1;
+  const a = ui.tgMap.get(ui.aim), q = a && (a.t === 'rampage' ? a.mid : a.over);
+  return a && a.t === ui.tgt && isSq(q) ? q : -1;
 }
 function setAim(sq) {
   if (ui.aim === sq) return;
@@ -3473,6 +3593,7 @@ function renderBoard(o) {
     if (ui.tgt && tipSet()) tg.set(ui.tip.a.to ?? ui.tip.a.target, ui.tip.a);
   }
   const scr = screenSq();
+  const pk = peekSq();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
   if (ui.focus < 0) ui.focus = ui.orient === 'w' ? 12 : 52;
@@ -3480,7 +3601,7 @@ function renderBoard(o) {
     const sq = sqToDisp(i);
     const p = s.b[sq];
     const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
-    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '');
+    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '');
     let cls = dark ? 'sq on-d' : 'sq';
     if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
     if (ui.tgt && tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
@@ -3558,6 +3679,15 @@ function fillPanel(R, P, side, s) {
   R.meter.setAttribute('aria-valuemax', String(MAXP));
   R.meter.setAttribute('aria-label', CNAME[side] + ' power: ' + pw + ' of ' + MAXP);
   capsHtml(R.caps, side, s);
+  fillPicks(R.picks, side, s);
+}
+/* a drafted game (opt.pw): the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see */
+function fillPicks(el, side, s) {
+  const pw = s.opt && s.opt.pw;
+  el.hidden = !pw;
+  if (!pw) return;
+  const mine = PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
+  setText(el, mine.length ? 'Draft: ' + mine.join(', ') : 'Standard powers');
 }
 function renderPanels() {
   const s = cur();
@@ -3782,13 +3912,15 @@ function renderCard() {
   const t = st();
   const acting = canAct();
   const p = ui.sel >= 0 ? s.b[ui.sel] : '.';
-  const showPiece = acting && ui.sel >= 0 && p !== '.' && colorOf(p) === s.turn && !!POW[U(p)];
-  D.pcIdle.hidden = showPiece;
-  D.pcPiece.hidden = !showPiece;
+  const showPiece = acting && ui.sel >= 0 && p !== '.' && colorOf(p) === s.turn && !!PNAME[U(p)];
+  const peek = showPiece ? -1 : peekSq();
+  D.pcIdle.hidden = showPiece || peek >= 0;
+  D.pcPiece.hidden = !showPiece && peek < 0;
   // the hinted piece leaves the status line, with its Solve button, right under the board
-  D.play.classList.toggle('pick', showPiece && !(ui.tip && ui.tip.a && ui.sel === ui.tip.a.from));
+  D.play.classList.toggle('pick', (showPiece || peek >= 0) && !(ui.tip && ui.tip.a && ui.sel === ui.tip.a.from));
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
+  if (peek >= 0) { fillPeek(s, peek); return; }
   if (!showPiece) {
     let hint = s.ply < 2 ? 'Select a piece to play. ' + earnText() : 'Select a piece to play or a power below to read its rule.';
     if (t.over) hint = 'The game is over. Start a new one to play again.';
@@ -3803,6 +3935,7 @@ function renderCard() {
     setSegs(D.pcSegs, pw, -1);
     D.pcPv.textContent = String(pw);
     const actions = acting && legalActions();
+    [...D.pcList.children].forEach((li, i) => powerItem(li, powerOf(s, me, PIECES[i]))); // the viewer's set
     for (const li of D.pcList.children) {
       const power = li.dataset.power;
       const ready = acting && actions.some((a) => a.t === power);
@@ -3813,7 +3946,7 @@ function renderCard() {
     return;
   }
   const P = U(p);
-  const pow = POW[P];
+  const pow = powerOf(s, s.turn, P);
   D.ppUse.setAttribute('href', sprite(s.turn, P));
   D.ppKicker.textContent = CNAME[s.turn] + ' ' + PNAME[P] + ' on ' + E.name(ui.sel);
   D.ppName.textContent = pow.name;
@@ -3848,6 +3981,29 @@ function renderCard() {
       D.ppWhy.append(more);
     }
   }
+}
+/* "Their power" (MODES.md D): in a drafted game, the other side's piece the player tapped, whose power is shown read-only
+   while the position stays the same (ui.peek = {sq, key}) */
+function peekSq() {
+  const k = ui.peek;
+  if (!k || k.key !== curKey() || !canAct()) return -1;
+  const s = cur(), q = s.b[k.sq];
+  return s.opt && s.opt.pw && q && q !== '.' && colorOf(q) !== s.turn ? k.sq : -1;
+}
+function fillPeek(s, sq) {
+  const q = s.b[sq], side = colorOf(q), P = U(q), pow = powerOf(s, side, P);
+  D.ppUse.setAttribute('href', sprite(side, P));
+  D.ppKicker.textContent = 'Their power · ' + CNAME[side] + ' ' + PNAME[P] + ' on ' + E.name(sq);
+  D.ppName.textContent = pow.name;
+  setPips(D.ppPips, pow.cost);
+  D.ppHave.textContent = CNAME[side] + ' has ' + s.pw[side] + ' power';
+  D.ppText.textContent = pow.text;
+  D.ppRule.setAttribute('aria-controls', 'rule-' + pow.t);
+  D.ppRule.setAttribute('aria-label', 'Read the ' + pow.name + ' rule');
+  D.btnUse.hidden = true;
+  D.btnCancel.hidden = true;
+  D.ppWhy.className = 'pp-why';
+  D.ppWhy.textContent = 'Only ' + CNAME[side] + ' can use it.';
 }
 /* why an affordable power has no target: Revive needs a captured piece to bring back and an empty square by the king */
 function noTargetWhy(s, pow) {
@@ -3935,7 +4091,7 @@ function renderLog() {
 function optSummary(opt) {
   if (!opt) return '';
   const c = opt.clock;
-  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
   const t = st();
@@ -4039,14 +4195,16 @@ function onSquare(sq) {
     ui.tgt = null;
   }
   ui.sel = own && sq !== ui.sel ? sq : -1;
+  // in a drafted game, the other side's piece shows its power (read-only); tapping it again puts it away
+  ui.peek = !own && p !== '.' && s.opt && s.opt.pw && peekSq() !== sq ? { sq, key: curKey() } : null;
   render({ keepOrient: true });
 }
 function startTargeting() {
   const s = cur();
   if (!canAct() || ui.sel < 0) return;
   const P = U(s.b[ui.sel]);
-  const pow = POW[P];
-  if (!pow) return;
+  if (!PNAME[P]) return;
+  const pow = powerOf(s, s.turn, P);
   ui.tgt = pow.t;
   render({ keepOrient: true });
   focusSquare(ui.sel);
@@ -4154,16 +4312,112 @@ function gameOpts(fromSettings) {
   }
   return o;
 }
+/* New game and Play again (and the mode dialog's settings): with the power draft on, the draft panel comes first and the
+   current game stays as it is until the draft is done */
 function newGame(fromSettings) {
+  if (G.mode === 'online') { cancelBot(); rematch(); return; }
+  const o = gameOpts(fromSettings === true);
+  if (G.settings.draft) openDraft(G.mode, G.settings.picks, (picks) => startGame(o, picks));
+  else startGame(o, null);
+}
+/* o: the options; picks: the draft's ({you} against the bot, {w, b} on one device), or null */
+function startGame(o, picks) {
   cancelBot();
-  if (G.mode === 'online') { rematch(); return; }
   if (G.mode === 'bot') G.settings.human = G.settings.sideChoice === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : (G.settings.sideChoice === 'b' ? 'b' : 'w');
-  setHistory([E.newGame(gameOpts(fromSettings === true))]);
+  if (picks) {
+    G.settings.picks = Object.assign({}, G.settings.picks, picks);
+    o = Object.assign({}, o, draftOpts(picks));
+  }
+  setHistory([E.newGame(o)]);
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   save();
   render({});
   maybeBot();
 }
+
+/* ================= power draft (MODES.md D) ================= */
+/* The draft panel: for each piece type, its standard power (A) or its draft one (B). Against the bot you pick and the bot
+   drafts at random, from the game's seed (which also shuffles a Shuffle start); on one device White picks, then Black. */
+const drf = { mode: 'bot', side: 'you', picks: null, got: {}, done: null };
+function rng32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randomPicks(rand) { let s = ''; for (let i = 0; i < 6; i++) s += rand() < 0.5 ? 'A' : 'B'; return s; }
+function draftOpts(picks) {
+  const seed = Math.floor(Math.random() * 4294967296);
+  if (G.mode !== 'bot') return { seed, pw: { w: picks.w, b: picks.b } };
+  const me = humanSide();
+  return { seed, pw: { [me]: picks.you, [other(me)]: randomPicks(rng32(seed)) } };
+}
+function buildDraft() {
+  for (let i = 0; i < 6; i++) {
+    const P = PIECES[i], fs = document.createElement('fieldset');
+    fs.className = 'dd-row';
+    const lg = document.createElement('legend');
+    lg.append(svgUse(sprite('w', P)), cap1(PNAME[P]));
+    const row = document.createElement('div'); row.className = 'dd-opts';
+    for (const [k, p] of [['A', STD_POWERS[i]], ['B', DRAFT_POWERS[i]]]) {
+      const lab = document.createElement('label'); lab.className = 'dd-opt';
+      const inp = document.createElement('input');
+      inp.type = 'radio'; inp.name = 'dr-' + P; inp.value = k; inp.id = 'dr-' + p.t;
+      inp.setAttribute('aria-label', p.name + ', costs ' + p.cost + (k === 'A' ? ', standard' : ', draft'));
+      inp.setAttribute('aria-describedby', 'dr-' + p.t + '-tx');
+      const card = document.createElement('span'); card.className = 'dd-card';
+      const top = document.createElement('span'); top.className = 'dd-top';
+      const nm = document.createElement('span'); nm.className = 'dd-nm'; nm.textContent = p.name;
+      const kind = document.createElement('span'); kind.className = 'dd-kind'; kind.textContent = k === 'A' ? 'Standard' : 'Draft';
+      const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+      pips.setAttribute('aria-hidden', 'true');
+      top.append(nm, kind, pips);
+      const tx = document.createElement('span'); tx.className = 'dd-tx'; tx.id = 'dr-' + p.t + '-tx'; tx.textContent = p.text;
+      card.append(top, tx);
+      lab.append(inp, card);
+      row.appendChild(lab);
+    }
+    fs.append(lg, row);
+    D.ddList.appendChild(fs);
+  }
+}
+function setPicks(letters) {
+  for (let i = 0; i < 6; i++) for (const r of document.querySelectorAll('input[name=dr-' + PIECES[i] + ']')) r.checked = r.value === letters[i];
+}
+function readPicks() { let s = ''; for (const P of PIECES) s += radioVal('dr-' + P, 'A') === 'B' ? 'B' : 'A'; return s; }
+/* mode: 'bot' | 'local'; last: the settings' last picks; done(picks) starts the game. Cancel or Esc changes nothing. */
+function openDraft(mode, last, done) {
+  Object.assign(drf, { mode, side: mode === 'bot' ? 'you' : 'w', picks: last, got: {}, done });
+  showDraft();
+  openDialog(D.dlgDraft, document.querySelector('input[name=dr-P]:checked'));
+}
+function showDraft() {
+  const bot = drf.mode === 'bot', side = drf.side;
+  D.ddTitle.textContent = bot ? 'Choose your powers' : CNAME[side] + ': choose your powers';
+  D.ddLead.textContent = 'For each piece, take its standard power or the draft one. ' + (bot ? 'The bot drafts its own at random; its picks show in its panel once the game starts.'
+    : side === 'w' ? 'Then pass the device to Black, who picks next.' : 'Both sides’ picks show once the game starts.');
+  D.ddGo.textContent = !bot && side === 'w' ? 'Pass to Black' : 'Start game';
+  setPicks(drf.picks[side]);
+}
+function draftGo() {
+  drf.got[drf.side] = readPicks();
+  if (drf.side === 'w') {
+    drf.side = 'b';
+    showDraft();
+    const f = document.querySelector('input[name=dr-P]:checked');
+    if (f) f.focus();
+    D.dlgDraft.querySelector('.dialog').scrollTop = 0;
+    return;
+  }
+  const done = drf.done, got = drf.got;
+  drf.done = null;
+  closeDialog();
+  if (done) done(got);
+}
+
 function resignSide() {
   if (G.mode === 'bot') return humanSide();
   if (G.mode === 'online') return ON.side;
@@ -4465,7 +4719,9 @@ function solution(s, a, info) {
     else told = false;
     if (a.t === 'cannon') does.push('destroys the ' + hit);
     else if (a.t === 'convert') does.push('turns the ' + hit + ' to your side');
-    else if (a.t === 'pierce') does.push('jumps over ' + E.name(a.over) + ' and takes the ' + hit);
+    else if ((a.t === 'pierce' || a.t === 'vault') && a.cap) does.push('jumps over ' + E.name(a.over) + ' and takes the ' + hit);
+    else if (a.t === 'rampage' && a.cap) does.push('takes the ' + hit + ' by way of ' + E.name(a.mid));
+    else if (a.t === 'phase' && a.cap) does.push('passes over pieces and takes the ' + hit);
     else if (a.cap) does.push(a.ep ? 'takes the pawn en passant' : 'takes the ' + hit);
     if (a.promo) does.push('promotes to a ' + PNAME[a.promo]);
     if (st().check) does.push('gets out of check');
@@ -4478,9 +4734,9 @@ function solution(s, a, info) {
   }
   return ['Play ' + E.notation(s, a), cap1(does.slice(0, 2).join(' · ')), how];
 }
-/* an arrow from the piece to where the action lands, by way of a Leap's middle square */
+/* an arrow from the piece to where the action lands, by way of a Leap's or a Rampage's middle square */
 function arrowHtml(a) {
-  const p = [a.from, ...(a.t === 'leap' ? [a.mid] : []), a.to ?? a.target].map(fxPos), n = p.length - 1;
+  const p = [a.from, ...(a.t === 'leap' || a.t === 'rampage' ? [a.mid] : []), a.to ?? a.target].map(fxPos), n = p.length - 1;
   const toward = ([x, y], [x2, y2], by) => { const k = by / Math.hypot(x2 - x, y2 - y); return [x + (x2 - x) * k, y + (y2 - y) * k]; };
   const tip = toward(p[n], p[n - 1], 12), neck = toward(p[n], p[n - 1], 44);
   const wx = (neck[1] - tip[1]) * 0.6, wy = (tip[0] - neck[0]) * 0.6; // from the neck to a corner of the head
@@ -6284,7 +6540,7 @@ async function openInvite() {
   };
   if (G.mode !== 'online' || !ON.code) { show(); return; }
   // this tab still has another online game: leave it first (asking, if it isn't over), so the join form can show
-  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; newGame(true); show(); });
+  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; startGame(gameOpts(true), null); show(); });
 }
 function leaveOnline() {
   clearTimeout(joinTimer);
@@ -6459,6 +6715,7 @@ function openModeDialog() {
   D.optFlip.checked = !!set.flipEach;
   D.optSurge.checked = !!set.surge;
   D.optShuffle.checked = !!set.shuffle;
+  D.optDraft.checked = !!set.draft;
   for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
@@ -6610,26 +6867,39 @@ function bindEvents() {
     D.dmQuit.addEventListener('click', () => window.close());
     document.querySelector('.foot').textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
   }
-  for (const sc of [D.dlgMode, D.dlgConfirm]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
+  for (const sc of [D.dlgMode, D.dlgConfirm, D.dlgDraft]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
+  D.ddStd.addEventListener('click', () => setPicks(STD_PICKS));
+  D.ddRand.addEventListener('click', () => setPicks(randomPicks(Math.random)));
+  D.ddGo.addEventListener('click', draftGo);
+  D.ddCancel.addEventListener('click', () => closeDialog());
+  D.ddClose.addEventListener('click', () => closeDialog());
   D.moBot.addEventListener('click', () => showPane('bot'));
   D.moLocal.addEventListener('click', () => showPane('local'));
   D.moOnline.addEventListener('click', () => showPane('online'));
   for (const [button, mode] of [[D.startBot, 'bot'], [D.startLocal, 'local']]) {
     button.addEventListener('click', () => replaceFromMenu(button, () => {
+      // the choices take effect when the game starts: after the power draft, if it is on (cancelling it changes nothing)
+      const set = Object.assign({}, G.settings);
       if (mode === 'bot') {
         const diff = radioVal('diff', 'medium'), sc = radioVal('side', 'w');
-        G.settings.diff = DIFF[diff] ? diff : 'medium';
-        G.settings.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
-      } else G.settings.flipEach = D.optFlip.checked;
-      G.settings.surge = D.optSurge.checked;
-      G.settings.shuffle = D.optShuffle.checked;
+        set.diff = DIFF[diff] ? diff : 'medium';
+        set.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
+      } else set.flipEach = D.optFlip.checked;
+      set.surge = D.optSurge.checked;
+      set.shuffle = D.optShuffle.checked;
       const clock = radioVal('clock', 'off');
-      G.settings.clock = CLOCKS[clock] ? clock : 'off';
-      G.settings.flipped = false;
-      leaveOnline();
-      G.mode = mode;
+      set.clock = CLOCKS[clock] ? clock : 'off';
+      set.draft = D.optDraft.checked;
+      set.flipped = false;
       closeDialog();
-      newGame(true);
+      const go = (picks) => {
+        G.settings = set;
+        leaveOnline();
+        G.mode = mode;
+        startGame(gameOpts(true), picks);
+      };
+      if (set.draft) openDraft(mode, set.picks, go);
+      else go(null);
     }));
   }
   D.optName.addEventListener('change', () => { D.optName.value = cleanName(D.optName.value); });
@@ -6664,7 +6934,7 @@ function bindEvents() {
   D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
     leaveOnline();
     G.mode = 'bot';
-    newGame(true);
+    startGame(gameOpts(true), null);
     renderOnlinePane();
     D.moOnline.focus();
   }));
@@ -6696,6 +6966,7 @@ function bindEvents() {
       if (ui.promo) { e.preventDefault(); closePromo(); }
       else if (ui.tgt) { e.preventDefault(); cancelTargeting(); }
       else if (ui.sel >= 0) { e.preventDefault(); ui.sel = -1; render({ keepOrient: true }); }
+      else if (peekSq() >= 0) { e.preventDefault(); ui.peek = null; render({ keepOrient: true }); }
       else if (ui.tip) { e.preventDefault(); dropTip(); render({ keepOrient: true }); }
     }
   });
@@ -6710,6 +6981,7 @@ function start(data) {
   buildBoard();
   buildCard();
   buildGuide();
+  buildDraft();
   bindEvents();
   bindPuzzle();
   renderTheme();

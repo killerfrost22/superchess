@@ -88,7 +88,7 @@ async function startFromDialog(page, mode, o) {
   await page.click('#btn-mode');
   await page.click(mode === 'local' ? '#mo-local' : '#mo-bot');
   if (o.side) await page.click('#pane-bot label:has(input[name=side][value="' + o.side + '"])');
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle]]) {
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft]]) {
     if ((await page.isChecked(id)) !== on) await page.click(id);
   }
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
@@ -99,6 +99,15 @@ const move = async (page, a, b) => { await page.click('#sq-' + a); await page.cl
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hold = (page) => page.evaluate(() => sessionStorage.setItem('test.hold', '1'));
 const timed = (fen, clock, pw) => Object.assign(E.fromFEN(fen, pw || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock } });
+// a drafted position: each side's picks as 'AABAAB' (P N B R Q K; B = the draft power)
+const drafted = (fen, meters, w, b) => E.decode(E.encode(Object.assign(E.fromFEN(fen, meters || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock: null, pw: { w, b } } })));
+const DRAFT_NAMES = E.POWERS.filter((p) => !p.std).map((p) => p.name);
+const STD_NAMES = E.POWERS.filter((p) => p.std).map((p) => p.name);
+// the draft panel's choice per piece type, as letters
+const panelPicks = (page) => page.evaluate(() => 'PNBRQK'.split('').map((P) => document.querySelector('input[name=dr-' + P + ']:checked').value).join(''));
+const label = (page, sq) => page.getAttribute('#sq-' + sq, 'aria-label');
+const listNames = (page) => page.$$eval('#pc-list .nm', (els) => els.map((e) => e.textContent));
+const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const e = document.querySelector('.panel[data-side=' + sd + '] .picks'); return e.hidden ? '' : e.textContent; }));
 
 (async () => {
   const t0 = Date.now();
@@ -427,7 +436,233 @@ const timed = (fen, clock, pw) => Object.assign(E.fromFEN(fen, pw || { w: 0, b: 
   await step('The guide explains the game modes', async () => {
     const { ctx, page } = await open(browser, { tag: 'guide' });
     const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
-    check('a "Game modes" block on Power Surge, Shuffle start, Clocks and Puzzles', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Clocks:|Puzzles:', g);
+    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, Clocks and Puzzles', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|Clocks:|Puzzles:', g);
+    const d = await page.evaluate(() => ({ h: document.getElementById('draft-h').textContent, tag: document.getElementById('draft-h').tagName,
+      cards: [...document.querySelectorAll('#pgrid-draft .pcard')].map((c) => [c.querySelector('h4').textContent, c.querySelector('.pc-kind').textContent, c.querySelector('p').textContent]),
+      std: document.querySelectorAll('#pgrid .pcard').length, cap: document.getElementById('ex-capture').textContent }));
+    check('a "Draft powers" sub-section (h3) after the six standard cards', d.h === 'Draft powers' && d.tag === 'H3' && d.std === 6, d);
+    check('…with the six draft powers\' cards, names, costs and rules from the engine', JSON.stringify(d.cards) === JSON.stringify(E.POWERS.filter((p) => !p.std).map((p) => [p.name,
+      { P: 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' }[p.piece] + ' draft power · costs ' + p.cost, p.text])), d.cards);
+    check('the meter explainer counts the draft powers\' captures', d.cap === 'Capturing an enemy piece by any means (a move, en passant, Leap, Cannon or Pierce, and in a draft Step, Phase, Vault or Rampage) gives 1 more. Convert, Revive, Sidestep and Blink take no piece, so they give none.', d.cap);
+    await page.click('#rule-blink .rule-back');
+    check('a draft card\'s "Back to board" works', (await page.evaluate(() => document.activeElement.id)).startsWith('sq-'));
+    await ctx.close();
+  });
+
+  await step('Power draft against the bot: the switch, the panel, your picks and the bot\'s, remembered, Cancel changes nothing', async () => {
+    const { ctx, page } = await open(browser, { tag: 'draft-bot' });
+    await page.click('#btn-mode');
+    const snap = await page.locator('#game-opts').ariaSnapshot();
+    check('a "Power draft" switch, off, described', /switch "Power draft"/.test(snap) && !(await page.isChecked('#opt-draft')) &&
+      (await txt(page, '#opt-draft-d')) === 'Before each game, choose each piece’s power: its standard one or a draft one.', snap);
+    await page.keyboard.press('Escape');
+    // switching to two players with the draft, then cancelling it: the bot game stays as it was
+    await move(page, 'e2', 'e4');
+    await page.waitForFunction(() => /^Your move/.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    const before = (await saved(page)).history;
+    await startFromDialog(page, 'local', { draft: true });
+    check('the draft panel opens: White picks first', await page.isVisible('#dlg-draft') && (await txt(page, '#dd-title')) === 'White: choose your powers' && (await txt(page, '#dd-go')) === 'Pass to Black');
+    await page.keyboard.press('Escape');
+    const after = await saved(page);
+    check('Esc: the bot game, its mode and settings are untouched', !(await page.isVisible('#dlg-draft')) && after.mode === 'bot' && JSON.stringify(after.history) === JSON.stringify(before) &&
+      after.settings.draft === false && (await modeLabel(page)) === 'Medium bot', [after.mode, after.settings.draft]);
+    await startFromDialog(page, 'bot', { draft: true });
+    check('against the bot: "Choose your powers", Start game', (await txt(page, '#dd-title')) === 'Choose your powers' && (await txt(page, '#dd-go')) === 'Start game' &&
+      (await txt(page, '#dd-lead')) === 'For each piece, take its standard power or the draft one. The bot drafts its own at random; its picks show in its panel once the game starts.');
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#dd-list fieldset')].map((f) => [f.querySelector('legend').textContent, [...f.querySelectorAll('input')].map((i) => i.getAttribute('aria-label') + ' / ' + document.getElementById(i.getAttribute('aria-describedby')).textContent)]));
+    check('six piece types, each with its standard and draft power: name, cost and rule', rows.length === 6 && rows.every((r, i) => r[1][0] === STD_NAMES[i] + ', costs ' + E.POWERS[i].cost + ', standard / ' + E.POWERS[i].text &&
+      r[1][1] === DRAFT_NAMES[i] + ', costs ' + E.POWERS[i + 6].cost + ', draft / ' + E.POWERS[i + 6].text) && rows.map((r) => r[0]).join() === 'Pawn,Knight,Bishop,Rook,Queen,King', rows);
+    check('the standard set is chosen at first', (await panelPicks(page)) === 'AAAAAA');
+    await page.click('#dd-rand');
+    const r1 = await panelPicks(page);
+    let differs = r1 !== 'AAAAAA';
+    for (let i = 0; i < 5 && !differs; i++) { await page.click('#dd-rand'); differs = (await panelPicks(page)) !== 'AAAAAA'; }
+    check('Random picks a random set', differs && /^[AB]{6}$/.test(await panelPicks(page)));
+    await page.click('#dd-std');
+    check('Standard set picks the six standard powers', (await panelPicks(page)) === 'AAAAAA');
+    // the keyboard: arrows pick within a piece's row, Tab goes on to the next piece; focus stays in the panel
+    await page.focus('#dr-charge');
+    await page.keyboard.press('ArrowDown');
+    check('an arrow key picks Sidestep', await page.isChecked('#dr-sidestep'));
+    await page.keyboard.press('Tab');
+    check('Tab goes on to the knight\'s choice', (await page.evaluate(() => document.activeElement.id)) === 'dr-leap');
+    const seen = new Set();
+    for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); seen.add(await page.evaluate(() => document.getElementById('dlg-draft').contains(document.activeElement))); }
+    check('focus stays inside the draft panel', seen.size === 1 && seen.has(true));
+    await page.click('label:has(#dr-charge)');
+    await page.click('label:has(#dr-step)'); await page.click('label:has(#dr-vault)');
+    await page.click('#dd-go');
+    let s = (await states(page))[0];
+    check('the game starts with your picks for White, and the bot\'s random ones for Black', !(await page.isVisible('#dlg-draft')) && s.opt.pw.w === 'ABABAA' && /^[AB]{6}$/.test(s.opt.pw.b) && E.isStart(s), s.opt);
+    const bot = E.powersOf(s, 'b'), botDraft = 'PNBRQK'.split('').map((P) => bot[P]).filter((p) => !p.std).map((p) => p.name);
+    const shownPk = await picksShown(page);
+    check('both panels show the picks: yours, and the bot\'s in its panel', shownPk[0] === 'Draft: Step, Vault' && shownPk[1] === (botDraft.length ? 'Draft: ' + botDraft.join(', ') : 'Standard powers'), shownPk);
+    check('the header says Draft', (await modeLabel(page)) === 'Medium bot · Draft', await modeLabel(page));
+    check('the Powers card lists your set', (await listNames(page)).join() === 'Charge,Step,Convert,Vault,Pierce,Revive', await listNames(page));
+    const set = (await saved(page)).settings;
+    check('the settings remember the draft and your picks', set.draft === true && set.picks.you === 'ABABAA', set);
+    // New game: the draft panel again, your last picks chosen; Cancel keeps this game
+    await page.click('#btn-new');
+    check('New game opens the draft with your last picks', await page.isVisible('#dlg-draft') && (await panelPicks(page)) === 'ABABAA');
+    await page.click('#dd-cancel');
+    check('Cancel: the same game goes on', JSON.stringify((await states(page))[0]) === JSON.stringify(s) && (await states(page)).length === 1);
+    const seeds = new Set();
+    for (let i = 0; i < 4; i++) {
+      await page.click('#btn-new');
+      await page.click('#dd-go');
+      s = (await states(page))[0];
+      seeds.add(s.opt.pw.b);
+    }
+    check('each new game the bot drafts afresh', seeds.size > 1, [...seeds]);
+    await ctx.close();
+  });
+
+  await step('Power draft on one device: White picks, "Pass to Black", Black picks; clocks start with the game', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'draft-local' });
+    await startFromDialog(page, 'local', { draft: true, clock: '3+2' });
+    check('White picks first', (await txt(page, '#dd-title')) === 'White: choose your powers' && (await txt(page, '#dd-lead')) === 'For each piece, take its standard power or the draft one. Then pass the device to Black, who picks next.');
+    await page.click('label:has(#dr-sidestep)');
+    await page.click('#dd-go');
+    check('"Pass to Black": Black picks, from its own last picks', (await txt(page, '#dd-title')) === 'Black: choose your powers' && (await txt(page, '#dd-go')) === 'Start game' &&
+      (await panelPicks(page)) === 'AAAAAA' && (await page.evaluate(() => document.activeElement.id)) === 'dr-charge');
+    await page.click('label:has(#dr-blink)');
+    await page.clock.runFor(30000); // half a minute choosing
+    await page.click('#dd-go');
+    const s = (await states(page))[0];
+    check('the game has both sets', s.opt.pw.w === 'BAAAAA' && s.opt.pw.b === 'AAAAAB', s.opt.pw);
+    check('both panels show them', JSON.stringify(await picksShown(page)) === JSON.stringify(['Draft: Sidestep', 'Draft: Blink']), await picksShown(page));
+    check('the clocks start full with the game', (await clockOf(page, 'w')).t === '3:00' && (await clockOf(page, 'b')).t === '3:00' && (await clockOf(page, 'w')).run);
+    check('Two players · Draft · 3+2', (await modeLabel(page)) === 'Two players · Draft · 3+2', await modeLabel(page));
+    check('White\'s turn: the card lists White\'s set', (await listNames(page)).join() === 'Sidestep,Leap,Convert,Cannon,Pierce,Revive', await listNames(page));
+    await move(page, 'e2', 'e4');
+    check('Black\'s turn: Black\'s set', (await listNames(page)).join() === 'Charge,Leap,Convert,Cannon,Pierce,Blink', await listNames(page));
+    const set = (await saved(page)).settings;
+    check('the settings remember each side\'s picks', set.picks.w === 'BAAAAA' && set.picks.b === 'AAAAAB', set.picks);
+    await page.click('#btn-resign'); await page.click('#dc-ok');
+    await page.click('#btn-again');
+    check('Play again drafts again, with each side\'s last picks', await page.isVisible('#dlg-draft') && (await panelPicks(page)) === 'BAAAAA');
+    await page.click('#dd-go');
+    check('…then Black\'s', (await panelPicks(page)) === 'AAAAAB');
+    await page.click('#dd-go');
+    check('…and the new game keeps the clock', (await states(page)).length === 1 && (await states(page))[0].opt.clock.base === 180);
+    await ctx.close();
+  });
+
+  await step('Drafted powers on the board: the card, "Their power", labels, effects, Solve', async () => {
+    // White: Sidestep, Vault, Rampage, Blink; Black: Step
+    const pos = drafted('4k3/1p3ppp/2n5/8/4P3/8/P7/RQ2K3 w - - 0 1', { w: 10, b: 2 }, 'BAABBB', 'ABAAAA');
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-board' });
+    await page.click('#sq-e4');
+    check('a pawn shows its Sidestep', (await txt(page, '#pp-name')) === 'Sidestep' && (await txt(page, '#btn-use-lbl')) === 'Use Sidestep (1)', await txt(page, '#pp-name'));
+    await page.click('#btn-use');
+    check('Sidestep targets: d4 and f4', await label(page, 'd4') === 'd4, empty, Sidestep target' && await label(page, 'f4') === 'f4, empty, Sidestep target', [await label(page, 'd4'), await label(page, 'f4')]);
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.click('#sq-a1'); await page.click('#btn-use');
+    check('a Vault target says what it jumps', (await label(page, 'a3')) === 'a3, empty, Vault target, jumping over a2', await label(page, 'a3'));
+    await page.hover('#sq-a3');
+    check('pointing at it marks the piece it jumps', await page.evaluate(() => [...document.querySelectorAll('#bg i.scr')].length === 1));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.click('#sq-b1'); await page.click('#btn-use');
+    const rl = await page.$$eval('#hit .sq', (els) => els.map((e) => e.getAttribute('aria-label')).filter((l) => /Rampage target/.test(l)));
+    check('Rampage targets say their middle square', rl.length > 0 && rl.every((l) => /, Rampage target, by way of [a-h][1-8]$/.test(l)), rl.slice(0, 3));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    // "Their power": Black's knight, read-only
+    await page.click('#sq-c6');
+    check('tapping an opponent piece shows its power, read-only', (await txt(page, '#pp-kicker')) === 'Their power · Black knight on c6' && (await txt(page, '#pp-name')) === 'Step' &&
+      !(await page.isVisible('#btn-use')) && (await txt(page, '#pp-why')) === 'Only Black can use it.', [await txt(page, '#pp-kicker'), await txt(page, '#pp-name')]);
+    check('…and its square says so', (await label(page, 'c6')) === 'c6, black knight, its power shown', await label(page, 'c6'));
+    await page.click('#sq-c6');
+    check('tapping it again puts it away', !(await page.isVisible('#pc-piece')));
+    await page.click('#sq-e8');
+    check('the king\'s: Revive (Black kept it)', (await txt(page, '#pp-name')) === 'Revive');
+    await page.keyboard.press('Escape');
+    check('Esc puts it away', !(await page.isVisible('#pc-piece')));
+    // play a Vault and see its effect
+    await page.click('#sq-a1'); await page.click('#btn-use'); await page.click('#sq-a3');
+    let h = await states(page);
+    check('the Vault is played: Ra1–a3 over a2', h[1].last.t === 'vault' && h[1].last.over === E.sq('a2') && h[1].b[E.sq('a3')] === 'R', h[1].last);
+    check('…with its arc and the jumped square marked', await page.evaluate(() => !!document.querySelector('#fx .fx-arc') && !!document.querySelector('#fx .fx-screen')));
+    check('…and the log names it', /Vault Ra1–a3/.test(await txt(page, '#moves')), await txt(page, '#moves'));
+    // Black's Step
+    await page.click('#sq-c6'); await page.click('#btn-use');
+    check('Black\'s knight has Step', (await txt(page, '#pp-name')) === 'Step' && /Step target/.test(await label(page, 'd5')), await label(page, 'd5'));
+    await page.click('#sq-d5');
+    h = await states(page);
+    check('the Step is played', h[2].last.t === 'step' && h[2].b[E.sq('d5')] === 'n', h[2].last);
+    // White's Blink: Ke1 to g1 (two squares, no castling)
+    await page.click('#sq-e1'); await page.click('#btn-use');
+    await page.click('#sq-g1');
+    h = await states(page);
+    check('the Blink is played, with its rings', h[3].last.t === 'blink' && h[3].b[E.sq('g1')] === 'K' && await page.evaluate(() => !!document.querySelector('#fx .fx-land')), h[3].last);
+    await ctx.close();
+    // reduced motion: no effects
+    const rm = await browser.newContext({ reducedMotion: 'reduce' });
+    await rm.addInitScript(STUB);
+    const p2 = await rm.newPage();
+    await p2.goto(URL); await p2.waitForSelector('#sq-e2');
+    await seed(p2, saveData('local', [pos]));
+    await p2.click('#sq-a1'); await p2.click('#btn-use'); await p2.click('#sq-a3');
+    check('under reduced motion a Vault plays with no effect', (await states(p2)).length === 2 && await p2.evaluate(() => !document.querySelector('#fx g')));
+    await rm.close();
+  });
+
+  await step('Hint and Solve with a drafted set: a Rampage mate, its arrow bent at the middle square', async () => {
+    const pos = drafted('6k1/1p3ppp/8/8/8/8/8/1Q4K1 w - - 0 1', { w: 4, b: 0 }, 'AAAABA', 'AAAAAA');
+    const best = E.bestAction(pos, { depth: 5, timeMs: 1500, noise: 0 });
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-hint' });
+    await page.click('#btn-hint');
+    await page.waitForFunction(() => /^Try the /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    check('Hint: the queen, by its drafted power', (await status(page)) === 'Try the queen on b1 | Use its power, Rampage', await status(page));
+    await page.click('#btn-hint');
+    await page.waitForFunction(() => /^Play /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    const want = 'Play ' + E.notation(pos, best) + ' | Checkmate · choose ' + E.name(best.to) + ' to play it';
+    check('Solve: the Rampage and the mate', best.t === 'rampage' && (await status(page)) === want, [await status(page), want]);
+    const pts = await page.evaluate(() => { const p = document.querySelector('#arrow g:not(.edge) path:not(.head)'); return p ? p.getAttribute('d').split(/[ML]/).filter(Boolean) : []; });
+    check('its arrow is bent at the middle square', pts.length === 3 && await page.evaluate(() => document.getElementById('arrow').classList.contains('pw')), pts);
+    check('the target says its middle square', new RegExp('Rampage target, by way of ' + E.name(best.mid) + '$').test(await label(page, E.name(best.to))), await label(page, E.name(best.to)));
+    await page.keyboard.press('Enter');
+    const h = await states(page);
+    check('choosing it plays exactly that Rampage: checkmate', h[1] && h[1].last.t === 'rampage' && h[1].last.mid === best.mid && /^Checkmate — White wins/.test(await status(page)), await status(page));
+    await ctx.close();
+  });
+
+  await step('Phones: the draft panel and "Their power" fit 360 px in both themes, text at least 13 px, 44 px targets', async () => {
+    for (const theme of ['dark', 'light']) {
+      const { ctx, page } = await open(browser, { viewport: { width: 360, height: 740 }, theme, tag: 'draft-phone-' + theme });
+      await startFromDialog(page, 'local', { draft: true });
+      const m = await page.evaluate(() => {
+        const small = [];
+        for (const e of document.querySelectorAll('#dlg-draft *')) {
+          if (!e.getClientRects().length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (parseFloat(getComputedStyle(e).fontSize) < 13) small.push(e.textContent.trim().slice(0, 20));
+        }
+        const hs = [...document.querySelectorAll('#dlg-draft .dd-card, #dlg-draft button')].map((e) => e.getBoundingClientRect().height);
+        return { sw: document.documentElement.scrollWidth, dw: document.querySelector('#dlg-draft .dialog').scrollWidth - document.querySelector('#dlg-draft .dialog').clientWidth, small, minH: Math.min(...hs) };
+      });
+      check(theme + ': the draft panel has no sideways scroll', m.sw <= 360 && m.dw <= 0, m);
+      check(theme + ': no text under 13 px, every choice and button at least 44 px', m.small.length === 0 && m.minH >= 44, m);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-draft-360-' + theme + '.png') });
+      await page.click('label:has(#dr-step)');
+      await page.click('#dd-go');
+      await page.click('label:has(#dr-blink)');
+      await page.click('#dd-go');
+      await page.click('#sq-e8');
+      const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, card: document.getElementById('pp-name').getBoundingClientRect().bottom, vh: innerHeight }));
+      check(theme + ': "Their power" shows under the board, on the first screen', (await txt(page, '#pp-name')) === 'Blink' && r.sw <= 360 && r.card <= r.vh, r);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-their-power-360-' + theme + '.png') });
+      await ctx.close();
+    }
+  });
+
+  await step('A standard game: tapping an opponent piece shows no power; saves with drafted sets are refused online', async () => {
+    const { ctx, page } = await open(browser, { mode: 'local', states: [E.newGame()], tag: 'draft-std' });
+    await page.click('#sq-g8');
+    check('no "Their power" in a standard game', !(await page.isVisible('#pc-piece')) && (await label(page, 'g8')) === 'g8, black knight');
+    const st = E.newGame({ pw: { w: 'BBBBBB', b: 'AAAAAA' } });
+    await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
+    check('a saved online game with drafted powers is not resumed', (await modeLabel(page)) === 'Medium bot' && !(await states(page))[0].opt, await modeLabel(page));
+    await page.click('#btn-mode'); await page.click('#mo-online');
+    check('online: no Power draft switch', !(await page.isVisible('#opt-draft')));
     await ctx.close();
   });
 

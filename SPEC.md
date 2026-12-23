@@ -19,8 +19,9 @@ White moves first. On your turn you take exactly ONE action: a normal move, OR o
 ### Power meter
 - Each side has power 0..10 (cap 10). Both sides start the game with 1.
 - A turn spent on a normal move earns +1 after the move. A turn spent on a power earns nothing.
-- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon, Pierce) gives the capturer +1, on top
-  of the +1 for a normal move. So a normal capture earns +2, a capture by a power +1 (cap 10).
+- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon, Pierce, and the draft powers Step,
+  Phase, Vault and Rampage) gives the capturer +1, on top of the +1 for a normal move. So a normal capture earns +2, a
+  capture by a power +1 (cap 10).
 - Using a power spends its cost. You can only use a power you can afford.
 
 ### The six powers (one per piece type)
@@ -41,12 +42,34 @@ position decides, so both online pages and the bot always agree and an Undo can'
   then one mulberry32 step, as `bestAction`'s `seed` (§2);
 - the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
+### Game options (rules version 4, MODES.md)
+A game may switch on any of these; with none of them it is exactly the game above.
+- **Power Surge**: a turn spent on a normal move earns +2 instead of +1, and both sides start with 3. A power still earns
+  nothing; the capture bonus stays +1.
+- **Shuffle start**: the back-rank pieces start in a random order (bishops on opposite-coloured squares, the king between
+  the rooks, never the standard order), Black's mirroring White's file for file. No castling.
+- **Power draft**: before the game each side picks, for each piece type, its standard power or the draft power below.
+  Each piece type has exactly one power per side.
+- **Clock**: each side has a time budget plus an increment per action. A side whose clock reaches 0 loses (reason
+  `time`), unless the other side has only its king: then it is a draw.
+
+### The draft powers
+| Piece | Power | Cost | Effect |
+|---|---|---|---|
+| Pawn | **Sidestep** | 1 | Move one square directly left or right onto an empty square. No capture. A pawn move (it resets the 50-move clock) that sets no en passant square; a pawn sidestepping along its starting rank keeps its double step. |
+| Knight | **Step** | 1 | Move one square in any of the 8 directions, onto an empty square or capturing an enemy non-king piece there. |
+| Bishop | **Phase** | 2 | Move along one diagonal past at least one piece of either colour (kings included), landing on an empty square or capturing an enemy non-king piece on the landing square. Friends and kings are only passed over; enemies may be passed over or taken. So only squares a normal bishop move can't reach. |
+| Rook | **Vault** | 2 | Jump over the piece orthogonally next to the rook (either colour, kings included) to the square directly beyond it, which must be empty or hold an enemy non-king piece (captured). |
+| Queen | **Rampage** | 4 | Two queen moves in one turn: the first ends on an empty square, the second on an empty square or capturing an enemy non-king piece. Only final squares one normal queen move can't reach on the current board (pins and check aside), never the start square. One action per final square: its middle square is the first that works, looking up, down, right, left, up-right, up-left, down-right, down-left (towards rank 8 is up), nearer squares first. |
+| King | **Blink** | 2 | Move to an EMPTY square exactly two squares away (Chebyshev distance 2), never into check, even out of check. No capture. It ends both of that side's castling rights. Not a pawn move or capture, so the 50-move count goes on. |
+
 ### Check, mate, draws
 - Check is defined by normal attacks only (pawn diagonals, knight jumps, sliding lines, king adjacency).
   Powers never capture or target a king.
 - Any action (move or power) that leaves your own king in check is illegal.
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
-- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge), no Convert and no Revive → draw.
+- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge and Sidestep), no Convert and no
+  Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back).
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
@@ -86,14 +109,16 @@ State (plain JSON-able object, treated as immutable by callers):
   last: Action | null,  // the action that produced this state
   end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign'|'time' } // resignation ('1/2-1/2' when both resigned at
                         // once, online) or a time-out (flag)
-  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc } }   // game options (MODES.md); only present when one is on
+  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, pw?: { w: 'AAAAAA', b: 'AAAAAA' } }
+                        // game options (MODES.md); only present when one is on, keys in this order
 }
 ```
-`opt` (MODES.md A, engine part): absent in a standard game, so its state and encoding are exactly rules version 3's.
+`opt` (MODES.md A): absent in a standard game, so its state and encoding are exactly rules version 3's.
 `surge`: a normal move earns +2 instead of +1 and both sides start with 3 (MODES.md B). `shuffle`: the game started from a
-shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base and increment in
-seconds, stored for the page, which runs the clocks (MODES.md E). The page does not offer these options yet, and it
-refuses a state that uses them or ended on time (from a peer or a save) until online `v:5`.
+shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base (1..36000) and increment
+(0..600) in seconds, stored for the page, which runs the clocks (MODES.md E). `pw`: the power draft (MODES.md D), one
+letter per piece type in the order P N B R Q K for each side, `A` for the standard power and `B` for the draft one; present
+only when some letter is `B` (an all-`A` `pw` decodes away). `decode` rejects any other key or shape.
 
 Actions (plain objects):
 ```js
@@ -104,7 +129,17 @@ Actions (plain objects):
 { t:'cannon', from /*rook*/,   target }
 { t:'pierce', from /*queen*/,  over /*screen square*/, to, cap:true }
 { t:'revive', from /*king*/,   to /*empty square next to it*/, piece:'N'|'B'|'R'|'Q' }
+// the draft powers (opt.pw)
+{ t:'sidestep', from, to }
+{ t:'step',    from, to, cap?:true }
+{ t:'phase',   from, to, cap?:true }
+{ t:'vault',   from /*rook*/,  over /*the jumped square*/, to, cap?:true }
+{ t:'rampage', from /*queen*/, mid /*the first move's square*/, to, cap?:true }
+{ t:'blink',   from, to }
 ```
+A Vault's `over` and a Rampage's `mid` follow from the board, like a Pierce's `over`: `isLegal` matches them when the
+query gives them and ignores them when it leaves them out; `apply` and `notation` work them out. A Leap's `mid` is part of
+the action (each path is its own action).
 Promotion: `legalActions` returns one action per promotion piece (Q, R, B, N).
 Revive: `piece` is the uppercase type letter for both colours (like `promo`). `apply` and `notation` take the piece from
 the position (§1), whatever the action says; `isLegal` matches by t/from/to.
@@ -112,10 +147,18 @@ A saved state's `last` may still be a v2 `{ t:'swap', from, target }` (or v1 `wa
 `notation` names it ("Swap Ke1↔g1"), but it is never generated or applied.
 
 Functions on `api`:
-- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}`; `MAXP` = 10
-- `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, text}` — display names/rules text (short, plain).
-- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, clock }`, each optional; no opts → the standard game.
-  `shuffle` with a `seed` (number or string) is deterministic; without one it is random.
+- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10, sidestep:1, step:1, phase:2, vault:2, rampage:4,
+  blink:2}`; `MAXP` = 10
+- `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, std, text}` — display names/rules text (short,
+  plain): the six standard powers (`std: true`), then the six draft ones (`std: false`), each in the order P N B R Q K.
+- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, clock }`, each optional; no opts → the standard game.
+  `shuffle` with a `seed` (number or string) is deterministic; without one it is random. `pw = {w, b}`: each side a
+  6-letter `A`/`B` string (P N B R Q K) or a map such as `{P:'sidestep', Q:'rampage'}`; a missing piece or side gets the
+  standard power. Anything else (other letters, unknown keys, a power of another piece) throws.
+- `powersOf(state, side?)` → `{P, N, B, R, Q, K}`: the `POWERS` entries of that side ('w' | 'b', default the side to move).
+- `isStart(state)` → whether the state is the starting position of a game with its own `opt`: the standard back rank, or
+  with `shuffle` a valid shuffled one; pawns; both meters 1 (3 with Surge); castling `KQkq` (none when shuffled); no en
+  passant square, captures, `last` or `end`; ply and the 50-move count 0; White to move.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
 - `apply(state, action)` → new state (does not mutate input). Assumes legality.
@@ -127,6 +170,8 @@ Functions on `api`:
   `'time'`, unless the other side has only its king, then `'1/2-1/2'`.
 - `notation(stateBefore, action)` → short text. Normal moves in SAN-like form ("e4", "Nxf7", "O-O", "exd6", "e8=Q", "+"/"#" suffix).
   Powers: "Charge e4–e6", "Leap Nb1–c3–e4", "Leap Nb1–c3×e4", "Convert Bc4→d5", "Cannon Ra1×a5", "Pierce Qd1×d7", "Revive Ke1→Nd2" (+ "+"/"#" suffix when it gives check/mate).
+  Draft powers: "Sidestep e4–d4", "Step Nf3–g4" / "Step Nf3×g4", "Phase Bc1–g5" / "Phase Bc1×g5", "Vault Ra1–a3" /
+  "Vault Ra1×a3", "Rampage Qd1–d4–h8" / "Rampage Qd1–d4×h8", "Blink Ke1–g1".
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
@@ -137,9 +182,10 @@ Functions on `api`:
 - `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
-  (normal, en passant, Leap, Cannon, Pierce; Leap ones only in its first two plies, since a capturing Leap costs only 1
-  net and chains of them run long), Convert, Revive (only in its first two plies, onto the first square next to the king
-  the enemy doesn't attack) and queen promotions (Charge ones too), move ordering (MVV-LVA, promotions, Revive after the
+  (normal, en passant, Leap, Cannon, Pierce, Step, Phase, Vault, Rampage; Leap and Rampage ones only in its first two
+  plies, one per target square, since chains of them run long), Convert, Revive (only in its first two plies, onto the
+  first square next to the king the enemy doesn't attack) and queen promotions (Charge ones too), never a Sidestep or a
+  Blink, which take nothing; move ordering (MVV-LVA, promotions, Revive after the
   captures, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
   positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square
@@ -155,6 +201,25 @@ Functions on `api`:
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
 Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0`.
+
+Puzzles (MODES.md G):
+- `forcedWin(state, n)` → `{ win, moves }`: every first action of the side to move that forces checkmate or a
+  stalemate-win within n of its own actions (n ≥ 1) against any defence. After each action, a side to move with no legal
+  action has lost; otherwise the 50-move rule or insufficient material is a draw, which is no win. A Revive brings back
+  the real piece (§1). Two Leap paths to one square are two actions. A finished state gives `{ win:false, moves:[] }`.
+  It takes milliseconds for n ≤ 2 and tens of milliseconds for n = 3 on positions from games.
+- `defence(state, n)` → Action | null: the side to move's reply to an attacker with n actions left: the one after which
+  the attacker needs the most actions to force the win (winning outright beats a draw, which beats lasting past n, which
+  beats losing sooner), ties broken by the defender's quiescence evaluation, then by generation order. `null` when the
+  game is over.
+- `makePuzzle({ seed, timeMs = 8000, n })` → `{ n, st, sol, title, hint } | null`: the bot plays itself from the standard
+  start (depth 2, noise 40, seeded), and after each turn the positions the side to move's actions would leave (all of
+  them for n = 1, a seeded sample of 6 for n = 2) are tried. The first with a forced win in exactly n (no faster one), a
+  single first move (by the position it leaves) and a power among the attacker's moves in the line is the puzzle: `st`
+  its encoded state, `sol` the notations of the attacker's moves against `defence()`, `title` "Mate in n: …" (or "Win
+  in n: …" for a stalemate-win) after the line's power, `hint` "Start with your knight." Deterministic for a seed; `null`
+  once `timeMs` passes. It calls `bestAction`, so it resets that instance's remembered game line: run it in an engine of
+  its own.
 
 ## 3. Page (`index.html`, one file)
 
