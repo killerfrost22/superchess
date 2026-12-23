@@ -3000,7 +3000,8 @@ function takeCandidate(c, via) {
   ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = c.s;
   if (seating) {
     if (!twin && !ON.opp) ON.opp = c.key;
-    ON.slow = false; ON.full = false; ON.oppSeen = true; clearTimeout(joinTimer);
+    // a friend has been seen, unless this is a seat of this page's own coming back to a game nobody had joined yet
+    ON.slow = false; ON.full = false; ON.oppSeen = !twin || !!(c.opp || ON.opp); clearTimeout(joinTimer);
   }
   if (!twin) {
     const nm = cleanName(c.name);

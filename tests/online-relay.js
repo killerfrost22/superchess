@@ -481,6 +481,39 @@ async function linkRace() {
 }
 
 /* ======================================================================
+   The host comes back with the code before anyone joined: it is still the host waiting for a friend, who gets the code
+   (not "Your friend is away"), and the pane still says how to send it.
+   ====================================================================== */
+async function comeBack() {
+  const L = 'come back', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers);
+  const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+  await A0.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); return; }
+  await A1.click('#on-done');
+  await A1.close();
+  await clickMove(A0, 'e2', 'e4'); // the bot game is the latest save: a new tab doesn't resume the online game
+  await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+  await A2.goto(base + '?join=' + code);
+  await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  const share = 'Share code ' + code + ' — waiting for your friend';
+  check(L + ': back as the host: "' + share + '"', await until(A2, (s) => document.getElementById('st-msg').textContent === s, share, 12000), await statusLine(A2));
+  if (await A2.evaluate(() => document.getElementById('dlg-mode').hidden)) await openOnline(A2);
+  check(L + ': and the pane says how to bring the friend in', await until(A2, () => {
+    const el = document.getElementById('on-help');
+    return !el.closest('[hidden]') && el.textContent === 'Send your friend the code or the link. They can join now or later.';
+  }, null, 3000), await helpShown(A2));
+  noErrors(errs, L);
+  await ca.close();
+}
+
+/* ======================================================================
    Two pages that share only one broker still meet: A can't reach the first broker at all.
    ====================================================================== */
 async function split() {
@@ -686,7 +719,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;
