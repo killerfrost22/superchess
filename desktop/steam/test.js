@@ -273,6 +273,11 @@ step('achievements', () => {
     ['two players, mate after a hint', save([before, mate], { mode: 'local', hinted: true }), ['TWO_PLAYERS']],
     ['two players, a power', save([start, after('leap', 'b')], { mode: 'local' }), []],
     ['two players, resigning', save([start, E.resign(start, 'w')], { mode: 'local' }), []],
+    // a solved puzzle ends in mate or a stalemate win, against the engine: it earns nothing, not even Over the Board
+    ['a solved puzzle', save([before, mate], { mode: 'puzzle' }), []],
+    ['a puzzle solved with a power', save([before, { ...mate, last: { ...mate.last, t: 'charge' } }], { mode: 'puzzle' }), []],
+    ['the bot runs out of time', save([start, E.flag(start, 'b')]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_NO_POWERS']],
+    ['running out of time against the bot', save([start, E.flag(start, 'w')]), []],
   ];
   for (const t of powers) cases.push(['using ' + t, save([start, after(t, 'b')]), ['USE_' + t.toUpperCase()]]);
   for (const [name, s, want] of cases) {
@@ -297,6 +302,7 @@ step('rich presence', () => {
     ['against Easy', { mode: 'bot', settings: { diff: 'easy' } }, 'Playing against the Easy bot'],
     ['against Hard', { mode: 'bot', settings: { diff: 'hard' } }, 'Playing against the Hard bot'],
     ['two players', { mode: 'local', settings: {} }, 'Playing with two players on one device'],
+    ['puzzles', { mode: 'puzzle', settings: { diff: 'hard' } }, 'Solving puzzles'],
   ]) check(name + ': "' + want + '"', shown(save) === want, shown(save));
 });
 

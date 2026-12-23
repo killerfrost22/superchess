@@ -56,8 +56,9 @@ Are Notarized" once they are (see [Not done yet](#not-done-yet)).
 
 ## 4. Steam Cloud
 
-The game keeps each Steam account's save in one file, so Steam Cloud works without code. On the
-[Steam Cloud](https://partner.steamgames.com/doc/features/cloud) page set a quota of 1 MB and 10 files per user, then add:
+The game keeps each Steam account's save in one file (the game in progress, the theme and the solved puzzles), so Steam
+Cloud works without code. On the [Steam Cloud](https://partner.steamgames.com/doc/features/cloud) page set a quota of 1 MB
+and 10 files per user, then add:
 
 | Root | Subdirectory | Pattern | OS | Recursive |
 |---|---|---|---|---|
@@ -99,8 +100,11 @@ publish: until you do, the game can't unlock any. On the store page, tick Steam 
 `npm run make-art` draws both pictures each one needs, earned and not yet earned (`_locked`), in `dist/steam/achievements/`.
 To change a name or text, change it in `steam/achievements.js` too.
 
-For rich presence, what friends see next to the player's name, upload `steam/rich_presence_english.vdf` under
-**Community > Rich Presence**. [Valve's test page](https://steamcommunity.com/dev/testrichpresence) shows the result.
+A solved puzzle earns no achievement, not even Over the Board.
+
+For rich presence, what friends see next to the player's name ("Playing against the Hard bot", "Playing with two players
+on one device", "Solving puzzles"), upload `steam/rich_presence_english.vdf` under **Community > Rich Presence**.
+[Valve's test page](https://steamcommunity.com/dev/testrichpresence) shows the result.
 
 ## 6. Controllers
 

@@ -90,7 +90,7 @@ async function fileFollows(page, dir, player) {
   const end = Date.now() + 3000;
   while (Date.now() < end) {
     const game = await stored(page), file = readSaveFile(dir, player);
-    if (file && file.v === 1 && file.game === game) return true;
+    if (file && file.v === 2 && file.game === game) return true;
     await page.waitForTimeout(50);
   }
   return false;
@@ -314,6 +314,37 @@ async function saveSuite(target) {
       check('the same game is on the board', (await stored(page)) === before && /white pawn/.test(await label(page, 'd4')), await label(page, 'd4'));
       check('the damaged file is kept as powerchess.json.bad', fs.readFileSync(saveFile(dir) + '.bad', 'utf8') === damaged);
       check('a good file takes its place', await fileFollows(page, dir), readSaveFile(dir));
+    });
+
+    await step(target.name + ': solved puzzles follow the player', async () => {
+      const PZ = 'powerchess.puzzles', solved = (ids) => JSON.stringify({ v: 1, solved: ids, mine: [] });
+      const puzzles = () => page.evaluate((k) => localStorage.getItem(k), PZ);
+      const progress = async () => {
+        await page.click('#btn-mode');
+        await page.click('#mo-puzzle');
+        const t = await page.textContent('#pz-progress');
+        await page.keyboard.press('Escape');
+        return t;
+      };
+      await app.close();
+      app = null;
+      writeSaveFile(dir, { v: 2, game: twoPlayers('c2c4'), theme: null, puzzles: solved(['w1-01', 'w2-03']) });
+      await open();
+      check('the file\'s solved puzzles are in localStorage', (await puzzles()) === solved(['w1-01', 'w2-03']), await puzzles());
+      const listed = await progress();
+      check('the puzzle list counts them', listed === '2 of 30 solved', listed);
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [PZ, solved(['w1-01', 'w2-03', 'h-01'])]);
+      const end = Date.now() + 3000;
+      while (Date.now() < end && (readSaveFile(dir) || {}).puzzles !== solved(['w1-01', 'w2-03', 'h-01'])) await page.waitForTimeout(50);
+      check('a newly solved puzzle goes into the file', (readSaveFile(dir) || {}).puzzles === solved(['w1-01', 'w2-03', 'h-01']), readSaveFile(dir));
+      // a version 1 file (from before puzzles) says nothing about them: this computer keeps its own
+      await app.close();
+      app = null;
+      writeSaveFile(dir, { v: 1, game: twoPlayers('c2c4', 'e7e5'), theme: null });
+      await open();
+      check('a version 1 file brings back its game', /black pawn/.test(await label(page, 'e5')), await label(page, 'e5'));
+      check('and keeps the solved puzzles', (await puzzles()) === solved(['w1-01', 'w2-03', 'h-01']), await puzzles());
+      check('the file becomes version 2 with them', await fileFollows(page, dir) && readSaveFile(dir).puzzles === solved(['w1-01', 'w2-03', 'h-01']), readSaveFile(dir));
     });
 
     await step(target.name + ': no console or page errors with save files', async () => {
