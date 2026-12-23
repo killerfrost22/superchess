@@ -41,14 +41,15 @@ including exact edge cases, are in [SPEC.md](SPEC.md).
 
 ## Game modes
 
-Turn these on under **Game options** in the mode menu. They combine freely.
+Turn these on under **Game options** in the mode menu, against the bot, on one device or when you create an online game.
+They combine freely.
 
 - **Power Surge**: each normal move earns 2 power instead of 1, and both sides start with 3.
 - **Shuffle start**: the back-rank pieces start in a random order, the same for both sides. No castling.
 - **Power draft**: before the game each player picks, for each piece type, its standard power or a draft one. The bot
-  drafts at random; on one device White picks, then passes to Black.
+  drafts at random; on one device White picks, then passes to Black; online each player picks on their own screen.
 - **Clocks**: 3+2, 5+3 or 10+5 (minutes each, plus seconds added after every action). Run out of time and you lose,
-  unless your opponent has only its king.
+  unless your opponent has only its king. Online, if your friend leaves with their time run out, you can claim the win.
 
 | Piece  | Draft power | Cost | Effect |
 |--------|-------------|------|--------|

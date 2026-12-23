@@ -8,8 +8,8 @@ artifact (its live room and saved games) and on any http(s) copy of the page, su
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
 Read these first:
-- `SPEC.md`: the rules (version 3, and version 4's game options and draft powers), the engine API, the page behaviour
-  and the online protocol. It is the source of truth for the rules.
+- `SPEC.md`: the rules (version 4: version 3 plus the game options and draft powers), the engine API, the page behaviour
+  and the online protocol (`v:5`). It is the source of truth for the rules.
 - `MODES.md`: the game modes (rules version 4): what was asked for, and notes on how each part was built.
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
@@ -69,19 +69,26 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
 
-### Online protocol (version 4)
+### Online protocol (version 5)
 - **Seats**: each seat has an ECDSA P-256 key pair (Web Crypto) and signs every update; each page locks its opponent's
   public key once (a host the first guest, a guest the host that seats it). Only that key, or another tab of the same
   seat, moves the game on; anyone else with the code only watches.
 - **Two transports**, both carrying the same game:
-  - live room presence: `{pc:{v:4, code, role:'host'|'guest', name, key, g, s, side, st, opp, sig}}`;
-  - a saved-game doc at `games/<CODE>`: `{v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t}`.
-- **Adopt rule**: from the opponent only its own actions for its own side since the state the page holds (`s + 1`, or
-  an action and a resignation at `s + 2`), or a fresh new game (`g + 1` or `+ 2`); from another tab of the same seat,
-  anything newer. At the same `g`/`s`, only a crossing with this page's last action: a resignation beats a move, and two
-  resignations make a draw. SPEC.md §4 has every case.
+  - live room presence: `{pc:{v:5, code, role:'host'|'guest', name, key, g, s, side, st, clk?, pre?, dr?, ready?, opp, sig}}`;
+  - a saved-game doc at `games/<CODE>`: `{v:5, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side,
+    key}, guest:{name, key}|null, t}`.
+  `st` carries the game options (`opt`), `clk` a timed game's clocks, `pre` a draft, `dr` with `ready` a seat's picks in
+  it; all of them are signed: `['pc', 5, code, role, side, g, s, opp, clk, pre, dr, st]`.
+- **Every game of a code starts the same way on both pages**: game `g` is `newGame({...the code's options, seed: CODE +
+  '/' + g, pw: each player's picks on their side})`, so a new game is accepted only if it is exactly that start.
+- **Adopt rule**: from the opponent only its own updates for its own side since the state the page holds (an action, its
+  resignation or its own time-out at `s + 1`, or an action and a resignation at `s + 2`), a claim of the win on this
+  page's time only if this page's own clock agrees, a draft's picks, the host's build of a drafted game, or that fresh new
+  game (`g + 1` or `+ 2`); from another tab of the same seat, anything newer. At the same `g`/`s`, only a crossing with
+  this page's last update: a resignation beats a move, two resignations make a draw, a time-out beats a resignation, a
+  claim gives way to a move or resignation, and of two new games the host's stands. SPEC.md §4 has every case.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
-  show a mismatch message instead of playing. MODES.md plans `v:5`.
+  show a mismatch message instead of playing.
 
 ## Build and test
 
@@ -123,6 +130,7 @@ The suites that `npm test` runs:
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
+| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings). |
 | `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped and silent connections, a network that reaches no broker, invite links, including a host opening their own, and a host coming back to its game with the code). |
 
 How the browser tests work:
@@ -135,6 +143,7 @@ How the browser tests work:
   works where it does.
 - `tests/mock-claude.js` injects a fake `window.claude` for the online tests, configured by the page's
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
+  `__mock.injectHere(id, presence)` / `__mock.removeHere(id)` add or drop a peer that only that page sees.
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
   the same change.
 
@@ -225,8 +234,11 @@ partner site; keep its paths, launch options, achievements and commands in step 
 - **Steam release**: needs a Steamworks app and macOS signing and notarization; `desktop/STEAM.md` lists what is left. Only
   the macOS build has been run. The Windows and Linux builds are made and checked on a Mac, but have never been started.
   Nothing has run on a Steam Deck, with a real controller or against the real Steam.
-- **Game modes (MODES.md)**: the engine supports Power Surge, shuffled start and time-outs. Still to build: the page's
-  options and clocks, the power draft, puzzles and online protocol `v:5`.
+- **Online clocks** (SPEC.md §4 Clocks): each page trusts the other side's published time, capped at what it had plus the
+  increment, so a slow network costs the receiver. A page that comes back after a claim of the win that was too early for
+  its own clock plays on, and the two pages differ until its next action crosses the claim (which gives way). A seat ring
+  saved before v:5 has no `o`, so a host coming back with it checks the friend's game against a standard start.
+- **Steam store page**: `desktop/STORE.md`, its screenshots and the trailer predate the game modes and puzzles.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a
   resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.
 - **Live room stopped for good**: when one page's live room stops for good (say its access was revoked), the other page

@@ -1,11 +1,12 @@
 # Power Chess — game modes (rules version 4)
 
-**Status.** Built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D), timed
-games (E) and the mode dialog and header (H) in the engine and the page for bot and two-player games, and puzzles (G).
-The engine suites are `tests/modes-engine.js` (options, draft, `isStart`), `tests/edge-engine.js` (each draft power),
+**Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
+timed games (E), online play with options on protocol `v:5` (F), puzzles (G), and the mode dialog and header (H). The
+engine suites are `tests/modes-engine.js` (options, draft, `isStart`), `tests/edge-engine.js` (each draft power),
 `tests/fuzz-engine.js` (random draft sets against a reference) and `tests/puzzles-engine.js`; the page suites
-`tests/modes-page.js` (options, clocks, draft) and `tests/puzzles-page.js`. SPEC.md §1–3 describe what was built; the
-notes under each section below record the choices this file left open. Online (F) is the one part still to build.
+`tests/modes-page.js` (options, clocks, draft), `tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks,
+claims and the draft online). SPEC.md §1–4 describe what was built; the notes under each section below record the choices
+this file left open.
 
 Adds five options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
@@ -101,9 +102,9 @@ Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt
   its own time-out (it publishes the flagged state). If the opponent has left (no presence) and their clock has run out
   locally by more than 5 s, offer "Claim the win".
 
-Built as (bot and two players): `clock: {w, b, at}` in the save; a clock already out when the page opens ends the game at
-once. The confirm dialogs that pause the clock are the resign and new-game ones. The draws on time read "White ran out of
-time — a draw, as Black has only its king".
+Built as: `clock: {w, b, at}` in the save; a clock already out when the page opens ends the game at once. The confirm
+dialogs that pause the clock (bot and two players) are the resign and new-game ones. The draws on time read "White ran out
+of time — a draw, as Black has only its king". Online, see F's notes.
 
 ## F. Online with options (protocol v:5)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
@@ -116,6 +117,26 @@ time — a draw, as Black has only its king".
   and publishes it with `g+1` (`pre` cleared). Rematch keeps each player's picks (they follow the player when sides swap)
   and offers "Re-draft" too.
 - Clock fields in presence: `clk: {w: msLeft, b: msLeft}` as of the published move.
+
+Built as (SPEC.md §4 has every rule):
+1. Every game of a code starts the same way on both pages: game `g` is `newGame({surge, shuffle, clock, seed: CODE + '/'
+   + g, pw})`, the code's options never change, and each player's picks follow them to their side. So a new game
+   (Rematch, or a draft's build) is accepted only if it is exactly that start: other options, another shuffle or not a
+   start is refused. This also makes a Rematch pressed on both pages at once the same game.
+2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 5, code, role, side, g, s, opp, clk,
+   pre, dr, st]`. Fields that don't apply are left out, never sent as `null` or `false`.
+3. Clocks: each page times its own side; nothing runs before White's first action or, on the host's page, before the
+   friend turns up; nothing pauses online. The receiver takes the other side's time from `clk`, capped at what that side
+   had plus the increment, so a slow network costs the receiver, not the sender.
+4. Claim the win shows once the opponent is out of the live room and its clock has been at 0 here for more than 5 s. A
+   claim counts on the claimed page only if its own clock agrees; a page that comes back after a claim too early for its
+   clock plays on, and its next action crosses the claim, which gives way. A time-out of the side to move beats the other
+   side's resignation when they cross.
+5. Draft: the host's build at `g + 1` is taken only with exactly both players' published picks. The saved game holds one
+   seat's picks at a time, and a ready page writes its picks back until the game is built, so a draft works without the
+   live room too. A finished game of a drafted code also offers **Re-draft**; when a Rematch and a Re-draft cross, the
+   host's stands.
+6. The seat ring keeps each code's options (`o`) and `draft`, so a host coming back can check the friend's game.
 
 ## G. Puzzles (separate mode)
 - A "Puzzles" choice in the mode dialog. Puzzles use the standard powers set, no surge, no shuffle.
@@ -150,6 +171,6 @@ after Show solution isn't ticked. Hint names the piece first (with the puzzle's 
 - "How the powers work" adds a "Draft powers" sub-section with the six option-B powers, and a short "Game modes" block
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
 
-Built as: the options sit in the bot and two-player panes (online comes with F). The summary keeps the order Surge ·
-Shuffle · Draft · clock and is cut with an ellipsis on phones, where the full text stays in the button's label. In a
-puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
+Built as: the options sit in the bot and two-player panes and the online Create a game box. The summary keeps the order
+Surge · Shuffle · Draft · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on phones, where the
+full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.

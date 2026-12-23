@@ -1,4 +1,8 @@
-# Power Chess — spec (rules version 3)
+# Power Chess — spec (rules version 4)
+
+Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
+**power draft** with six more powers, and clocks (§1 "Game options"); with none of them a game is exactly version 3's,
+down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
 
 Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
 the start of every turn), and both sides start with 1. King Royal swap → **Revive**. Online protocol `v:4`.
@@ -9,7 +13,7 @@ that delivers it (was a draw).
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side spends **power** (an energy meter, 0–10) to use them. Play vs a bot, two players on one
-device, or online with a friend.
+device, or online with a friend, or solve puzzles.
 
 ## 1. Rules
 
@@ -356,30 +360,33 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   which skips buttons, stays inside): four choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
-  3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
+  3. **Online with a friend** — your name (saved), Create game (with the game options) → shows a 4-letter code to share;
+     or Join with a code.
   4. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below).
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
-- **Game options** (MODES.md), a group under Play the bot and Two players: switches "Power Surge" ("Each normal move earns 2
-  power instead of 1, and both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the
-  same for both sides. No castling.") and "Power draft" ("Before each game, choose each piece’s power: its standard one or a
-  draft one."), and "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every action."). The
-  switches are checkboxes with `role="switch"`. The choices are remembered and take effect when a game starts from the
-  dialog; New game and Play again keep the game's options, with a fresh shuffle (and draft) each time. A Surge game's
-  first-turn hint and not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
+- **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
+  host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and
+  both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
+  castling.") and "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one."), and
+  "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every action."). The switches are
+  checkboxes with `role="switch"`. The choices are remembered and take effect when a game starts from the dialog; New game
+  and Play again keep the game's options, with a fresh shuffle (and draft) each time. A Surge game's first-turn hint and
+  not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
 - **Clocks**: in a timed game each player panel shows that side's time left after its meter: `m:ss`, with tenths under
   10 s ("0:09.7"); the running clock has a brass frame, and under 20 s its digits (and its frame, while running) turn red.
   It is a `role="timer"` with no live region: screen readers read a hidden line ("White’s clock: 3 minutes, running").
   The side to move's clock runs from the start of the game, the bot's thinking included, and the mover gets the increment
-  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open, and once the game
-  is over. A clock reaching 0 ends the game with `E.flag`: "You ran out of time — Medium bot wins", "Medium bot ran out of
-  time — you win", "Black ran out of time — White wins", or a draw against a lone king ("White ran out of time — a draw, as
-  Black has only its king", "You ran out of time — a draw, as the bot has only its king"). An action that arrives after
-  the time ran out flags instead. A page coming back into view brings its clocks up to date at once. When stacked, the
-  card of a selected piece takes your panel's place, so it shows your time too ("2:41 left", read as "White’s clock: 2
-  minutes 41 seconds"), except while it shows the other side's power.
-- **Power draft**: with the switch on, every new game opens the draft panel (a focus-trapped modal) before it starts: for
-  each piece type a radio row of its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or
-  stacked on phones, with "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
+  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open (never online, §4
+  Clocks), and once the game is over. A clock reaching 0 ends the game with `E.flag`: "You ran out of time — Medium bot
+  wins", "Medium bot ran out of time — you win", "Black ran out of time — White wins", or a draw against a lone king
+  ("White ran out of time — a draw, as Black has only its king", "You ran out of time — a draw, as the bot has only its
+  king"). An action that arrives after the time ran out flags instead. A page coming back into view brings its clocks up
+  to date at once. When stacked, the card of a selected piece takes your panel's place, so it shows your time too ("2:41
+  left", read as "White’s clock: 2 minutes 41 seconds"), except while it shows the other side's power.
+- **Power draft** (online, each player picks on their own screen and presses **Ready**: §4 Power draft): with the switch
+  on, every new game opens the draft panel (a focus-trapped modal) before it starts: for each piece type a radio row of
+  its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or stacked on phones, with
+  "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
   ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
   same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
   who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**). The
@@ -443,6 +450,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
+  An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
+  each seat in `powerchess.seats` its code's options (`o`) and `draft`.
 
 ## 4. Online protocol (live room + saved game)
 
