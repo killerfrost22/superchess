@@ -42,10 +42,16 @@ const shown = (page, sel) => page.evaluate((s) => {
   return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? el.textContent.replace(/\s+/g, ' ').trim() : '';
 }, sel);
 const hostSaid = (code) => 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.';
-// until no tab holds a seat lock for the code (a crashed tab's lock goes a moment later)
-async function lockGone(page, code) {
-  const ok = await until(page, async (p) => !(await navigator.locks.query()).held.some((l) => l.name.startsWith(p)), 'powerchess.seat.' + code + '.', 10000);
-  return check('the dead tab\'s seat lock is let go of within 10 s', ok);
+// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatFree: held and pending, the exact
+// name). Polled from Node: waitForFunction doesn't wait for an async predicate's promise, which is always truthy.
+async function lockGone(page, name) {
+  const t0 = Date.now();
+  let busy = true;
+  while (busy && Date.now() - t0 < 10000) {
+    busy = await page.evaluate(async (n) => { const q = await navigator.locks.query(); return q.held.concat(q.pending).some((l) => l.name === n); }, name);
+    if (busy) await wait(100);
+  }
+  return check('the dead tab\'s seat lock is let go of within 10 s', !busy);
 }
 // the online pane's help line, if it shows ('' when hidden)
 const helpShown = (page) => page.evaluate(() => { const el = document.getElementById('on-help'); return el.closest('[hidden]') ? '' : el.textContent; });
@@ -423,9 +429,12 @@ async function ownLink() {
 
   // once no tab of the browser plays it (the host's tab died, without pagehide, as a phone kills a background tab), the
   // link offers Join again, which takes the seat back
+  const hostKey = await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key);
   const cdp = await ca.newCDPSession(A1);
+  const crashed = new Promise((r) => { A1.once('crash', () => r(true)); setTimeout(() => r(false), 10000); });
   cdp.send('Page.crash').catch(() => { /* the page is gone */ });
-  await lockGone(A0, code);
+  check(L + ': the host\'s tab crashes', await crashed); // Page.crash only asks: on a busy machine the tab lives on a second or so
+  await lockGone(A0, 'powerchess.seat.' + code + '.' + hostKey);
   await clickMove(A0, 'd2', 'd4'); // the bot game is the latest save again, so a new tab doesn't simply resume the online game
   await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
   const A3 = await ca.newPage(); watchErrors(A3, 'A3', errs);
