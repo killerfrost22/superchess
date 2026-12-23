@@ -436,7 +436,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
   await step('The guide explains the game modes', async () => {
     const { ctx, page } = await open(browser, { tag: 'guide' });
     const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
-    check('a "Game modes" block on Power Surge, Shuffle start, Power draft and Clocks', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|Clocks:', g);
+    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, Clocks and Puzzles', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|Clocks:|Puzzles:', g);
     const d = await page.evaluate(() => ({ h: document.getElementById('draft-h').textContent, tag: document.getElementById('draft-h').tagName,
       cards: [...document.querySelectorAll('#pgrid-draft .pcard')].map((c) => [c.querySelector('h4').textContent, c.querySelector('.pc-kind').textContent, c.querySelector('p').textContent]),
       std: document.querySelectorAll('#pgrid .pcard').length, cap: document.getElementById('ex-capture').textContent }));
