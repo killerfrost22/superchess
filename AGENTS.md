@@ -106,7 +106,7 @@ The suites that `npm test` runs:
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
-| `tests/hint-page.js` | Hint and Solve: their words, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, phones, and no hints online. |
+| `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, how the game stands where there is room), Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
@@ -185,10 +185,10 @@ partner site; keep its paths, launch options, achievements and commands in step 
   has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
 - **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
   `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`; a win in a game
-  with a hint (`hinted` in the save) earns none. The overlay needs two Chromium switches and constant redrawing, so it is
-  only set up on Windows, for a game Steam started. With no app ID in `steam/steam.json`,
-  `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480 and `steam_appid.txt`
-  must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
+  with a hint (`hinted` in the save) earns none, and the page's result line says so. The overlay needs two Chromium
+  switches and constant redrawing, so it is only set up on Windows, for a game Steam started. With no app ID in
+  `steam/steam.json`, `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480
+  and `steam_appid.txt` must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
   The library is a fork: `steamworks.js` itself has had no release since August 2024, and its Linux file needs a newer glibc
   than Valve's runtime (sniper) has. The API is the same, so going back is a change of name and paths.
 - **Builds:** `npm run dist` makes this OS's build, `npm run dist:all` (on a Mac) the universal macOS app and the x64

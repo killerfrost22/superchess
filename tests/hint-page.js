@@ -1,6 +1,7 @@
-// Hint and Solve through the real page (SPEC §3): what each one says, Solve's arrow, that choosing the arrow's end plays
-// exactly the hinted action (the power, not a normal capture of the same square; the hinted promotion piece), a Revive that
-// keeps its piece hidden, what ends a hint, where the status line sits on phones, and where the page never offers one.
+// Hint and Solve through the real page (SPEC §3): what each one says and the reasons Solve gives, Solve's arrow, that choosing
+// the arrow's end plays exactly the hinted action (the power, not a normal capture of the same square; the hinted promotion
+// piece), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints", where the status line sits
+// on phones, and where the page never offers one.
 // Run: node tests/hint-page.js   (exits non-zero on any failure)
 'use strict';
 const { launch, NAME } = require('./browser');
@@ -114,15 +115,15 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
     await page.click('#btn-hint');
     check('Hint: the rook, by its power', await waitStatus(page, 'Try the rook on a1 | Use its power, Cannon'), await status(page));
     await page.click('#btn-hint');
-    check('Solve: the Cannon and its target', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4 · choose a4 to play it'), await status(page));
+    check('Solve: the Cannon and its target, then how the game stands', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4 · keeps you ahead · choose a4 to play it'), await status(page));
     const a = await arrow(page);
     check('a straight power-coloured arrow from a1 to a4', a.pw && a.points.length === 2, a);
     await page.locator('#frame').screenshot({ path: path.join(SHOTS, 'hint-solve-cannon-light.png') });
     await page.keyboard.press('Escape');
-    check('Esc leaves targeting: the words drop "choose a4", the arrow stays', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4') && (await arrow(page)).points.length === 2, await status(page));
+    check('Esc leaves targeting: the words drop "choose a4", the arrow stays', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4 · keeps you ahead') && (await arrow(page)).points.length === 2, await status(page));
     check('…and Solve is back to set it up again', (await hintBtn(page)) === 'Solve', await hintBtn(page));
     await page.click('#btn-hint');
-    check('Solve sets it up once more', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4 · choose a4 to play it') && (await focused(page)) === 'sq-a4', [await status(page), await focused(page)]);
+    check('Solve sets it up once more', await waitStatus(page, 'Play Cannon Ra1×a4 | Destroys the queen on a4 · keeps you ahead · choose a4 to play it') && (await focused(page)) === 'sq-a4', [await status(page), await focused(page)]);
     await page.click('#sq-a4');
     const h = await history(page);
     const s = h[h.length - 1];
@@ -160,6 +161,32 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
     await ctx.close();
   });
 
+  await step('Solve says why: what a quiet action does, how the game then stands where there is room, nothing after the only legal action', async () => {
+    // two players on one device, so whichever side is to move gets the Hint; neither side has power
+    const solved = async (fen, tag) => {
+      const { ctx, page } = await open(browser, { mode: 'local', states: [pos(fen)], tag });
+      await page.click('#btn-hint');
+      await waitStatus(page, /^Try the /);
+      await page.click('#btn-hint');
+      await waitStatus(page, /^Play /);
+      const s = await status(page);
+      await ctx.close();
+      return s;
+    };
+    // d5 forks the queen and the rook; the queen has no check to escape with
+    let s = await solved('6k1/8/2q1r3/8/3PP3/8/6PP/QR5K w - - 0 1', 'fork');
+    check('a pawn fork: it attacks the queen and the rook, the dearer first, and the game stands well', s === 'Play d5 | Attacks the queen on c6 and the rook on e6 · keeps you ahead · choose d5 to play it', s);
+    // the pawn on e5 attacks the knight
+    s = await solved('6k1/5ppp/8/4p3/3N4/8/5PPP/6K1 w - - 0 1', 'saves');
+    check('a knight the pawn attacks: Solve saves it, then says how the game stands', /^Play N[a-h][1-8] \| Saves the knight on d4 · keeps you ahead · choose [a-h][1-8] to play it$/.test(s), s);
+    // the pinned knight can't move and the bishop and rook attack it: a pawn has to guard it
+    s = await solved('4r1k1/1b3ppp/8/8/4N3/8/3P1PPP/4K3 w - - 0 1', 'protects');
+    check('a pinned knight under attack: a pawn protects it, from behind', /^Play [df]3 \| Protects the knight on e4 · your best try from behind · choose [df]3 to play it$/.test(s), s);
+    // the king has no square and h4 blocks the pawn's double step: h3 is all there is, and no search judged it
+    s = await solved('k7/8/8/8/7p/1q6/7P/K7 w - - 0 1', 'only');
+    check('the only legal action says so and nothing about how the game stands', s === 'Play h3 | Your only legal action · choose h3 to play it', s);
+  });
+
   await step('The save marks a game with a hint at once, through a reload and Undo, until a new game', async () => {
     const { ctx, page } = await open(browser, { mode: 'bot', states: [pos('6rk/6pp/8/8/4N3/8/8/K7 w - - 0 1', { w: 2, b: 0 })], tag: 'mark' });
     await page.click('#btn-hint');
@@ -168,12 +195,23 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
     await page.reload();
     await page.waitForSelector('#sq-e2');
     await page.click('#sq-e4'); await page.click('#btn-use'); await page.click('#sq-f7');
-    check('after a reload, the hinted mate played by hand', await waitStatus(page, /^Checkmate — you win \| /), await status(page));
+    check('after a reload, the hinted mate played by hand: its result says it had hints', await waitStatus(page, 'Checkmate — you win | Result 1–0 · with hints'), await status(page));
     check('…is still marked', (await hinted(page)) === true, await hinted(page));
     await page.click('#btn-undo');
     check('Undo keeps the mark', (await history(page)).length === 1 && (await hinted(page)) === true, await hinted(page));
     await page.click('#btn-new');
     check('a new game starts without it', (await history(page))[0].b === E.newGame().b && (await hinted(page)) === false, await hinted(page));
+    await ctx.close();
+  });
+
+  await step('Desktop: a game won against the bot after a hint says the win earns no achievement', async () => {
+    const { ctx, page } = await open(browser, { mode: 'bot', states: [pos('6rk/6pp/8/8/4N3/8/8/K7 w - - 0 1', { w: 2, b: 0 })], query: '?shell=desktop', tag: 'desktop' });
+    await page.click('#btn-hint');
+    await waitStatus(page, /^Try the /);
+    await page.click('#btn-hint');
+    await waitStatus(page, /^Play /);
+    await page.keyboard.press('Enter');
+    check('the result says why no achievement comes', await waitStatus(page, 'Checkmate — you win | Result 1–0 · with hints, so the win earns no achievement'), await status(page));
     await ctx.close();
   });
 
