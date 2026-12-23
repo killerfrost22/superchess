@@ -374,16 +374,21 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   is over. A clock reaching 0 ends the game with `E.flag`: "You ran out of time — Medium bot wins", "Medium bot ran out of
   time — you win", "Black ran out of time — White wins", or a draw against a lone king ("White ran out of time — a draw, as
   Black has only its king", "You ran out of time — a draw, as the bot has only its king"). An action that arrives after
-  the time ran out flags instead. A page coming back into view brings its clocks up to date at once.
+  the time ran out flags instead. A page coming back into view brings its clocks up to date at once. When stacked, the
+  card of a selected piece takes your panel's place, so it shows your time too ("2:41 left", read as "White’s clock: 2
+  minutes 41 seconds"), except while it shows the other side's power.
 - **Power draft**: with the switch on, every new game opens the draft panel (a focus-trapped modal) before it starts: for
   each piece type a radio row of its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or
   stacked on phones, with "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
   ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
   same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
-  who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**).
+  who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**). The
+  second click of a double click on Pass to Black is ignored, so it can't start the game before Black picks.
   Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
   ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
-  powers"), the Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
+  powers"); on phones up to 440px wide, where that line would push the board and a selected piece's action down, the idle
+  Powers card says the other side's instead ("Black drafted Step and Vault.", "Medium bot kept the standard powers.").
+  The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
   its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
   black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
   empty, Vault target, jumping over a2") and a Rampage's middle square ("…, Rampage target, by way of d4"), which the

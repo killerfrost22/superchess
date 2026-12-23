@@ -116,6 +116,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
   .play.pick #panel-bottom{display:none}
   .play.pick .powers{margin-top:-9px}
   .play.pick .pp-have{display:inline;font-size:14px;color:var(--ink-2)} /* the panel's meter is away */
+  /* and so is its clock: the card shows the time left of the side to move (not while it shows the other side's power) */
+  .play.pick .pp-clock{display:inline;font:700 14px/1.25 var(--sans);font-variant-numeric:lining-nums tabular-nums;color:var(--ink-2)}
+  .play.pick .pp-clock.low{color:var(--check-ink)}
+  #pc-piece.peek .pp-clock{display:none}
 }
 
 /* ---------- player panels ---------- */
@@ -290,7 +294,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pp-sprite svg{width:72px;height:72px;margin-top:-3px}
 .pp-kicker{font-size:15px;color:var(--ink-2)}
 .pp-name{font:700 26px/1.1 var(--serif);margin:2px 0 6px;letter-spacing:0}
-.pp-have{display:none}
+.pp-have,.pp-clock{display:none}
 .pp-text{margin-bottom:14px}
 .pp-actions{display:flex;gap:8px}
 .pp-actions .btn:not(#pp-rule){flex:1}
@@ -401,6 +405,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .dd-opt input:focus-visible+.dd-card{outline:3px solid var(--focus);outline-offset:2px}
 /* each side's drafted powers, in its panel */
 .picks{font-size:14px;line-height:1.25;color:var(--pw-ink);white-space:normal}
+.pc-drafts{display:none;margin:10px 2px 0;font-size:14px;line-height:1.3;color:var(--pw-ink)}
 .field{display:grid;gap:6px}
 .field>span{font-weight:700;font-size:15px;color:var(--ink-2)}
 .field input{min-height:46px;width:100%;border-radius:12px;border:1px solid var(--line-2);background:var(--card);padding:0 14px;font-size:17px}
@@ -488,6 +493,10 @@ fieldset.seg .sw-d{margin-top:6px}
   .segs i{width:7px;height:16px}
   .pn{font-size:16px}
   .clock{min-width:0;padding:4px 6px;font-size:16px}
+  /* a drafted game's picks get no line in the panels, which would push the board and a selected piece's action down: the
+     Powers card says the other side's instead (its list shows the player's own) */
+  .picks{display:none}
+  .pc-drafts{display:block}
   .pcard{gap:14px;padding:16px}
   .medal{width:78px;height:78px}
   .medal svg{width:66px;height:66px;margin-top:-3px}
@@ -520,7 +529,7 @@ fieldset.seg .sw-d{margin-top:6px}
   #panel-bottom{grid-area:bottom}
   .play.pick #panel-bottom{display:flex}
   .play.pick .powers{margin-top:0}
-  .play.pick .pp-have{display:none}
+  .play.pick .pp-have,.play.pick .pp-clock{display:none}
   .panel{gap:6px;padding:3px 6px}
   .panel .av{width:32px;height:32px}
   .panel .av svg{width:28px;height:28px}
@@ -688,6 +697,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <p class="hint" id="pc-hint">Select a piece to play or a power below to read its rule.</p>
         <div class="bigmeter"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lbl" id="pc-lbl">Your power</span><span class="segs lg" id="pc-segs"></span><b class="pv" id="pc-pv">0</b></div>
         <ul class="plist" id="pc-list" aria-label="Powers and their costs"></ul>
+        <p class="pc-drafts" id="pc-drafts" hidden></p>
       </div>
       <div id="pc-piece" hidden>
         <div class="pp-head">
@@ -697,6 +707,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <h3 class="pp-name" id="pp-name">Charge</h3>
             <span class="pips" id="pp-pips"></span>
             <span class="pp-have" id="pp-have"></span>
+            <span class="pp-clock" id="pp-clock" hidden><span aria-hidden="true"></span><span class="vh"></span></span>
           </div>
         </div>
         <p class="pp-text" id="pp-text"></p>
@@ -965,7 +976,7 @@ const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false,
 const D = {};
 ['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
   'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
-  'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-text',
+  'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-drafts', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-clock', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
   'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
@@ -1078,6 +1089,7 @@ function legalActions() {
    unless the save has them (`clock`). */
 function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
+  clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's wrong action waiting to be taken back
   S = states;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
@@ -1751,12 +1763,16 @@ function fillPanel(R, P, side, s) {
   capsHtml(R.caps, side, s);
   fillPicks(R.picks, side, s);
 }
-/* a drafted game (opt.pw): the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see */
+/* the draft powers a side took in a drafted game (opt.pw), by name */
+const draftNames = (s, side) => PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
+const andList = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+/* a drafted game: the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see (on phones the
+   Powers card says them instead: renderCard) */
 function fillPicks(el, side, s) {
   const pw = s.opt && s.opt.pw;
   el.hidden = !pw;
   if (!pw) return;
-  const mine = PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
+  const mine = draftNames(s, side);
   setText(el, mine.length ? 'Draft: ' + mine.join(', ') : 'Standard powers');
 }
 function renderPanels() {
@@ -2005,6 +2021,7 @@ function renderCard() {
   D.play.classList.toggle('pick', (showPiece || peek >= 0) && !(ui.tip && ui.tip.a && ui.sel === ui.tip.a.from));
   const me = viewerSide();
   D.powersMeta.textContent = t.over ? 'Game over' : (G.mode === 'local' ? CNAME[s.turn] + ' to act' : (s.turn === me ? 'Your turn' : 'Their turn'));
+  D.pcPiece.classList.toggle('peek', peek >= 0);
   if (peek >= 0) { fillPeek(s, peek); return; }
   if (!showPiece) {
     let hint = s.ply < 2 ? 'Select a piece to play. ' + earnText() : 'Select a piece to play or a power below to read its rule.';
@@ -2028,6 +2045,10 @@ function renderCard() {
       li.firstElementChild.setAttribute('aria-description', ready ? 'Ready to use. Read rule.' : 'Read rule.');
       li.querySelector('use').setAttribute('href', sprite(me, POWT[power].piece));
     }
+    // a drafted game: the other side's draft powers, which the panels have no room to show on phones (CSS)
+    const foe = other(me), theirs = s.opt && s.opt.pw ? draftNames(s, foe) : null;
+    D.pcDrafts.hidden = !theirs;
+    if (theirs) setText(D.pcDrafts, sideName(foe) + (theirs.length ? ' drafted ' + andList(theirs) : ' kept the standard powers') + '.');
     return;
   }
   const P = U(p);
@@ -2640,7 +2661,7 @@ let clockTimer = 0;
 function renderClocks() {
   clearTimeout(clockTimer);
   const c = G.clock;
-  PB.clock.hidden = PT.clock.hidden = !c;
+  PB.clock.hidden = PT.clock.hidden = D.ppClock.hidden = !c;
   if (!c) return;
   const s = cur(), over = st().over;
   for (const [R, P] of [[PB, D.panelBottom], [PT, D.panelTop]]) {
@@ -2650,6 +2671,11 @@ function renderClocks() {
     R.clock.classList.toggle('run', running);
     R.clock.classList.toggle('low', ms < 20000);
   }
+  // on stacked layouts a selected piece's card takes the place of the panel of the side to move, so it shows its clock (CSS)
+  const mine = clockLeft(s.turn);
+  setText(D.ppClock.firstElementChild, clockText(mine) + ' left');
+  setText(D.ppClock.lastElementChild, CNAME[s.turn] + '’s clock: ' + clockWords(mine));
+  D.ppClock.classList.toggle('low', mine < 20000);
   if (!c.run) return;
   // next when the shown time changes: each tenth under 10 s, else each second
   const ms = clockLeft(s.turn), unit = ms < 10000 ? 100 : 1000;
@@ -5261,7 +5287,8 @@ function bindEvents() {
   for (const sc of [D.dlgMode, D.dlgConfirm, D.dlgDraft]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
   D.ddStd.addEventListener('click', () => setPicks(STD_PICKS));
   D.ddRand.addEventListener('click', () => setPicks(randomPicks(Math.random)));
-  D.ddGo.addEventListener('click', draftGo);
+  // the second click of a double click (detail 2) on "Pass to Black" would land on Black's "Start game" before Black picks
+  D.ddGo.addEventListener('click', (e) => { if (e.detail < 2) draftGo(); });
   D.ddCancel.addEventListener('click', () => closeDialog());
   D.ddClose.addEventListener('click', () => closeDialog());
   D.moBot.addEventListener('click', () => showPane('bot'));
