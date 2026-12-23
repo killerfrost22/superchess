@@ -5012,7 +5012,12 @@ function copyLink() {
   try { p = navigator.clipboard.writeText(link); } catch (x) { p = Promise.reject(x); }
   Promise.resolve(p).then(() => said('Link copied. Send it to your friend.'), () => said('Couldn\'t copy. Your link: ' + link));
 }
-function openInvite() {
+/* this browser plays game `code` in another tab right now (its seat is in the ring and that tab holds the seat's lock) */
+async function playsElsewhere(code) {
+  const s = seatRing()[code];
+  return !!navigator.locks && !!s && isKey(s.key) && s.left !== true && !(await seatFree(code, s.key));
+}
+async function openInvite() {
   const q = new URLSearchParams(location.search);
   if (!q.has('join')) return;
   const code = normCode(q.get('join')).slice(0, 12);
@@ -5020,6 +5025,16 @@ function openInvite() {
   const rest = q.toString();
   try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (x) { /* the address keeps it */ }
   if (!code || !hasPlatform() || (G.mode === 'online' && ON.code === code)) return; // no online play here, or already in that game
+  // the link is the friend's way in: opened where this browser already plays that game (the host trying their own link),
+  // Join would seat this tab as the opponent and lock the friend out. Say so, and leave this tab's game alone.
+  if (await playsElsewhere(code)) {
+    openModeDialog();
+    showPane('online');
+    D.optCode.value = '';
+    D.onErr.textContent = 'You already play game ' + code + ' in another tab of this browser. The link is for your friend.';
+    D.moOnline.focus();
+    return;
+  }
   const show = () => {
     openModeDialog();
     showPane('online');

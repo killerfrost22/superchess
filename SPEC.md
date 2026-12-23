@@ -429,8 +429,11 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
-  game KXQM?" if that game isn't over; Keep playing keeps it). The help line there reads "Send your friend the code or the link.
-  They can join now or later."
+  game KXQM?" if that game isn't over; Keep playing keeps it). If another tab of this browser plays that game right now
+  (its seat is in the ring and its lock is held), the link doesn't offer Join, which would seat this tab as the opponent
+  and lock the friend out: the pane says "You already play game KXQM in another tab of this browser. The link is for your
+  friend." and this tab's game stays. The help line reads "Send your friend the code or the link. They can join now or
+  later."
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
