@@ -402,9 +402,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:4` (rules version 3, signed seats; `v:3` was the same protocol under rules version 2). A peer or
-saved game with the same code but a different `v` is
-never adopted; the page shows "Your friend is on a different version of the page — both of you reload it" instead.
+Protocol version is `v:5` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks;
+`v:4` was rules version 3 with signed seats, `v:3` the same protocol under rules version 2). A peer or saved game with the
+same code but a different `v` is never adopted; the page shows "Your friend is on a different version of the page — both
+of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
 Either transport may be missing: `claude.use('room')` / `claude.use('db')` can resolve `null` (signed out, not granted) or
@@ -417,30 +418,32 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 4, code, role, side, g, s, opp, st].join('|')`, where `role`/`side` are the writer's and `opp` is the key it
-  has locked ('' before).
+  `['pc', 5, code, role, side, g, s, opp, clk, st].join('|')`, where `role`/`side` are the writer's, `opp` is the key it
+  has locked ('' before) and `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed game.
+  So everything that says where the game stands is signed: which game and update, the state with its options, the clocks.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
   role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
 - A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
-  key. Only with a game the host's absence allows: at most the host's own first action (in any game it plays White in,
-  since a waiting host can press New game too), then an action and a resignation of the guest's. Until then the host is a
-  host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
+  key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
+  own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) for this check.
+  Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:4, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', opp, sig } });
+  room.presence({ pc: { v:5, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
-  `side`, `st`, `opp` and `sig` are sent once the page has a seat. Peers on this code are the opponent (other role,
-  locked key), other tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or
-  watchers.
+  `side`, `st`, `opp` and `sig` are sent once the page has a seat, and `clk` with them when `st` has `opt.clock` (see
+  Clocks). Peers on this code are the opponent (other role, locked key), other tabs of this seat (same role and key,
+  `!peer.sameTab`: another tab of the same person counts), or watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
-  wrote it last (its key is `host.key` or `guest.key`), `opp` and `sig` that seat's, as in its presence (`t` = the
+  `{ v:5, code, g, s, st, clk?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
+  wrote it last (its key is `host.key` or `guest.key`), `clk`, `opp` and `sig` that seat's, as in its presence (`t` = the
   writer's `Date.now()`, display only). Any signed-in viewer can read it; writing needs Contributor ("interact") access or
   above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
   ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
@@ -455,9 +458,15 @@ neither, the online pane says why and how to get access.
   version) and whose saved game doesn't exist yet (read first; up to 5 codes). Create waits up to 3 s for saved games to
   connect and 2 s for the room's first list of peers. If saved games answer only later, the code is checked on their first
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
-  ABCD"). The host picks a side (default White); `g=1, s=0`, st = a new game; it publishes and saves the game.
+  ABCD"). The host picks a side (default White) and the game options in the Create a game box (Power Surge, Shuffle start,
+  Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the code; it publishes and saves it.
+  The friend's page takes the options with the game (the header shows them: "Online · KXQM · Surge · Shuffle · 5+3").
+- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, seed: CODE + '/' + g,
+  pw})` with the code's options (every game of a code keeps them) and each player's powers on the side they play in it.
+  So a shuffled start is fresh in each game, and two pages that start the same new game at once hold the same state. A
+  host whose code was taken starts its game again under the new code if nobody has acted in it yet.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:4, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  L, O or numbers — check the code"), publishes `{pc:{v:5, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check
@@ -474,9 +483,10 @@ neither, the online pane says why and how to get access.
   can't come back (it has no key), whatever name it uses.
 
 ### Playing
-- Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the
-  page publishes its presence AND, if it may write, `set`s the whole saved game: one write in flight at a time, and if the
-  game changed meanwhile the latest is written when it finishes. A write that hasn't answered in 10 s counts as failed.
+- Only the side to move may act ("Waiting for Ada" otherwise). After every local update (move, power, resign, its own
+  time-out, a claim, rematch) the page publishes its presence AND, if it may write, `set`s the whole saved game: one write
+  in flight at a time, and if the game changed meanwhile the latest is written when it finishes. A write that hasn't
+  answered in 10 s counts as failed.
   Passing failures are retried (presence after 4 s; writes after 5 s, or at once after a time-out). A permanent refusal
   (`not_permitted`, `permission_denied`, `revoked`, `unauthenticated`) is shown in plain words with its code in brackets;
   for saved games it makes them read-only for this viewer.
@@ -485,32 +495,70 @@ neither, the online pane says why and how to get access.
     from the first host that hasn't locked another guest;
   - another tab of the same seat moves the game on as it likes (it is this player): `g` higher, or the same `g` and `s`
     higher;
-  - the opponent only by its own actions from the state this page holds, playing the side this page doesn't: `s + 1`
-    for one action of its side (a move or a power) or its resignation, `s + 2` for an action and then its resignation (a
-    channel may skip to the latest);
-  - a new game from the opponent (`g + 1` or `+ 2`): the start position at `s = 0`, or at most an action and a
-    resignation of the opponent's side after it.
+  - the opponent only by its own updates from the state this page holds, playing the side this page doesn't: `s + 1`
+    for one action of its side (a move or a power), its resignation or its own time-out (`flag` of its side as the side
+    to move), `s + 2` for an action and then its resignation (a channel may skip to the latest);
+  - a claim of the win on this page's time (`flag` of this page's side, published by the opponent) at `s + 1`, or at
+    `s + 2` after an action of the opponent's, only as Clocks below allows;
+  - a new game from the opponent (`g + 1` or `+ 2`): exactly game `g'` as both pages start it (Creating: the same options,
+    the shuffle of `CODE/g'`, each player's powers on their new side) at `s = 0`, or at most an action and a resignation
+    of the opponent's side after it. A timed game without `clk` is never taken.
   Anything else is ignored: a board its actions don't reach, a move or resignation for this page's side (whatever side
-  the update claims), two moves at once, a counter that jumps, a newer game that isn't fresh. To animate and log an
-  action, find the legal action from the current state whose result matches (board, turn, power).
-- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last action with one
-  action of the opponent's from the state before it.
+  the update claims), two moves at once, a counter that jumps, a newer game that isn't that start (other options, another
+  shuffle, not a start). To animate and log an action, find the legal action from the current state whose result matches
+  (board, turn, power); an update that is an action and then the end of the game logs the action, then the end.
+- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last update with one
+  update of the opponent's from the state before it.
   - A move and a resignation crossed: the resignation stands on both pages. The page whose move was replaced says so under
     the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's resignation". So a mating or
     drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew the game).
   - Two resignations crossed: the game is a draw. Each page replaces its resignation with the same drawn state (the
     resignation with `end.result` '1/2-1/2'), takes that state from the other page too, and saves and publishes it; the
     status reads "You both resigned — a draw · Result ½–½". A page that holds the draw keeps it.
+  - The side to move's own time-out and the other side's resignation crossed: the time-out stands ("Your resignation
+    wasn't played — it crossed with Bo's clock running out").
+  - A claim crossed with a move or the resignation of the side it was made against: the claim gives way ("Your claim of
+    the win wasn't played — it crossed with Bo's move", "… with Bo's resignation"). A claim and the claimed page's own
+    time-out are the same state.
   Both pages must apply the same rule, so changing it needs a new `v`.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
-- **Rematch**: `g+1`, `s=0`, a new game; the sender swaps sides, and the receiver, on seeing the higher `g`, takes the side
-  opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped once, so
-  they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game) and notes
-  "A new game started — you play Black now".
+- **Rematch**: `g+1`, `s=0`, game `g+1` as both pages start it (the same options, a fresh shuffle from `CODE/g+1`, each
+  player's powers kept on their new side); the sender swaps sides, and the receiver, on seeing the higher `g`, takes the
+  side opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped
+  once, so they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game)
+  and notes "A new game started — you play Black now".
 - **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written,
   and the seat is marked left in the ring. The warning says the seat can be taken back from this browser with the code,
   while the friend or the saved game still has the game.
+
+### Clocks (a timed game, `st.opt.clock`)
+- `clk: {w, b}` (whole milliseconds, at most a day each) is each side's time left when the game reached `st`: at `s = 0`
+  both `base × 1000`. It goes with every publication of a timed game (presence and saved game) and is signed with it.
+- Each page measures its own side's time. No clock runs before the game's first action (White's first move takes no time,
+  and gets the increment like every action) or, on the host's page, before the friend has turned up; then the side to
+  move's clock runs. Nothing pauses online (no dialog stops it). The turn begins on a page when it makes its own action
+  or takes the opponent's, so the waiting page shows the opponent's clock running down from its own action.
+- The mover publishes, with its action, its time left minus its thinking time plus the increment, and the other side's
+  as it was. A resignation, a time-out or a claim stops the running clock where it is (no increment).
+- Taking the opponent's update, a page takes the opponent's side's time from `clk` (in the same game at most what that
+  side had plus the increment) and keeps its own side's from its own clock: as it reads now, full in a new game, 0 when it
+  takes a claim against itself. Another tab of this seat, and a page being seated, take both from `clk`.
+- **Time-out**: only the page of the side to move calls its own (`E.flag(state, side)`, at once when its clock reads 0,
+  also when an action or a resignation comes too late), and sends it as the next update (`s + 1`). The opponent takes it
+  like a resignation: "You ran out of time — Bo wins" / "Ada ran out of time — you win" (a draw if the other side has only
+  its king).
+- **Claim the win**: when the opponent's clock has been at 0 on this page for more than 5 s and the opponent isn't in the
+  live room (it left, or there is no live room), the status reads "Bo's time ran out" / "Claim the win, or wait for Bo to
+  come back", with a **Claim the win** button next to it. Pressing it sends `E.flag(state, opponent's side)` as the next
+  update. A page takes a claim against its own side only if its own clock for that side has run out by its own measure:
+  right after the state it holds (`s + 1`), its own running clock; after an action of the opponent's it hasn't seen
+  (`s + 2`), counting from when that action was made: when the opponent's turn began on this page, plus the opponent's
+  thinking time as its `clk` gives it (what it had plus the increment, minus what it has now; none for the game's first
+  action). Any other claim is ignored. A page that comes back to its game after a claim that came too early for its own
+  clock plays on; its next action crosses the claim, which gives way (Ties).
+- **Reload**: the save keeps the clocks (`clock: {w, b, at}`, as in §3), so a reloaded page goes on from where its clocks
+  were, the time it was closed included; a page whose own clock ran out meanwhile calls its time-out when it opens.
 
 ### Connection trouble
 - `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.
