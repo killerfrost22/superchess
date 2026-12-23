@@ -222,8 +222,8 @@ const timed = (fen, clock, pw) => Object.assign(E.fromFEN(fen, pw || { w: 0, b: 
     check('not the standard setup, Black mirrors White, no castling rights', back !== STD_BACK && s.b.slice(56) === back.toLowerCase() && s.cs === '', [back, s.cs]);
     check('the board shows it: a1 holds that piece', new RegExp('^a1, white ' + { R: 'rook', N: 'knight', B: 'bishop', Q: 'queen', K: 'king' }[back[0]]).test(await page.getAttribute('#sq-a1', 'aria-label')), await page.getAttribute('#sq-a1', 'aria-label'));
     check('the header says Shuffle', (await modeLabel(page)) === 'Two players · Shuffle', await modeLabel(page));
-    // the same game with White's knights, bishops and queen gone from the back rank: the king may only step, never castle
-    const bare = Object.assign({}, s, { b: s.b.split('').map((c, i) => (i < 8 && 'NBQ'.includes(c) ? '.' : c)).join('') });
+    // the same game with White's knights, bishops, queen and pawns gone: the king may only step, never castle
+    const bare = Object.assign({}, s, { b: s.b.split('').map((c, i) => ((i < 8 && 'NBQ'.includes(c)) || (i < 16 && c === 'P') ? '.' : c)).join('') });
     await seed(page, saveData('local', [bare]));
     const k = back.indexOf('K');
     await page.click('#sq-' + 'abcdefgh'[k] + '1');
