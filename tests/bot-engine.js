@@ -3,6 +3,8 @@
 //  2. How often each power is chosen by each preset, and a sample of the positions where Hard used one.
 //  3. 20 Hard-preset searches on middlegame positions: max and median ms (must stay under timeMs 1500).
 //  5. The bot plans without knowing which piece a Revive will bring back (SPEC §2).
+//  6. Power draft (MODES.md D): Hard vs Easy with random draft sets for both sides (legal, within timeMs, Hard ahead), and
+//     the worst-case branching positions with every draft power.
 // Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
 // Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
 'use strict';
@@ -16,7 +18,7 @@ const PRESET = {
   hard: { depth: 5, timeMs: 1500, noise: 10 }
 };
 const GAMES = +(process.argv[2] || 10);
-const CAP = 150;
+const CAPPLY = 150;
 let problems = [];
 
 function material(st) {
@@ -26,10 +28,11 @@ function material(st) {
   return w - b;
 }
 
-function playGame(whiteName, blackName, seed, powerLog) {
+function playGame(whiteName, blackName, seed, powerLog, opts, cap) {
   const bots = { w: PowerChess(), b: PowerChess() };
   const names = { w: whiteName, b: blackName };
-  let st = ref.newGame();
+  let st = ref.newGame(opts);
+  const CAP = cap || CAPPLY;
   const used = { w: {}, b: {} };
   let maxMs = 0;
   for (let ply = 0; ply < CAP; ply++) {
@@ -58,7 +61,7 @@ let hardPts = 0, easyPts = 0, unfinished = 0;
 const hardUsed = {}, easyUsed = {};
 const powerLog = [];
 let hardMax = 0;
-console.log('Hard vs Easy, ' + GAMES + ' games, cap ' + CAP + ' plies');
+console.log('Hard vs Easy, ' + GAMES + ' games, cap ' + CAPPLY + ' plies');
 for (let g = 0; g < GAMES; g++) {
   const hardIsWhite = g % 2 === 0;
   const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', g + 1, powerLog);
@@ -176,6 +179,39 @@ for (const [name, fen] of stress) {
   }
   console.log('\nRevive draw hidden from the search: ' + tested + ' positions at 6 plies each, ' + revives + ' Revives chosen');
   if (!revives) problems.push('the Revive check never saw the bot choose a Revive');
+}
+
+/* ---------- 6: power draft ---------- */
+{
+  const SETS = [['BBBBBB', 'BBBBBB'], ['BABABA', 'ABABAB'], ['AABBAA', 'BBAABB'], ['ABBBBA', 'BAAAAB']];
+  const t6 = Date.now(), used = {}, log = [];
+  let hard = 0, easy = 0, slowest = 0;
+  for (let g = 0; g < SETS.length; g++) {
+    const hardIsWhite = g % 2 === 0, [w, b] = SETS[g];
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 100 + g, log, { pw: { w, b } }, 80);
+    for (const s of ['w', 'b']) for (const k in r.used[s]) used[k] = (used[k] || 0) + r.used[s][k];
+    slowest = Math.max(slowest, r.maxMs);
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  draft ' + w + '/' + b + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies + ' plies, material ' + (hardIsWhite ? 1 : -1) * material(r.st) + ' for Hard');
+  }
+  console.log('\nPower draft, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', slowest move ' + slowest + 'ms, ' + ((Date.now() - t6) / 1000).toFixed(1) + 's');
+  console.log('  powers used: ' + JSON.stringify(used));
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the draft games (' + hard + ' - ' + easy + ')');
+  const opt = { surge: false, shuffle: false, clock: null, pw: { w: 'BBBBBB', b: 'BBBBBB' } };
+  console.log('Hard preset on the worst-case positions with every draft power (budget ' + budget + 'ms):');
+  for (const [name, fen] of stress) {
+    const st = Object.assign(ref.fromFEN(fen, { w: 10, b: 10 }), { opt });
+    const e = PowerChess(), t = Date.now();
+    const a = e.bestAction(st, { ...PRESET.hard, timeMs: budget });
+    const ms = Date.now() - t, ok = ref.isLegal(st, a);
+    console.log('  ' + name.padEnd(24) + String(ms).padStart(5) + 'ms  ' + ref.legalActions(st).length + ' actions  depth ' + e.searchInfo().depth + '  ' + ref.notation(st, a) + (ok ? '' : '  ILLEGAL'));
+    if (!ok) problems.push('Hard returned an illegal action in ' + name + ' with the draft powers');
+    if (ms > budget + 150) problems.push('Hard exceeded timeMs on ' + name + ' with the draft powers: ' + ms + 'ms');
+  }
 }
 
 if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }

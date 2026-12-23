@@ -1,5 +1,6 @@
 // Hand-crafted edge cases for engine.js against SPEC §1–2 (rules version 3: Revive, the mover's power gain;
-// version 2: Convert, Pierce, stalemate wins).
+// version 2: Convert, Pierce, stalemate wins) and the draft powers of MODES.md D (rules version 4: Sidestep, Step,
+// Phase, Vault, Rampage, Blink).
 // Every expectation below is worked out by hand from SPEC.md. Positions are built from FEN by a local parser
 // (the SPEC state shape), so the only engine functions used are the public API of SPEC §2.
 // Usage: node tests/edge-engine.js   (exits non-zero on any failure)
@@ -58,12 +59,14 @@ function play(st, sp) { return api.apply(st, one(st, sp)); }
 function list(st) { return api.legalActions(st).map(a => api.notation(st, a)).sort(); }
 function stat(st) { const s = api.status(st); return { over: s.over, result: s.result, reason: s.reason, check: s.check }; }
 
-/* ---------------- COST table / power list (v3) ---------------- */
-test('COST is {charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}, MAXP 10; POWERS lists the six v3 powers', () => {
-  assert.deepStrictEqual(Object.assign({}, api.COST), { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10 });
+/* ---------------- COST table / power list (v3, draft powers of v4) ---------------- */
+test('COST is {charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10} plus the draft costs, MAXP 10; POWERS lists the six v3 powers, then the draft ones', () => {
+  assert.deepStrictEqual(Object.assign({}, api.COST), { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10,
+    sidestep: 1, step: 1, phase: 2, vault: 2, rampage: 4, blink: 2 });
   assert.strictEqual(api.MAXP, 10);
-  const p = api.POWERS.map(x => x.t + ':' + x.piece + ':' + x.cost).sort();
-  assert.deepStrictEqual(p, ['cannon:R:4', 'charge:P:1', 'convert:B:4', 'leap:N:2', 'pierce:Q:3', 'revive:K:10']);
+  const p = api.POWERS.map(x => x.t + ':' + x.piece + ':' + x.cost + (x.std ? '' : ':draft'));
+  assert.deepStrictEqual(p, ['charge:P:1', 'leap:N:2', 'convert:B:4', 'cannon:R:4', 'pierce:Q:3', 'revive:K:10',
+    'sidestep:P:1:draft', 'step:N:1:draft', 'phase:B:2:draft', 'vault:R:2:draft', 'rampage:Q:4:draft', 'blink:K:2:draft']);
 });
 test('v2 state: newGame and every applied state have frz [] and wd []', () => {
   let st = api.newGame();
@@ -622,6 +625,202 @@ test('Hard bot fires Cannon at a pawn-defended queen instead of trading the rook
   const st = pos('4k3/8/8/1p6/q7/8/8/R3K3 w - - 0 1', { pw: { w: 10, b: 3 } });
   const a = api.bestAction(st, { depth: 5, timeMs: 1500, noise: 0 });
   assert.strictEqual(api.notation(st, a), 'Cannon Ra1×a4');
+});
+
+/* ---------------- draft powers (MODES.md D, rules version 4) ---------------- */
+// the same position with the draft sets w / b (one letter per P N B R Q K: A standard, B draft)
+function draft(st, w, b) { st.opt = { surge: false, shuffle: false, clock: null, pw: { w, b: b || 'AAAAAA' } }; return st; }
+const ALLB = 'BBBBBB';
+
+test('Sidestep: one square left or right onto an empty square only; board edge; no Charge for a drafted pawn', () => {
+  // a4 on the edge: only b4; e4: d4 holds an enemy pawn (no capture), f4 is free
+  const st = draft(pos('4k3/8/8/8/P2pP3/8/8/4K3 w - - 0 1', { pw: { w: 1, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'sidestep').map(a => nm(a.from) + nm(a.to)).sort(), ['a4b4', 'e4f4']);
+  assert.deepStrictEqual(acts(st, 'charge'), [], 'a drafted pawn has no Charge');
+  assert.deepStrictEqual(Object.keys(one(st, { t: 'sidestep', from: 'e4', to: 'f4' })), ['t', 'from', 'to']);
+  st.pw.w = 0;
+  assert.deepStrictEqual(acts(st, 'sidestep'), [], 'costs 1');
+});
+test('Sidestep: a pawn move that resets the clock but sets no en passant square; costs 1, earns nothing', () => {
+  // Black has just played d7-d5 (ep d6); White sidesteps e5-f5 instead of taking en passant
+  const st = draft(pos('4k3/8/8/3pP3/8/8/8/4K3 w - - 37 30', { pw: { w: 3, b: 0 }, ep: 'd6' }), ALLB);
+  assert.strictEqual(api.notation(st, one(st, { t: 'sidestep', from: 'e5', to: 'f5' })), 'Sidestep e5\u2013f5');
+  const n = play(st, { t: 'sidestep', from: 'e5', to: 'f5' });
+  assert.strictEqual(n.b[S('f5')], 'P');
+  assert.strictEqual(n.b[S('e5')], '.');
+  assert.deepStrictEqual([n.ep, n.half, n.pw.w, n.pw.b], [-1, 0, 2, 0]);
+  // Black's d-pawn can't take the sidestepped pawn en passant
+  assert.ok(!api.legalActions(n).some(a => a.ep), 'en passant after a Sidestep');
+});
+
+test('Step: one square in any direction; corner; captures an enemy, never a king or a friend; no Leap', () => {
+  // Na1: a2 holds a black rook (capture), b1 the black king (never), b2 a white pawn (never)
+  const st = draft(pos('8/8/8/8/8/8/rP6/Nk2K3 w - - 0 1', { pw: { w: 10, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'step', 'a1').map(a => [nm(a.to), a.cap]), [['a2', true]]);
+  assert.deepStrictEqual(acts(st, 'leap'), [], 'a drafted knight has no Leap');
+  // in the middle of an empty board: all eight squares
+  const mid = draft(pos('4k3/8/8/8/3N4/8/8/4K3 w - - 0 1', { pw: { w: 1, b: 0 } }), ALLB);
+  assert.deepStrictEqual(targets(mid, 'step', 'd4'), ['c3', 'c4', 'c5', 'd3', 'd5', 'e3', 'e4', 'e5']);
+});
+test('Step: a capture costs 1 and gives +1, resets the clock, records the piece; notation uses ×', () => {
+  const st = draft(pos('8/8/8/8/8/8/rP6/Nk2K3 w - - 20 40', { pw: { w: 1, b: 0 } }), ALLB);
+  const a = one(st, { t: 'step', from: 'a1', to: 'a2' });
+  assert.strictEqual(api.notation(st, a), 'Step Na1\u00d7a2');
+  const n = api.apply(st, a);
+  assert.deepStrictEqual([n.pw.w, n.half, n.caps.w, n.b[S('a2')], n.b[S('a1')]], [1, 0, 'r', 'N', '.']);
+});
+test('Step gives check by a knight jump from its new square: "+"', () => {
+  const st = draft(pos('4k3/8/8/4N3/8/8/8/4K3 w - - 0 1', { pw: { w: 1, b: 0 } }), ALLB);
+  assert.strictEqual(api.notation(st, one(st, { t: 'step', from: 'e5', to: 'd6' })), 'Step Ne5\u2013d6+');
+});
+
+test('Phase: past friends, enemies and kings; lands on empty squares or enemies; never a friend, a king or a normal bishop square', () => {
+  // a1-h8: b2 empty (a normal move), c3 white pawn, d4 empty, e5 black king, f6 black knight, g7 empty, h8 black rook
+  const st = draft(pos('7r/8/5n2/4k3/8/2P5/7P/B6K w - - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'phase', 'a1').map(a => nm(a.to) + (a.cap ? 'x' : '')), ['d4', 'f6x', 'g7', 'h8x']);
+  const a = one(st, { t: 'phase', from: 'a1', to: 'h8' });
+  assert.deepStrictEqual(Object.keys(a), ['t', 'from', 'to', 'cap']);
+  assert.strictEqual(api.notation(st, a), 'Phase Ba1\u00d7h8');
+  const n = api.apply(st, a);
+  assert.deepStrictEqual([n.pw.w, n.half, n.caps.w, n.b[S('h8')], n.b[S('c3')], n.b[S('f6')]], [1, 0, 'r', 'B', 'P', 'n']);
+  st.pw.w = 1;
+  assert.deepStrictEqual(acts(st, 'phase'), [], 'costs 2');
+});
+test('Phase: an enemy that is the first piece is a normal capture, the squares beyond are Phases', () => {
+  const st = draft(pos('4k3/8/8/8/8/2p5/8/B3K3 w - - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(targets(st, 'phase', 'a1'), ['d4', 'e5', 'f6', 'g7', 'h8']);
+  assert.deepStrictEqual(targets(st, 'move', 'a1'), ['b2', 'c3']);
+  assert.strictEqual(api.notation(st, one(st, { t: 'phase', from: 'a1', to: 'e5' })), 'Phase Ba1\u2013e5');
+});
+
+test('Vault: over the touching piece (a friend, an enemy or the own king) to the square beyond; never onto a king; no gap', () => {
+  // Rd4: d5 white pawn (to d6), d3 white king (to d2), c4 black knight with the black king on b4 behind it, e4 empty
+  const st = draft(pos('8/8/8/3P4/1knR4/3K4/8/8 w - - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'vault', 'd4').map(a => nm(a.over) + '>' + nm(a.to)).sort(), ['d3>d2', 'd5>d6']);
+  assert.deepStrictEqual(Object.keys(one(st, { t: 'vault', from: 'd4', to: 'd2' })), ['t', 'from', 'over', 'to']);
+  assert.strictEqual(api.notation(st, one(st, { t: 'vault', from: 'd4', to: 'd2' })), 'Vault Rd4\u2013d2');
+  // isLegal: `over` follows from the board; left out it is fine, a wrong one is not
+  assert.ok(api.isLegal(st, { t: 'vault', from: S('d4'), to: S('d2') }));
+  assert.ok(!api.isLegal(st, { t: 'vault', from: S('d4'), over: S('d4'), to: S('d2') }));
+  assert.ok(!api.isLegal(st, { t: 'vault', from: S('d4'), to: S('b4') }), 'onto the king');
+  assert.strictEqual(api.apply(st, { t: 'vault', from: S('d4'), to: S('d6') }).last.over, S('d5'));
+});
+test('Vault: a capture over a friend at the board edge; costs 2, gives +1, takes the castling right of the rook', () => {
+  const st = draft(pos('4k3/8/8/8/8/b7/P7/R3K3 w Q - 12 30', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'vault').map(a => [nm(a.over), nm(a.to), a.cap]), [['a2', 'a3', true]]);
+  const a = one(st, { t: 'vault', from: 'a1', to: 'a3' });
+  assert.strictEqual(api.notation(st, a), 'Vault Ra1\u00d7a3');
+  const n = api.apply(st, a);
+  assert.deepStrictEqual([n.pw.w, n.half, n.cs, n.caps.w, n.b[S('a3')], n.b[S('a2')]], [1, 0, '', 'b', 'R', 'P']);
+  // a rook on the last rank or file has nothing beyond: h1 with a piece on h2 vaults to h3 only
+  const edge = draft(pos('4k3/8/8/8/8/8/7P/6KR w - - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(targets(edge, 'vault'), ['f1', 'h3']);
+});
+test('Vault delivers mate: "#"', () => {
+  // Re6 vaults over the e7 pawn to e8: the black king on h8 is boxed in by its own pawns
+  const st = draft(pos('7k/4P1pp/4R3/8/8/8/8/K7 w - - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  const a = one(st, { t: 'vault', from: 'e6', to: 'e8' });
+  assert.strictEqual(api.notation(st, a), 'Vault Re6\u2013e8#');
+  assert.deepStrictEqual(stat(api.apply(st, a)), { over: true, result: '1-0', reason: 'checkmate', check: true });
+});
+
+test('Rampage: every square two queen moves reach that one move does not, never the start square or a king, each once', () => {
+  // Qa1 on an empty board (kings h2 and c8): rank 1, the a-file and a1-h8 are one move; the other 42 squares less the
+  // two kings are Rampage squares
+  const st = draft(pos('2k5/8/8/8/8/8/7K/Q7 w - - 0 1', { pw: { w: 4, b: 0 } }), ALLB);
+  const rs = acts(st, 'rampage');
+  const one1 = x => (x >> 3) === 0 || (x & 7) === 0 || (x >> 3) === (x & 7);
+  const want = [];
+  for (let x = 0; x < 64; x++) if (!one1(x) && x !== S('h2') && x !== S('c8')) want.push(nm(x));
+  assert.deepStrictEqual(rs.map(a => nm(a.to)).sort(), want.sort());
+  assert.strictEqual(rs.length, 40);
+  st.pw.w = 3;
+  assert.deepStrictEqual(acts(st, 'rampage'), [], 'costs 4');
+});
+test('Rampage: the canonical middle square (up, down, right, left, then the diagonals; nearer first); isLegal and notation', () => {
+  const st = draft(pos('2k5/8/8/8/8/8/7K/Q7 w - - 0 1', { pw: { w: 4, b: 0 } }), ALLB);
+  // c2: a2 is the first square up, and c2 is along its rank; h7: a2..a6 reach nothing, a7 does along rank 7
+  assert.strictEqual(nm(one(st, { t: 'rampage', from: 'a1', to: 'c2' }).mid), 'a2');
+  const a = one(st, { t: 'rampage', from: 'a1', to: 'h7' });
+  assert.deepStrictEqual(a, { t: 'rampage', from: S('a1'), mid: S('a7'), to: S('h7') });
+  assert.strictEqual(api.notation(st, a), 'Rampage Qa1\u2013a7\u2013h7');
+  assert.strictEqual(api.notation(st, { t: 'rampage', from: S('a1'), to: S('h7') }), 'Rampage Qa1\u2013a7\u2013h7');
+  // b1 also reaches h7 (along b1-h7), but it is not the canonical middle square: a given mid must match
+  assert.ok(api.isLegal(st, { t: 'rampage', from: S('a1'), to: S('h7') }));
+  assert.ok(api.isLegal(st, { t: 'rampage', from: S('a1'), mid: S('a7'), to: S('h7') }));
+  assert.ok(!api.isLegal(st, { t: 'rampage', from: S('a1'), mid: S('b1'), to: S('h7') }));
+  const n = api.apply(st, { t: 'rampage', from: S('a1'), to: S('h7') });
+  assert.deepStrictEqual(n.last, a);
+  assert.deepStrictEqual([n.b[S('h7')], n.b[S('a1')], n.b[S('a7')], n.pw.w, n.half], ['Q', '.', '.', 0, 1]);
+});
+test('Rampage: the first move ends on an empty square, only the second captures; never a normal capture or a king', () => {
+  // Qa1 (Kh2) against a rook on a3 (a normal capture), a knight on a5 and the king on e8
+  const st = draft(pos('4k3/8/8/n7/8/r7/7K/Q7 w - - 0 1', { pw: { w: 4, b: 0 } }), ALLB);
+  const rs = acts(st, 'rampage');
+  assert.ok(!rs.some(a => a.to === S('a3') || a.mid === S('a3')), 'the rook on a3 is a normal capture');
+  assert.ok(!rs.some(a => a.to === S('e8')), 'never the king');
+  assert.ok(!rs.some(a => (a.mid >> 3) > 2 && (a.mid & 7) === 0), 'the first move never passes the rook');
+  // a5: a2..a3 are blocked, b1..d1 reach nothing, e1 does along e1-a5
+  const a = one(st, { t: 'rampage', from: 'a1', to: 'a5' });
+  assert.deepStrictEqual([nm(a.mid), a.cap], ['e1', true]);
+  assert.strictEqual(api.notation(st, a), 'Rampage Qa1\u2013e1\u00d7a5');
+  const n = api.apply(st, a);
+  assert.deepStrictEqual([n.pw.w, n.half, n.caps.w, n.b[S('a3')]], [1, 0, 'n', 'r']);
+});
+test('Rampage: a pinned queen has none (every square off the pin line leaves the king in check)', () => {
+  const st = draft(pos('4r2k/8/8/8/8/8/4Q3/4K3 w - - 0 1', { pw: { w: 10, b: 0 } }), ALLB);
+  assert.deepStrictEqual(acts(st, 'rampage'), []);
+  assert.ok(acts(st, 'move', 'e2').length > 0);
+});
+test('Rampage delivers a stalemate win: Qc1-c2-g6 leaves the lone king on h8 without a move', () => {
+  const st = draft(pos('7k/8/8/8/8/8/8/K1Q5 w - - 0 1', { pw: { w: 4, b: 0 } }), ALLB);
+  const a = one(st, { t: 'rampage', from: 'c1', to: 'g6' });
+  assert.strictEqual(api.notation(st, a), 'Rampage Qc1\u2013c2\u2013g6');
+  assert.deepStrictEqual(stat(api.apply(st, a)), { over: true, result: '1-0', reason: 'stalemate', check: false });
+});
+
+test('Blink: empty squares exactly two away, never into check, no capture; gives up both castling rights; the clock goes on', () => {
+  // Ke1 with KQ: the black rook on d8 covers d3, the white pawn stands on f3
+  const st = draft(pos('3r2k1/8/8/8/8/5P2/8/R3K2R w KQ - 10 30', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(targets(st, 'blink'), ['c1', 'c2', 'c3', 'e3', 'g1', 'g2', 'g3']);
+  const a = one(st, { t: 'blink', from: 'e1', to: 'g1' });
+  assert.deepStrictEqual(Object.keys(a), ['t', 'from', 'to']);
+  assert.strictEqual(api.notation(st, a), 'Blink Ke1\u2013g1');
+  const n = api.apply(st, a);
+  assert.deepStrictEqual([n.b.slice(0, 8), n.cs, n.half, n.pw.w], ['R.....KR', '', 11, 0]);
+  // a castling move to g1 is a different action: it moves the rook too
+  const c = one(st, { t: 'move', from: 'e1', to: 'g1' });
+  assert.strictEqual(api.apply(st, c).b.slice(0, 8), 'R....RK.');
+  // Black keeps its rights when White blinks
+  const b = draft(pos('r3k2r/8/8/8/8/8/8/4K3 w kq - 0 1', { pw: { w: 2, b: 0 } }), ALLB);
+  assert.strictEqual(play(b, { t: 'blink', from: 'e1', to: 'e3' }).cs, 'kq');
+});
+test('Blink answers a back-rank check that would otherwise be mate (allowed in check, never into it)', () => {
+  // Kh1 behind g2/h2, checked by the rook on e1: f1 stays covered, f2 f3 g3 h3 are free
+  const fen = 'k7/8/8/8/8/8/6PP/4r2K w - - 0 1';
+  const std = pos(fen, { pw: { w: 2, b: 0 } });
+  assert.deepStrictEqual(stat(std), { over: true, result: '0-1', reason: 'checkmate', check: true });
+  const st = draft(pos(fen, { pw: { w: 2, b: 0 } }), ALLB);
+  assert.deepStrictEqual(targets(st, 'blink'), ['f2', 'f3', 'g3', 'h3']);
+  assert.deepStrictEqual(stat(st), { over: false, result: null, reason: null, check: true });
+  st.pw.w = 1;
+  assert.deepStrictEqual(stat(st).reason, 'checkmate', 'with 1 power it is mate');
+});
+
+test('Draft powers belong to the side that drafted them; the other side keeps the standard ones', () => {
+  // the same position, White with the draft set and Black with the standard one, then the other way round. White: Ra1
+  // (Cannon at a5; nothing touching it to vault over), Pb3 (Charge to b5, Sidestep), Ke1 (a knight to revive);
+  // Black: Ra5 (Cannon at a1, no Vault), Nd5 (Leap, Step), Pb6 (Charge to b4, Sidestep), Ke8 (a knight to revive)
+  const fen = '4k3/8/1p6/r2n4/8/1P6/8/R3K3';
+  const types = st => [...new Set(api.legalActions(st).map(a => a.t))].sort();
+  const w = draft(pos(fen + ' w - - 0 1', { pw: { w: 10, b: 10 }, caps: { w: '', b: 'N' } }), ALLB, 'AAAAAA');
+  const b = draft(pos(fen + ' b - - 0 1', { pw: { w: 10, b: 10 }, caps: { w: 'n', b: '' } }), ALLB, 'AAAAAA');
+  assert.deepStrictEqual(types(w), ['blink', 'move', 'sidestep']);
+  assert.deepStrictEqual(types(b), ['cannon', 'charge', 'leap', 'move', 'revive']);
+  const w2 = draft(pos(fen + ' w - - 0 1', { pw: { w: 10, b: 10 }, caps: { w: '', b: 'N' } }), 'AAAAAA', ALLB);
+  const b2 = draft(pos(fen + ' b - - 0 1', { pw: { w: 10, b: 10 }, caps: { w: 'n', b: '' } }), 'AAAAAA', ALLB);
+  assert.deepStrictEqual(types(w2), ['cannon', 'charge', 'move', 'revive']);
+  assert.deepStrictEqual(types(b2), ['blink', 'move', 'sidestep', 'step']);
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

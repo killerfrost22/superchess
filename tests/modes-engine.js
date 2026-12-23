@@ -1,4 +1,5 @@
-// Game options in the engine (MODES.md A, B, C and E's flag): state.opt, Power Surge, Shuffle start, the time-out.
+// Game options in the engine (MODES.md A, B, C, D and E's flag): state.opt, Power Surge, Shuffle start, the power draft
+// (opt.pw, powersOf), the time-out, and isStart.
 // Every expectation is worked out by hand from MODES.md and SPEC.md.
 // Usage: node tests/modes-engine.js   (exits non-zero on any failure)
 'use strict';
@@ -220,6 +221,176 @@ test('options round-trip, stay small and are fresh copies', () => {
   n.opt.surge = false; n.opt.clock.base = 1;
   assert.strictEqual(g.opt.surge, true);
   assert.strictEqual(g.opt.clock.base, 600);
+});
+
+/* ---------------- power draft (MODES.md D) ---------------- */
+const STD = api.POWERS.slice(0, 6), DR = api.POWERS.slice(6);
+function draftOf(w, b) { return { surge: false, shuffle: false, clock: null, pw: { w, b } }; }
+
+test('Draft: newGame takes A/B letters or maps per side; a missing piece or side is standard', () => {
+  let g = api.newGame({ pw: { w: 'BAAAAB', b: 'AABBAA' } });
+  assert.deepStrictEqual(g.opt, draftOf('BAAAAB', 'AABBAA'));
+  assert.strictEqual(g.b, api.newGame().b);
+  assert.deepStrictEqual(g.pw, { w: 1, b: 1 });
+  g = api.newGame({ pw: { w: { P: 'sidestep', K: 'blink' }, b: { N: 'step', B: 'convert', Q: 'rampage' } } });
+  assert.deepStrictEqual(g.opt.pw, { w: 'BAAAAB', b: 'ABAABA' });
+  g = api.newGame({ pw: { b: { R: 'vault' } } });
+  assert.deepStrictEqual(g.opt.pw, { w: 'AAAAAA', b: 'AAABAA' });
+  g = api.newGame({ pw: { w: 'BBBBBB' }, surge: true, shuffle: true, seed: 3, clock: { base: 300, inc: 3 } });
+  assert.deepStrictEqual(Object.keys(g.opt), ['surge', 'shuffle', 'clock', 'pw'], 'key order');
+  assert.deepStrictEqual(g.opt, { surge: true, shuffle: true, clock: { base: 300, inc: 3 }, pw: { w: 'BBBBBB', b: 'AAAAAA' } });
+  assert.strictEqual(g.b, api.newGame({ shuffle: true, seed: 3 }).b, 'the draft does not change the shuffle');
+});
+
+test('Draft: no pw key when every letter is A; no opt at all without other options', () => {
+  for (const pw of [{ w: 'AAAAAA', b: 'AAAAAA' }, { w: { P: 'charge', N: 'leap', B: 'convert', R: 'cannon', Q: 'pierce', K: 'revive' } }, {}, null]) {
+    assert.strictEqual(api.encode(api.newGame({ pw })), V3_START, JSON.stringify(pw));
+  }
+  const g = api.newGame({ surge: true, pw: { w: 'AAAAAA', b: 'AAAAAA' } });
+  assert.deepStrictEqual(g.opt, { surge: true, shuffle: false, clock: null });
+  assert.ok(!('pw' in g.opt));
+});
+
+test('Draft: bad pw input throws', () => {
+  const bad = ['BBBBBB', ['B'], 5, { w: 'BBBBB' }, { w: 'BBBBBBB' }, { w: 'bbbbbb' }, { w: 'CAAAAA' }, { w: 5 }, { w: [] },
+    { w: { P: 'step' } }, { w: { X: 'step' } }, { w: { p: 'sidestep' } }, { w: { K: 'Blink' } }, { b: { Q: 'pierce', R: 'rampage' } }];
+  for (const pw of bad) assert.throws(() => api.newGame({ pw }), /PowerChess: bad pw/, JSON.stringify(pw));
+});
+
+test('Draft: opt.pw rides through apply, encode/decode and cloning; decode rejects malformed sets', () => {
+  let st = api.newGame({ pw: { w: 'BBBBBB', b: 'ABABAB' } });
+  st = api.apply(st, find(st, { t: 'move', from: S('e2'), to: S('e4') }));
+  assert.deepStrictEqual(st.opt.pw, { w: 'BBBBBB', b: 'ABABAB' });
+  const e = api.encode(st);
+  assert.strictEqual(api.encode(api.decode(e)), e);
+  assert.deepStrictEqual(api.decode(e).opt, st.opt);
+  assert.deepStrictEqual(api.resign(st).opt, st.opt);
+  // a fresh copy each time
+  const n = api.apply(st, api.legalActions(st)[0]);
+  n.opt.pw.w = 'AAAAAA';
+  assert.strictEqual(st.opt.pw.w, 'BBBBBB');
+  const base = JSON.parse(V3_START);
+  for (const pw of ['BBBBBB', [], { w: 'BBBBBB' }, { w: 'bbbbbb', b: 'AAAAAA' }, { w: 'BBBBB', b: 'AAAAAA' }, { w: 'BBBBBB', b: 1 },
+    { w: 'BBBBBB', b: 'AAAAAA', x: 'A' }, { w: { P: 'sidestep' }, b: 'AAAAAA' }]) {
+    assert.throws(() => api.decode(JSON.stringify(Object.assign({}, base, { opt: { pw } }))), /invalid state/, JSON.stringify(pw));
+  }
+  // an all-A set decodes to a standard state
+  assert.strictEqual(api.encode(api.decode(Object.assign({}, base, { opt: draftOf('AAAAAA', 'AAAAAA') }))), V3_START);
+});
+
+test('Draft: a state with every option on, long captures and a Rampage as its last action encodes under 1500 bytes', () => {
+  const g = api.newGame({ surge: true, shuffle: true, seed: 7, clock: { base: 600, inc: 5 }, pw: { w: 'BBBBBB', b: 'BBBBBB' } });
+  const st = Object.assign({}, g, { caps: { w: 'pppppppnnbbrrq', b: 'PPPPPPPNNBBRRQ' }, ply: 999999, half: 99999,
+    last: { t: 'rampage', from: 3, mid: 59, to: 63, cap: true } });
+  const e = api.encode(st);
+  assert.ok(e.length < 1500, e.length + ' bytes');
+  assert.strictEqual(api.encode(api.decode(e)), e);
+});
+
+test('powersOf: each side\'s POWERS entries, standard without a draft', () => {
+  const std = api.powersOf(api.newGame(), 'w');
+  assert.deepStrictEqual(Object.keys(std), ['P', 'N', 'B', 'R', 'Q', 'K']);
+  assert.deepStrictEqual(Object.values(std), STD);
+  assert.deepStrictEqual(api.powersOf(api.newGame(), 'b'), std);
+  const g = api.newGame({ pw: { w: 'BABABA', b: 'ABABAB' } });
+  const w = api.powersOf(g, 'w'), b = api.powersOf(g, 'b');
+  assert.deepStrictEqual(Object.values(w).map(p => p.t), ['sidestep', 'leap', 'phase', 'cannon', 'rampage', 'revive']);
+  assert.deepStrictEqual(Object.values(b).map(p => p.t), ['charge', 'step', 'convert', 'vault', 'pierce', 'blink']);
+  assert.strictEqual(w.P, DR[0]);
+  assert.strictEqual(b.K, DR[5]);
+  assert.deepStrictEqual(api.powersOf(g), w, 'default: the side to move');
+});
+
+test('Draft: each side generates only its own power for each piece type', () => {
+  // full meters from the start: White has the draft set, Black the standard one, then the other way round
+  const run = (w, b) => {
+    let st = Object.assign(api.newGame({ pw: { w, b } }), { pw: { w: 10, b: 10 } });
+    const wt = new Set(api.legalActions(st).map(a => a.t));
+    st = api.apply(st, find(st, { t: 'move', from: S('g1'), to: S('f3') }));
+    st.pw = { w: 10, b: 10 };
+    const bt = new Set(api.legalActions(st).map(a => a.t));
+    return [wt, bt];
+  };
+  // from the start: Phase (Bc1 over d2), Vault (Ra1 over a2), Blink (Ke1 to rank 3) for the drafted side (its pawns,
+  // knights and queen are boxed in); Leap and Pierce (Qd1 over d2 takes d7) for the standard side
+  let [wt, bt] = run('BBBBBB', 'AAAAAA');
+  assert.deepStrictEqual([...wt].sort(), ['blink', 'move', 'phase', 'vault']);
+  assert.deepStrictEqual([...bt].sort(), ['leap', 'move', 'pierce']);
+  [wt, bt] = run('AAAAAA', 'BBBBBB');
+  assert.deepStrictEqual([...wt].sort(), ['leap', 'move', 'pierce']);
+  assert.deepStrictEqual([...bt].sort(), ['blink', 'move', 'phase', 'vault']);
+});
+
+test('Draft: costs; a turn on a draft power earns nothing, a capture by one +1 and resets the clock (with and without Surge)', () => {
+  const cases = [
+    // [fen, action, power before, power after, half after]
+    ['4k3/8/8/8/4P3/8/8/4K3 w - - 9 30', { t: 'sidestep', from: S('e4'), to: S('d4') }, 1, 0, 0],
+    ['4k3/8/8/8/4N3/8/8/4K3 w - - 9 30', { t: 'step', from: S('e4'), to: S('e5') }, 1, 0, 10],
+    ['4k3/8/8/4p3/4N3/8/8/4K3 w - - 9 30', { t: 'step', from: S('e4'), to: S('e5') }, 1, 1, 0],
+    ['4k3/8/8/8/8/2P5/8/B3K3 w - - 9 30', { t: 'phase', from: S('a1'), to: S('d4') }, 2, 0, 10],
+    ['4k3/8/8/4n3/8/2P5/8/B3K3 w - - 9 30', { t: 'phase', from: S('a1'), to: S('e5') }, 2, 1, 0],
+    ['4k3/8/8/8/8/8/P7/R3K3 w - - 9 30', { t: 'vault', from: S('a1'), to: S('a3') }, 2, 0, 10],
+    ['4k3/8/8/8/8/n7/P7/R3K3 w - - 9 30', { t: 'vault', from: S('a1'), to: S('a3') }, 2, 1, 0],
+    ['4k3/8/8/8/8/8/8/Q3K3 w - - 9 30', { t: 'rampage', from: S('a1'), to: S('c2') }, 4, 0, 10],
+    ['4k3/8/8/8/8/8/2p5/Q3K3 w - - 9 30', { t: 'rampage', from: S('a1'), to: S('c2') }, 4, 1, 0],
+    ['4k3/8/8/8/8/8/8/4K3 w - - 9 30', { t: 'blink', from: S('e1'), to: S('e3') }, 2, 0, 10]
+  ];
+  for (const surge of [false, true]) {
+    for (const [fen, a, before, after, half] of cases) {
+      const st = withOpt(api.fromFEN(fen, { w: before, b: 0 }), { surge, shuffle: false, clock: null, pw: { w: 'BBBBBB', b: 'AAAAAA' } });
+      assert.ok(api.isLegal(st, a), 'not legal: ' + JSON.stringify(a) + ' in ' + fen);
+      const n = api.apply(st, a);
+      assert.deepStrictEqual([n.pw.w, n.pw.b, n.half], [after, 0, half], (surge ? 'surge ' : '') + api.notation(st, a));
+      assert.ok(!api.isLegal(Object.assign({}, st, { pw: { w: before - 1, b: 0 } }), a), 'affordable with ' + (before - 1));
+    }
+  }
+});
+
+/* ---------------- isStart ---------------- */
+test('isStart: the start of a game with its own options (standard, shuffled, Surge, draft, clock)', () => {
+  assert.strictEqual(api.isStart(api.newGame()), true);
+  assert.strictEqual(api.isStart(api.decode(V3_START)), true);
+  for (let seed = 0; seed < 50; seed++) assert.strictEqual(api.isStart(api.newGame({ shuffle: true, seed })), true, 'seed ' + seed);
+  assert.strictEqual(api.isStart(api.newGame({ surge: true })), true);
+  assert.strictEqual(api.isStart(api.newGame({ surge: true, shuffle: true, seed: 5, clock: { base: 180, inc: 2 }, pw: { w: 'BBBBBB', b: 'ABABAB' } })), true);
+  assert.strictEqual(api.isStart(api.newGame({ pw: { w: 'AABAAB' } })), true);
+});
+
+test('isStart: rejects mid-game states, wrong meters, wrong castling rights and bad or mismatched shuffles', () => {
+  const g = api.newGame();
+  const no = (st, why) => assert.strictEqual(api.isStart(st), false, why);
+  const mod = (st, o) => Object.assign(JSON.parse(JSON.stringify(st)), o);
+  no(api.apply(g, find(g, { t: 'move', from: S('e2'), to: S('e4') })), 'after a move');
+  const back = api.apply(api.apply(api.apply(api.apply(g, find(g, { t: 'move', from: S('g1'), to: S('f3') })),
+    { t: 'move', from: S('g8'), to: S('f6') }), { t: 'move', from: S('f3'), to: S('g1') }), { t: 'move', from: S('f6'), to: S('g8') });
+  assert.strictEqual(back.b, g.b);
+  no(back, 'the start board again, four plies on');
+  no(mod(g, { ply: 2 }), 'ply 2');
+  no(mod(g, { half: 1 }), 'half 1');
+  no(mod(g, { turn: 'b' }), 'Black to move');
+  no(mod(g, { ep: S('e3') }), 'an en passant square');
+  no(mod(g, { caps: { w: 'p', b: '' } }), 'a capture');
+  no(mod(g, { last: { t: 'move', from: S('e2'), to: S('e4') } }), 'a last action');
+  no(api.resign(g), 'resigned');
+  no(mod(g, { pw: { w: 3, b: 3 } }), 'Surge meters without Surge');
+  no(mod(api.newGame({ surge: true }), { pw: { w: 1, b: 1 } }), 'Surge without its meters');
+  no(mod(g, { pw: { w: 1, b: 2 } }), 'uneven meters');
+  no(mod(g, { cs: 'KQk' }), 'a missing castling right');
+  no(mod(g, { cs: '' }), 'no castling rights in a standard game');
+  const sh = api.newGame({ shuffle: true, seed: 11 });
+  no(mod(sh, { cs: 'KQkq' }), 'castling rights in a shuffled game');
+  no(mod(g, { opt: { surge: false, shuffle: true, clock: null } }), 'a shuffle flag on the standard board');
+  no(mod(sh, { opt: undefined }), 'a shuffled board without the shuffle flag');
+  const setBack = (st, w) => mod(st, { b: w + st.b.slice(8, 56) + w.toLowerCase() });
+  const sf = { opt: { surge: false, shuffle: true, clock: null }, cs: '' };
+  assert.strictEqual(api.isStart(mod(setBack(g, 'RNBKQBNR'), sf)), true, 'a valid shuffle');
+  no(mod(setBack(g, 'RNBQKNBR'), sf), 'bishops on the same colour');
+  no(mod(setBack(g, 'NRBQRBNK'), sf), 'the king not between the rooks');
+  no(mod(setBack(g, 'RNBQQBNR'), sf), 'two queens and no king');
+  no(mod(setBack(g, 'RNBKQBNR'), Object.assign({}, sf, { b: 'RNBKQBNR' + g.b.slice(8, 56) + 'rnbqkbnr' })), 'Black not mirroring White');
+  no(mod(g, { b: g.b.slice(0, 8) + 'PPPPPPP.P' + g.b.slice(17) }), 'a pawn moved');
+  no('garbage', 'not a state');
+  no(null, 'null');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
