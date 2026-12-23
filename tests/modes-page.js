@@ -626,6 +626,42 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
+  await step('Phones, drafted and timed: a selected piece\'s action stays on the first screen, its card shows the clock', async () => {
+    // every draft power and a clock on both sides: the most a panel could have to say
+    const pos = E.decode(E.encode(E.newGame({ pw: { w: 'BBBBBB', b: 'BBBBBB' }, clock: { base: 180, inc: 2 } })));
+    for (const [w, h] of [[320, 568], [360, 512], [375, 667], [390, 664]]) {
+      const { ctx, page } = await open(browser, { viewport: { width: w, height: h }, fake: true, mode: 'local', states: [pos], tag: 'draft-clock-' + w });
+      const idle = await page.evaluate(() => ({ picks: [...document.querySelectorAll('.panel .picks')].map((e) => e.checkVisibility()), note: document.getElementById('pc-drafts').textContent,
+        noteShown: document.getElementById('pc-drafts').checkVisibility(), top: document.getElementById('board').getBoundingClientRect().top }));
+      check(w + 'x' + h + ': no picks line in the panels; the card says the other side\'s', idle.picks.every((v) => !v) && idle.noteShown &&
+        idle.note === 'Black drafted Sidestep, Step, Phase, Vault, Rampage and Blink.', idle);
+      await page.click('#sq-b1'); // the knight's Step costs 1: White can afford it
+      const r = await page.evaluate(() => { const q = (id) => document.getElementById(id).getBoundingClientRect(), c = document.getElementById('pp-clock');
+        return { top: q('board').top, use: Math.round(q('btn-use').bottom), why: Math.round(q('pp-why').bottom), vh: innerHeight, clock: c.checkVisibility() ? c.textContent : '', name: document.getElementById('pp-name').textContent }; });
+      check(w + 'x' + h + ': the board stays put and "Use Step" and its reason are in view', r.top === idle.top && r.name === 'Step' && r.use <= r.vh && r.why <= r.vh, r);
+      check(w + 'x' + h + ': the card shows White\'s clock, which its panel took away', r.clock === '3:00 leftWhite’s clock: 3 minutes', r.clock);
+      await page.click('#sq-b8');
+      check(w + 'x' + h + ': not while it shows the other side\'s power', (await txt(page, '#pp-name')) === 'Step' && !(await page.evaluate(() => document.getElementById('pp-clock').checkVisibility())));
+      await ctx.close();
+    }
+    // the panels keep the line where there is room for it
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-clock-wide' });
+    check('wide: the panels show the picks, and the card has no note', JSON.stringify(await picksShown(page)) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) &&
+      !(await page.evaluate(() => document.getElementById('pc-drafts').checkVisibility())), await picksShown(page));
+    await ctx.close();
+  });
+
+  await step('A double click on "Pass to Black" leaves Black to pick, also where the whole panel fits on the screen', async () => {
+    const { ctx, page } = await open(browser, { viewport: { width: 2560, height: 1300 }, tag: 'draft-dbl' });
+    await startFromDialog(page, 'local', { draft: true });
+    await page.click('label:has(#dr-sidestep)');
+    await page.dblclick('#dd-go');
+    check('Black picks', await page.isVisible('#dlg-draft') && (await txt(page, '#dd-title')) === 'Black: choose your powers', await txt(page, '#dd-title'));
+    await page.click('#dd-go');
+    check('then Start game starts it, with both picks', !(await page.isVisible('#dlg-draft')) && (await states(page))[0].opt.pw.w === 'BAAAAA');
+    await ctx.close();
+  });
+
   await step('Phones: the draft panel and "Their power" fit 360 px in both themes, text at least 13 px, 44 px targets', async () => {
     for (const theme of ['dark', 'light']) {
       const { ctx, page } = await open(browser, { viewport: { width: 360, height: 740 }, theme, tag: 'draft-phone-' + theme });

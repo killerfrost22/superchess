@@ -413,6 +413,25 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     const sv = await saved(page);
     check('the bot replied; the save has no puzzle', sv.history.length === 3 && sv.mode === 'bot' && !('puzzle' in sv));
     await ctx.close();
+
+    // a wrong move waiting to be taken back belongs to the puzzle: a game started in those 800 ms plays at once
+    const w = await open(browser, { tag: 'back-wrong' });
+    await startTile(w.page, 'w1-01');
+    await play(w.page, { t: 'move', from: E.sq('a2'), to: E.sq('a3') });
+    await waitMsg(w.page, WRONG);
+    await w.page.evaluate(() => { // all in one go, well inside the 800 ms
+      const c = (id) => document.getElementById(id).click();
+      c('btn-mode'); c('mo-bot'); c('start-bot');
+      if (!document.getElementById('dlg-confirm').hidden) c('dc-ok');
+    });
+    await w.page.waitForTimeout(1200);
+    check('a bot game started while a wrong move waited: its board is open, the move taken back with the puzzle',
+      await w.page.evaluate(() => !document.getElementById('board').classList.contains('locked') && document.querySelectorAll('#hit .sq.own').length === 16) &&
+      (await msg(w.page)) === 'Your move' && (await saved(w.page)).history.length === 1, await msg(w.page));
+    await play(w.page, { t: 'move', from: E.sq('e2'), to: E.sq('e4') });
+    await w.page.waitForFunction(() => document.getElementById('st-msg').textContent === 'Your move', null, { timeout: 15000 });
+    check('…and the first move plays', (await saved(w.page)).history.length === 3);
+    await w.ctx.close();
   });
 
   check('no page errors', errors.length === 0, errors);
