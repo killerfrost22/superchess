@@ -34,6 +34,27 @@ async function until(page, fn, arg, ms) {
 }
 const txt = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
 const statusLine = async (page) => (await txt(page, '#st-msg')) + ' | ' + (await txt(page, '#st-sub'));
+// an element's text if a player can see it: not hidden, rendered, and inside the window ('' otherwise)
+const shown = (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  if (!el || el.closest('[hidden]') || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return '';
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+}, sel);
+const hostSaid = (code) => 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.';
+// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatFree: held and pending, the exact
+// name). Polled from Node: waitForFunction doesn't wait for an async predicate's promise, which is always truthy.
+async function lockGone(page, name) {
+  const t0 = Date.now();
+  let busy = true;
+  while (busy && Date.now() - t0 < 10000) {
+    busy = await page.evaluate(async (n) => { const q = await navigator.locks.query(); return q.held.concat(q.pending).some((l) => l.name === n); }, name);
+    if (busy) await wait(100);
+  }
+  return check('the dead tab\'s seat lock is let go of within 10 s', !busy);
+}
+// the online pane's help line, if it shows ('' when hidden)
+const helpShown = (page) => page.evaluate(() => { const el = document.getElementById('on-help'); return el.closest('[hidden]') ? '' : el.textContent; });
 const pane = (page) => page.evaluate(() => {
   const t = (id) => { const el = document.getElementById(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; };
   return { unavail: document.getElementById('on-unavail').hidden ? '' : t('on-unavail'), msg: document.getElementById('on-live').hidden ? '' : t('on-msg'), room: t('on-room'), db: t('on-db') };
@@ -299,7 +320,11 @@ async function invite() {
   check(L + ': and A\'s is "Power Chess" again', (await A.title()) === 'Power Chess', await A.title());
   await B.click('#btn-mode');
   check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
+  check(L + ': nor the "Send your friend the code or the link" line', (await helpShown(B)) === '', await helpShown(B));
   await B.keyboard.press('Escape');
+  await A.click('#btn-mode');
+  check(L + ': once Bo is there, the host pane drops that line too', (await helpShown(A)) === '', await helpShown(A));
+  await A.keyboard.press('Escape');
 
   // a second invite while B's game with Ada isn't over: B is asked first, then gets the join form with the new code
   const cc = await relayContext('C', brokers);
@@ -331,6 +356,343 @@ async function invite() {
   check(L + ': B joins Ada\'s new game', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
   noErrors(errs, L);
   await ca.close(); await cb.close(); await cc.close();
+}
+
+/* ======================================================================
+   The host opens their own invite link in another tab (a bot game was saved there last): the link must not seat that tab
+   as the opponent, which would lock the friend out. It says so where it can be seen: in the pane, or in the status line of
+   a tab that has an online game of its own. A guest opening the link again is told its game is open; a tab that died
+   without letting go of the seat doesn't count.
+   ====================================================================== */
+async function ownLink() {
+  const L = 'own link', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
+  const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+  await A0.goto(base);
+  const B0 = await cb.newPage(); watchErrors(B0, 'B0', errs); // the friend's own bot game, in a tab opened first
+  await B0.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
+  await A1.click('#on-done');
+  await clickMove(A0, 'e2', 'e4'); // the bot game in the first tab is now the browser's latest save
+  check(L + ': the first tab plays its bot game on', await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000), await statusLine(A0));
+
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+  await A2.goto(base + '?join=' + code);
+  const said = hostSaid(code);
+  check(L + ': the host\'s own link says, in view, that the host already plays it', await until(A2, (s) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
+    document.getElementById('on-err').textContent === s, said, 4000) && (await shown(A2, '#on-err')) === said, await shown(A2, '#on-err'));
+  check(L + ': and offers no Join with the code', (await A2.evaluate(() => document.getElementById('opt-code').value)) === '', await A2.evaluate(() => document.getElementById('opt-code').value));
+  check(L + ': that tab keeps its bot game', (await txt(A2, '#mode-label')) === 'Medium bot', await txt(A2, '#mode-label'));
+  await A2.keyboard.press('Escape');
+
+  // a tab hosting another game (still waiting for its friend): its pane shows that game, so the line under the board says it
+  await openOnline(A2);
+  await A2.fill('#opt-name', 'Ada');
+  await A2.click('#on-create');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 2000)) await A2.click('#dc-ok');
+  await until(A2, () => !document.getElementById('on-live').hidden, null, 12000);
+  const other = await txt(A2, '#on-code');
+  await A2.click('#on-done');
+  await A2.goto(base + '?join=' + code);
+  check(L + ': a tab with game ' + other + ' of its own: the status line says, in view, that the host already plays ' + code, await until(A2, (s) =>
+    document.getElementById('st-sub').textContent.startsWith(s), said, 4000) && (await shown(A2, '#st-sub')).startsWith(said), await statusLine(A2));
+  check(L + ': no dialog opens, and the tab keeps game ' + other, await A2.evaluate(() => document.getElementById('dlg-mode').hidden) && (await txt(A2, '#mode-label')) === 'Online · ' + other, await txt(A2, '#mode-label'));
+
+  // the friend: a wrong code first (on the relay the game is saved, so the friend's page needn't be open), then the link
+  const B = await cb.newPage(); watchErrors(B, 'B', errs);
+  await B.goto(base);
+  await openOnline(B);
+  await B.fill('#opt-name', 'Bo');
+  await B.fill('#opt-code', 'ZZZZ');
+  await B.click('#on-join');
+  const nogame = 'No game ZZZZ yet. Check the code with your friend, and that you both have the latest version of the page: reload it.';
+  check(L + ': a wrong code: "' + nogame + '"', await until(B, (s) => document.getElementById('on-msg').textContent === s, nogame, 15000), (await pane(B)).msg);
+  check(L + ': a guest still looking gets no "Send your friend the code or the link" line', (await helpShown(B)) === '', await helpShown(B));
+  await B.click('#on-leave');
+  await B.goto(base + '?join=' + code);
+  await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
+  await B.click('#on-join');
+  check(L + ': the friend joins with the link', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
+  check(L + ': the host plays Bo', await until(A1, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A1));
+
+  // the friend opens the link again in a new tab (its bot game was saved last): its game is open already, the link isn't "for your friend"
+  await clickMove(B0, 'e2', 'e4');
+  await until(B0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const B2 = await cb.newPage(); watchErrors(B2, 'B2', errs);
+  await B2.goto(base + '?join=' + code);
+  const open = 'Game ' + code + ' is already open in another tab of this browser.';
+  check(L + ': the guest\'s link again: "' + open + '", in view', await until(B2, (s) => document.getElementById('on-err').textContent === s, open, 4000) && (await shown(B2, '#on-err')) === open, await shown(B2, '#on-err'));
+  await B2.close();
+
+  // once no tab of the browser plays it (the host's tab died, without pagehide, as a phone kills a background tab), the
+  // link offers Join again, which takes the seat back
+  const hostKey = await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key);
+  const cdp = await ca.newCDPSession(A1);
+  const crashed = new Promise((r) => { A1.once('crash', () => r(true)); setTimeout(() => r(false), 10000); });
+  cdp.send('Page.crash').catch(() => { /* the page is gone */ });
+  check(L + ': the host\'s tab crashes', await crashed); // Page.crash only asks: on a busy machine the tab lives on a second or so
+  await lockGone(A0, 'powerchess.seat.' + code + '.' + hostKey);
+  await clickMove(A0, 'd2', 'd4'); // the bot game is the latest save again, so a new tab doesn't simply resume the online game
+  await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const A3 = await ca.newPage(); watchErrors(A3, 'A3', errs);
+  await A3.goto(base + '?join=' + code);
+  check(L + ': host tab died: the link opens the join form with the code, in view, and no "already play"', await until(A3, (c) => !document.getElementById('dlg-mode').hidden && document.getElementById('opt-code').value === c &&
+    document.getElementById('on-err').textContent === '', code, 4000) && await A3.evaluate(() => document.getElementById('opt-code').checkVisibility()),
+  [await A3.evaluate(() => document.getElementById('opt-code').value), await txt(A3, '#on-err')]);
+  await A3.click('#on-join');
+  if (await A3.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A3.click('#dc-ok');
+  check(L + ': and Join takes the host seat back (White, playing Bo)', await until(A3, () => document.getElementById('dlg-mode').hidden && document.getElementById('panel-bottom').dataset.side === 'w' &&
+    /Bo/.test(document.getElementById('st-sub').textContent + document.getElementById('st-msg').textContent), null, 12000), await statusLine(A3));
+  noErrors(errs.filter((e) => !/^A1 /.test(e)), L); // (the crashed tab's own errors)
+  await ca.close(); await cb.close();
+}
+
+/* ======================================================================
+   The link opened while the host's tab was away (navigated off: the form shows), then the host's tab comes back: Join
+   checks again and doesn't seat this tab as the guest. Typed by hand, the code still joins (a friend sharing the browser).
+   ====================================================================== */
+async function linkRace() {
+  const L = 'link race', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers);
+  const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+  await A0.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); return; }
+  await A1.click('#on-done');
+  await A1.goto('about:blank'); // the host's tab goes elsewhere: its seat is let go of
+  await clickMove(A0, 'e2', 'e4');
+  await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+  await A2.goto(base + '?join=' + code);
+  check(L + ': host tab away: the link fills in the code', await until(A2, (c) => !document.getElementById('dlg-mode').hidden && document.getElementById('opt-code').value === c, code, 4000));
+  await A1.goto(base); // the host's tab comes back to its game
+  await until(A1, (c) => document.getElementById('mode-label').textContent === 'Online · ' + c, code, 6000);
+  await wait(500);
+  await A2.fill('#opt-name', 'Ada');
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  const said = hostSaid(code);
+  check(L + ': Join from the link now says, in view, that the host already plays it', await until(A2, (s) => document.getElementById('on-err').textContent === s, said, 6000) && (await shown(A2, '#on-err')) === said, await shown(A2, '#on-err'));
+  if (!check(L + ': and this tab isn\'t seated (it keeps its bot game)', (await txt(A2, '#mode-label')) === 'Medium bot', await txt(A2, '#mode-label'))) { noErrors(errs, L); await ca.close(); return; }
+  check(L + ': the host still waits for a friend', await until(A1, (c) => document.getElementById('st-msg').textContent === 'Share code ' + c + ' — waiting for your friend', code, 3000), await statusLine(A1));
+  await A2.fill('#opt-name', 'Bo');
+  await A2.fill('#opt-code', code);
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  check(L + ': typed by hand, the code joins (a friend sharing this browser)', await until(A2, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(A2));
+  noErrors(errs, L);
+  await ca.close();
+}
+
+/* ======================================================================
+   The host comes back with the code before anyone joined: it is still the host waiting for a friend, who gets the code
+   (not "Your friend is away"), and the pane still says how to send it.
+   ====================================================================== */
+async function comeBack() {
+  const L = 'come back', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers);
+  const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+  await A0.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); return; }
+  await A1.click('#on-done');
+  await A1.close();
+  await clickMove(A0, 'e2', 'e4'); // the bot game is the latest save: a new tab doesn't resume the online game
+  await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+  await A2.goto(base + '?join=' + code);
+  await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  const share = 'Share code ' + code + ' — waiting for your friend';
+  check(L + ': back as the host: "' + share + '"', await until(A2, (s) => document.getElementById('st-msg').textContent === s, share, 12000), await statusLine(A2));
+  if (await A2.evaluate(() => document.getElementById('dlg-mode').hidden)) await openOnline(A2);
+  check(L + ': and the pane says how to bring the friend in', await until(A2, () => {
+    const el = document.getElementById('on-help');
+    return !el.closest('[hidden]') && el.textContent === 'Send your friend the code or the link. They can join now or later.';
+  }, null, 3000), await helpShown(A2));
+  noErrors(errs, L);
+  await ca.close();
+}
+
+/* ======================================================================
+   The friend joins while the host's tab is closed (the relay keeps the game); the host comes back with the code and
+   plays them. A stranger with the code can't hand that host a game: not as a guest of another host, and not with a
+   position the host's absence doesn't allow.
+   ====================================================================== */
+// put a saved game straight on every broker, as anyone could (retained, and to the pages watching it)
+function inject(brokers, code, d) {
+  const env = Buffer.from(JSON.stringify({ d, v: Date.now() + 1000, by: 'stranger01' }));
+  for (const b of brokers.values()) {
+    const t = [...b.retained.keys()].find((x) => x.endsWith('/doc/games/' + code));
+    if (!t) continue;
+    b.retained.set(t, env);
+    for (const c of b.conns) if (c.subs.has(t)) b.send(c, frame(0x30, utf(t), env));
+  }
+}
+async function awayJoin() {
+  const { seat, signedDoc } = require('./seats');
+  // newgame: the host picks Black, then presses New game while waiting (now White, game 2): its first move there counts too
+  for (const who of ['friend', 'newgame', 'stranger']) {
+    const L = 'away join (' + who + ')', errs = [], brokers = freshBrokers();
+    const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
+    const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+    await A0.goto(base);
+    const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+    await A1.goto(base);
+    if (who === 'newgame') { await openOnline(A1); await A1.check('input[name=hostside][value=b]'); }
+    const code = await create(A1, 'Ada');
+    if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
+    await A1.click('#on-done');
+    if (who === 'newgame') {
+      await A1.click('#btn-new'); await A1.click('#dc-ok');
+      check(L + ': New game while waiting: the host plays White', await until(A1, () => document.getElementById('panel-bottom').dataset.side === 'w', null, 4000));
+    }
+    let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+    await clickMove(A1, 'e2', 'e4'); // the host's first move, then it goes
+    await wait(1500);
+    const hostKey = (await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key));
+    await A1.close();
+    let B = null;
+    if (who !== 'stranger') {
+      B = await cb.newPage(); watchErrors(B, 'B', errs);
+      await B.goto(base + '?join=' + code);
+      await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
+      await B.fill('#opt-name', 'Bo');
+      await B.click('#on-join');
+      check(L + ': the friend joins while the host is away: Black, its move', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 12000), await statusLine(B));
+      exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+      await clickMove(B, 'e7', 'e5');
+      await wait(1500);
+    } else {
+      // a guest of another host, with a game that could be this one: refused
+      const mal = await seat(), other = await seat();
+      const fair = E.encode(E.apply(exp, act(exp, 'move', 'e7', 'e5')));
+      inject(brokers, code, await signedDoc(mal, { code, g: 1, s: 2, st: fair, by: 'guest', opp: other.key, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Mal', key: mal.key }, t: Date.now() }));
+    }
+    await clickMove(A0, 'd2', 'd4'); // the bot game is the latest save: a new tab doesn't resume the online game
+    await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+    const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+    await A2.goto(base + '?join=' + code);
+    await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
+    await A2.click('#on-join');
+    if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+    if (who !== 'stranger') {
+      if (check(L + ': the host is back as White on the friend\'s board, its move, playing Bo', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
+        document.getElementById('st-msg').textContent === 'Your move' && document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await statusLine(A2))) {
+        exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+        await clickMove(A2, 'g1', 'f3');
+        check(L + ': the friend gets the host\'s next move', await waitBoard(B, exp.b, 8000), await pageBoard(B));
+      }
+    } else {
+      await wait(4000);
+      const seated = () => A2.evaluate(() => { const o = JSON.parse(sessionStorage.getItem('powerchess.v1')).online; return !!(o && o.side); });
+      check(L + ': a guest of another host doesn\'t seat the returning host', !(await seated()), await statusLine(A2));
+      // this host's key, but a position its absence doesn't allow (White's queen gone)
+      const mal = await seat();
+      const s0 = E.newGame(), forged = E.encode(Object.assign({}, s0, { b: s0.b.slice(0, 3) + '.' + s0.b.slice(4), turn: 'w', ply: 2 }));
+      inject(brokers, code, await signedDoc(mal, { code, g: 1, s: 2, st: forged, by: 'guest', opp: hostKey, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Mal', key: mal.key }, t: Date.now() }));
+      await wait(4000);
+      check(L + ': nor does one that locked this host with a position the host\'s absence doesn\'t allow', !(await seated()) && (await pageBoard(A2)) !== E.decode(forged).b, await statusLine(A2));
+    }
+    noErrors(errs, L);
+    await ca.close(); await cb.close();
+  }
+}
+
+/* ======================================================================
+   The host's own link opened in a tab that plays another game, whose friend moved while the tab was away: the note
+   "You already play game X…" stays when that move arrives a moment later.
+   ====================================================================== */
+async function noteKept() {
+  const L = 'note kept', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers), cc = await relayContext('C', brokers);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs); // opened first: a bot game of its own
+  await A2.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates game X', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cc.close(); return; }
+  await A1.click('#on-done');
+  const other = await create(A2, 'Ada'); // the second tab hosts game Y
+  await A2.click('#on-done');
+  const C = await cc.newPage(); watchErrors(C, 'C', errs);
+  await C.goto(base);
+  if (!check(L + ': Cy joins game Y', await join(C, 'Cy', other), await statusLine(C))) { noErrors(errs, L); await ca.close(); await cc.close(); return; }
+  let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+  await clickMove(A2, 'e2', 'e4');
+  await waitBoard(C, exp.b);
+  await A2.goto('about:blank'); // the tab goes; Cy answers meanwhile
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+  await clickMove(C, 'e7', 'e5');
+  await wait(1500);
+  await A2.goto(base + '?join=' + code); // back, with the link to game X
+  const said = hostSaid(code);
+  check(L + ': Cy\'s e5 arrives', await waitBoard(A2, exp.b, 12000), await pageBoard(A2));
+  await wait(1000);
+  check(L + ': and the note about game ' + code + ' is still in view', (await shown(A2, '#st-sub')).startsWith(said), await statusLine(A2));
+  exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  await clickMove(A2, 'g1', 'f3');
+  check(L + ': once Ada moves, it goes', await until(A2, (s) => !document.getElementById('st-sub').textContent.startsWith(s), said, 3000), await statusLine(A2));
+  noErrors(errs, L);
+  await ca.close(); await cc.close();
+}
+
+/* ======================================================================
+   Both players leave in turn mid-game: Ada closes her tab, Bo moves and closes his, Ada opens the game again. Her page
+   is a move behind the saved game; it must read that before it saves, or Bo's move is gone. Opened on a network that
+   reaches no broker, the page still shows its game, and saves the next move once a broker answers.
+   ====================================================================== */
+async function bothLeave() {
+  const L = 'both leave', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await close(); return; }
+  await A.click('#on-done');
+  if (!check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B))) { noErrors(errs, L); await close(); return; }
+  let exp = E.newGame();
+  for (const [P, Q, f, t] of [[A, B, 'e2', 'e4'], [B, A, 'e7', 'e5'], [A, B, 'g1', 'f3']]) {
+    exp = E.apply(exp, act(exp, 'move', f, t));
+    await clickMove(P, f, t);
+    await waitBoard(Q, exp.b);
+  }
+  await wait(1500);
+  const ctxA = A.context();
+  await A.close(); // Ada goes
+  exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
+  await clickMove(B, 'b8', 'c6');
+  const saved = (s) => [...brokers.values()].every((b) => { const e = b.doc(code); return !!e && e.d.s === s; });
+  for (let i = 0; i < 50 && !saved(4); i++) await wait(100);
+  check(L + ': Bo\'s Nc6 is saved (s = 4) on both brokers', saved(4), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+  await B.close(); // then Bo goes
+
+  const A2 = await ctxA.newPage(); watchErrors(A2, 'A2', errs); // Ada opens the game again: a new tab takes her last save
+  await A2.goto(base);
+  check(L + ': Ada\'s page shows Bo\'s Nc6, her move', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000), await statusLine(A2));
+  await wait(1500);
+  check(L + ': the saved game still holds Nc6 (s = 4)', saved(4), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+
+  // the same page reloaded where no broker can be reached: the game shows at once, and the next move is saved later
+  for (const b of brokers.values()) { b.blocked.add('A'); b.kill('A'); }
+  await A2.reload();
+  check(L + ': no broker: the reloaded page shows the game at once', await waitBoard(A2, exp.b, 2000), await pageBoard(A2));
+  await wait(3000);
+  for (const b of brokers.values()) b.blocked.delete('A');
+  await A2.evaluate(() => window.dispatchEvent(new Event('online'))); // the network is back: the page dials at once
+  check(L + ': a broker answers: Ada can move', await until(A2, () => document.getElementById('st-msg').textContent === 'Your move' && !document.getElementById('board').classList.contains('locked'), null, 20000), await statusLine(A2));
+  exp = E.apply(exp, act(exp, 'move', 'f1', 'b5'));
+  await clickMove(A2, 'f1', 'b5');
+  for (let i = 0; i < 150 && !saved(5); i++) await wait(100);
+  check(L + ': and her Bb5 is saved (s = 5)', saved(5), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+  noErrors(errs.filter((e) => !/ERR_|WebSocket/.test(e)), L);
+  await close();
 }
 
 /* ======================================================================
@@ -539,7 +901,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, bothleave: bothLeave, notekept: noteKept, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

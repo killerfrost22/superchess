@@ -313,6 +313,11 @@ neither, the online pane says why and how to get access.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
   role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
+- A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
+  open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
+  key. Only with a game the host's absence allows: at most the host's own first action (in any game it plays White in,
+  since a waiting host can press New game too), then an action and a resignation of the guest's. Until then the host is a
+  host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game
@@ -331,7 +336,10 @@ neither, the online pane says why and how to get access.
   above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
   ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
   time-limited to 10 s (a late answer still counts), and after an error it subscribes again 5 s later unless the error
-  is permanent. A saved game that isn't signed by a seat of this game is written over by the players.
+  is permanent. A page that opens its game again (a reload, or a new tab taking the last save) reads the saved game before
+  it saves its own: it saves nothing until that first answer (not one from a cache) has been judged, or until none comes
+  (10 s, or an error), so a move the other player made meanwhile isn't written over. A saved game that isn't signed by a
+  seat of this game is written over by the players.
 
 ### Creating and joining
 - **Create**: a random 4-letter code from `ABCDEFGHJKMNPQRSTUVWXYZ` that nobody in the live room is using (any role, any
@@ -344,8 +352,9 @@ neither, the online pane says why and how to get access.
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check
-  the code; …". A host that has locked another guest (in its signed presence or saved game, or a saved game a guest
-  wrote): "Game KXQM already has two players".
+  the code; …" (on a relay page, where the host's page needn't be open: "No game KXQM yet. Check the code with your
+  friend, and that you both have the latest version of the page: reload it."). A host that has locked another guest (in
+  its signed presence or saved game, or a saved game a guest wrote): "Game KXQM already has two players".
 - **Coming back**: a seat whose page let go of it (Leave, another game in that tab, the tab closed) is marked left in
   the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
   opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
@@ -441,8 +450,16 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
-  game KXQM?" if that game isn't over; Keep playing keeps it). The help line there reads "Send your friend the code or the link.
-  They can join now or later."
+  game KXQM?" if that game isn't over; Keep playing keeps it). If another tab of this browser plays that game right now
+  (its seat is in the ring and its lock is held), the link doesn't offer Join, which would seat this tab as the opponent
+  and lock the friend out. For the host's seat it says "You already play game KXQM in another tab of this browser. The
+  link is for your friend; if they use this browser too, they can type the code.", for a guest's "Game KXQM is already
+  open in another tab of this browser."; in the pane, or in the status line under the board if this tab has an online
+  game of its own (its pane shows that game; the line stays through that game's moves from the other player, until this
+  player acts). This tab's game stays. Join with a code the link filled in checks again,
+  since the host's tab may have come back since the link opened. A typed code is never refused this way, so a friend who
+  shares the browser can still join. The help line reads "Send your friend the code or the link. They can join now or
+  later." It shows with the form and for a host still waiting for a friend, never for a guest or once the friend is there.
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
