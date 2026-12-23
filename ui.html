@@ -372,7 +372,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 .err{font-size:15px;color:var(--warn)}
 .err:empty{display:none}
 .on-sub{text-align:center}
-#on-wait:empty,#on-sub:empty{display:none}
+#on-wait:empty,#on-sub:empty,#on-copied:empty{display:none}
+.on-share{display:grid;justify-items:center;gap:6px;text-align:center}
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
@@ -710,6 +711,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
         <p class="code-big"><span class="vh">Game code </span><span id="on-code">KXQM</span></p>
         <p class="on-msg" id="on-msg">Share code KXQM — waiting for your friend</p>
         <p class="note on-sub" id="on-sub"></p>
+        <div class="on-share" id="on-share" hidden><button class="btn" id="on-copy" type="button">Copy link</button><p class="note" id="on-copied" role="status"></p></div>
         <div class="dlg-actions"><button class="btn" id="on-leave" type="button">Leave online game</button><button class="btn primary" id="on-done" type="button">Back to the board</button></div>
       </div>
       <div class="conn" id="on-conn" hidden>
@@ -774,7 +776,7 @@ const D = {};
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
   'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
-  'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err',
+  'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
   'btn-hint', 'arrow'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
@@ -1498,8 +1500,7 @@ function onlineLine() {
   if (noneHere()) return NONE_MSG;
   if (cutOff()) return CUT_MSG;
   if (!anyUp()) return 'Connecting…';
-  if (reconnecting && ON.side) return dbCanSend() && !dbErr
-    ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
+  if (reconnecting && ON.side) return savesGo() ? 'Reconnecting… moves still go to the saved game' : 'Reconnecting… moves may be delayed';
   if (reconnecting && !dbUp()) return 'Reconnecting…';
   if ((ON.mismatch && !ON.oppHere) || (ON.vDoc && !ON.side)) return MISMATCH;
   if (ON.full && !ON.side) return 'Game ' + ON.code + ' already has two players';
@@ -1510,7 +1511,7 @@ function onlineLine() {
   // Losing presence tells us only that the other player left the room, not whether they left the game.
   if (ON.oppRoom && roomUp() && !(ON.oppDoc && dbUp() && ON.docAt > ON.leftAt)) {
     return cap1(oppLabel()) + ' left the live room — ' +
-      (dbCanSend() && !dbErr ? 'your moves still go to the saved game' : 'moves wait here until they return');
+      (savesGo() ? 'your moves still go to the saved game' : 'moves wait here until they return');
   }
   if (ON.oppDoc && dbUp()) return 'Playing ' + oppLabel() + ' through the saved game';
   // seen before (e.g. before a reload) but not since, and no saved game says anything about them
@@ -1623,6 +1624,9 @@ function playedLine() {
 let stShown = '';
 function renderStatus() {
   const i = statusInfo();
+  // a player who switched tabs sees from the tab title that the friend has moved
+  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && cur().turn === ON.side ? 'Your move · Power Chess' : 'Power Chess';
+  if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
   const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side].join('\u0001');
@@ -2218,6 +2222,9 @@ const NONE_HOW = 'Sign in to Claude and open the page from an invite sent to you
 const RO_DB = 'read-only for you — the owner can give you Contributor access to save moves';
 const PERM = ['not_permitted', 'permission_denied', 'revoked', 'unauthenticated']; // refusals a retry will not fix
 const CUT_MSG = 'Online play stopped on this page — your game is kept here';
+const UNREACHED = 'Can\'t reach the online service from this network. Try another one, such as mobile data.';
+const HELP_RELAY = 'Send your friend the code or the link. They can join now or later.';
+const RELAY_WAIT = 10000; // Create/Join give up after this long with no broker connected
 const FULL_HOW = 'Only the two players who started it can play. Ask your friend to create a new game and send you its code.';
 const WRITE_MS = 10000; // a save that hasn't answered in 10 s counts as failed (and is tried again)
 /* online play signs every update (see "seats" below), so it needs Web Crypto (every current browser on an https page).
@@ -2253,8 +2260,12 @@ function cutHow() { const c = lostCode(); return c ? accessHow(c) : cap1(sendPro
 function roomCanSend() { return roomUp() && !permanent(roomErr); }
 function dbCanSend() { return dbUp() && dbWrite !== 'denied'; }
 function canSend() { return roomCanSend() || dbCanSend(); }
+/* on the relay, the live room and saved games share the brokers: false while no broker is connected (claude.ai: true) */
+function linked() { return !relayApi || relayApi.connected(); }
 /* did the last attempt on at least one channel go through? */
-function sendOk() { return (roomUp() && !roomErr && !reconnecting) || (dbCanSend() && !dbErr); }
+function sendOk() { return (roomUp() && !roomErr && !reconnecting && !(relayApi && dbErr)) || (dbCanSend() && !dbErr && linked()); }
+/* moves get to the saved game: it took this game (a save or the guest's join), nothing failed since, and it is connected */
+function savesGo() { return dbCanSend() && !dbErr && linked() && (!relayApi || docSaved === ON.code); }
 /* error codes come from the platform; show them only if they look like codes */
 function errCode(e) {
   const c = e && typeof e === 'object' ? e.code : '';
@@ -2356,8 +2367,9 @@ function lockOpp(key) { ON.opp = key; save(); shareState(); }
 /* the host took another guest: this page only watches, its board kept as it was */
 function unseat() { ON.side = ''; ON.full = true; ON.oppHere = false; save(); publish(); }
 /* the ring of this browser's seats by game code (newest 20). A seat a page let go of (Leave, another game, the tab closed)
-   is marked left, and Join with its code takes it back; a seat still held by a tab is never taken by another tab's Join
-   (so two tabs of one browser can still host and join each other, for testing). */
+   is marked left, and Join with its code takes it back; so is a seat no tab holds (its tab died without pagehide, as a
+   phone kills a background tab). A seat still held by a tab is never taken by another tab's Join (so two tabs of one
+   browser can still host and join each other, for testing). */
 function seatRing() {
   try { const r = JSON.parse(localStorage.getItem(SEATS)); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; } catch (e) { return {}; }
 }
@@ -2366,10 +2378,13 @@ function putRing(r) {
   try { localStorage.setItem(SEATS, JSON.stringify(r)); } catch (e) { /* storage unavailable: the seat lasts as long as this page */ }
 }
 function keepSeat() {
+  holdSeat();
   if (!ON.code || !ON.key || !ON.priv) return;
   const r = seatRing();
   const was = r[ON.code];
   if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left) return;
+  // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
+  if (was && was.key !== ON.key && !was.left) return;
   r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, t: Date.now() };
   putRing(r);
 }
@@ -2381,10 +2396,32 @@ function leaveSeat() {
   e.left = true; e.t = Date.now();
   putRing(r);
 }
-function ringSeat(code) {
+async function ringSeat(code) {
   const s = seatRing()[code];
-  const priv = s && s.left === true && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
-  return priv ? { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '' } : null;
+  const priv = s && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
+  if (!priv || (s.left !== true && !(await seatFree(code, s.key)))) return null;
+  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '' };
+}
+/* the tab playing a seat holds a shared Web Lock named after it, which the browser lets go of when the tab closes or dies */
+const seatLock = (code, key) => 'powerchess.seat.' + code + '.' + key;
+let seatHeld = null; // { name, free }: the lock this tab holds (or has asked for)
+function holdSeat() {
+  const name = G.mode === 'online' && ON.code && ON.key && navigator.locks ? seatLock(ON.code, ON.key) : '';
+  if (seatHeld && seatHeld.name === name) return;
+  if (seatHeld) seatHeld.free();
+  seatHeld = null;
+  if (!name) return;
+  const h = seatHeld = { name, free: () => { h.gone = true; } };
+  try {
+    navigator.locks.request(name, { mode: 'shared' }, () => (h.gone ? null : new Promise((r) => { h.free = r; }))).catch(() => {});
+  } catch (x) { /* no locks here: the seat is taken back only once its tab lets go of it */ }
+}
+async function seatFree(code, key) {
+  if (!navigator.locks) return false; // can't tell whether a tab still plays it
+  try {
+    const q = await navigator.locks.query(), name = seatLock(code, key);
+    return !q.held.concat(q.pending).some((l) => l.name === name);
+  } catch (x) { return false; }
 }
 /* a seat saved by an older page has no keys: make them (its opponent locks them on first sight, as with a new seat) */
 function ensureSeatKey() {
@@ -2409,7 +2446,8 @@ const RELAY = [
 const RELAY_BEAT = 20000;  // presence goes out again this often, so the others know the page is still open
 const RELAY_GONE = 75000;  // a page not heard from for this long has gone (a background tab sends less often)
 const RELAY_SETTLE = 1500; // a broker replays a saved game within this long of confirming the subscription
-const RELAY_ACK = 9000;    // a save that no broker has confirmed in this long has failed
+const RELAY_ACK = 9000;    // a save that no broker has confirmed in this long has failed (and a link that didn't confirm it is cut)
+const RELAY_PROBE = 4000;  // a link that doesn't answer a ping in this long, when the page comes back into view or online, is cut
 const RELAY_SKEW = 86400000; // a save stamped further ahead than this is dropped, so nobody can push the clock out of reach
 function relayHere() { return typeof window.claude?.use !== 'function' && /^https?:$/.test(location.protocol) && typeof WebSocket === 'function'; }
 /* one broker: MQTT 3.1.1 over a WebSocket, QoS 0 subscriptions and QoS 1 saves. It reconnects with back-off and subscribes
@@ -2420,7 +2458,8 @@ function mqttLink(cfg, clientId, on) {
   const subs = new Map();  // topic -> called after every SUBACK for it (each reconnection subscribes again)
   const asked = new Map(); // SUBSCRIBE packet id -> topic
   const acks = new Map();  // QoS 1 PUBLISH packet id -> { ok, no }
-  let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0;
+  let ws = null, inbuf = new Uint8Array(0), pid = 0, wait = 1000, lastIn = 0, pingAt = 0, beat = 0, again = 0;
+  let heard = []; // called once the broker next says anything (see probe)
   const nextId = () => (pid = pid % 65535 + 1);
   const u16 = (v) => [v >> 8, v & 255];
   const utf = (s) => { const b = te.encode(s), out = new Uint8Array(b.length + 2); out.set(u16(b.length)); out.set(b, 2); return out; };
@@ -2462,7 +2501,7 @@ function mqttLink(cfg, clientId, on) {
     if (cfg.pass) { flags |= 64; tail.push(utf(cfg.pass)); }
     return packet(0x10, utf('MQTT'), [4, flags, 0, 120], ...tail); // MQTT 3.1.1, keep-alive 120 s (background tabs ping once a minute)
   }
-  function retry() { setTimeout(dial, wait * (0.75 + Math.random() / 2)); wait = Math.min(wait * 2, 30000); }
+  function retry() { again = setTimeout(dial, wait * (0.75 + Math.random() / 2)); wait = Math.min(wait * 2, 30000); }
   function lost() {
     const was = L.up;
     ws = null;
@@ -2488,6 +2527,7 @@ function mqttLink(cfg, clientId, on) {
       i = j + n;
     }
     inbuf = b.slice(i);
+    if (heard.length && L.up) for (const fn of heard.splice(0)) fn();
   }
   function handle(s, h, body) {
     const type = h >> 4;
@@ -2525,10 +2565,23 @@ function mqttLink(cfg, clientId, on) {
   L.pub = (t, text, retain) => { if (L.up) send(packet(retain ? 0x31 : 0x30, utf(t), te.encode(text))); };
   L.save = (t, text) => new Promise((ok, no) => {
     if (!L.up) { no(); return; }
-    const k = nextId();
+    const k = nextId(), s = ws;
     acks.set(k, { ok, no });
     send(packet(0x33, utf(t), u16(k), te.encode(text))); // QoS 1, retained
+    setTimeout(() => { if (acks.has(k)) cut(s); }, RELAY_ACK); // no PUBACK: this connection is dead, even if still open
   });
+  /* is this connection still alive? (the page came back into view or online: the network may have changed meanwhile) A
+     connection waiting to dial again dials now; one that doesn't answer a ping in RELAY_PROBE is cut and dialled again.
+     then() is called once the broker answers (after the ping, or once a new connection is taken). */
+  L.heardAt = () => (L.up ? lastIn : 0);
+  L.probe = (then) => {
+    if (then && !heard.includes(then)) heard.push(then);
+    if (!ws) { clearTimeout(again); wait = 1000; dial(); return; }
+    if (!L.up) return; // still connecting: its own time-out covers it
+    const s = ws, at = Date.now();
+    send(Uint8Array.of(0xc0, 0)); // PINGREQ
+    setTimeout(() => { if (lastIn < at) cut(s); }, RELAY_PROBE);
+  };
   dial();
   return L;
 }
@@ -2710,8 +2763,14 @@ function relay() {
     for (const l of links) l.sub(ROOM);
     setInterval(() => { if (up()) say('state', mine); sweep(); }, RELAY_BEAT);
     addEventListener('pagehide', () => say('bye'));
+    addEventListener('online', () => wake());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   }
+  function wake(then) { for (const l of links) l.probe(then); }
   relayApi = {
+    connected: up,
+    heard: (since) => links.some((l) => l.heardAt() >= since), // a broker has answered since then
+    wake,
     use(name) {
       if (name !== 'room' && name !== 'db') return Promise.resolve(null);
       start();
@@ -3174,6 +3233,7 @@ function onDocSnap(sub, snap) {
   // the doc is behind this page (a write raced, or the other page can't write), holds the state that lost a tie to ours,
   // or isn't the work of this game's seats (unsigned, or written by someone else): write what we have
   const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
+  if (signed && !cached && ON.side && d.g === ON.g && d.s === ON.s && E.encode(sNew) === curKey()) docSaved = ON.code; // it holds this game
   if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && gKey !== ON.key))) saveDoc();
   if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
   refreshAll();
@@ -3238,7 +3298,7 @@ function joinDoc() {
   let p;
   try { p = Promise.resolve(docRef(ON.code).update({ guest: { name: cleanName(G.settings.name), key: ON.key } })); } catch (x) { p = Promise.reject(x); }
   const code = ON.code;
-  timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) setDbErr(''); }, (e) => {
+  timeLimit(p, WRITE_MS).then(() => { if (ON.code === code) { docSaved = code; setDbErr(''); } }, (e) => {
     if (ON.code !== code) return;
     const c = errCode(e);
     if (c === 'not_found') saveDoc(); // the host's page couldn't save the game: this page puts it there
@@ -3303,7 +3363,7 @@ function census() {
 }
 function lookRoom(withSecs) {
   if (roomUp()) {
-    if (reconnecting) return 'live room: reconnecting…';
+    if (reconnecting || !linked()) return 'live room: reconnecting…';
     const c = census();
     return 'live room: ' + (c.n === 1 ? '1 person' : c.n + ' people') + ', ' + (c.hosting ? 'a host for ' + ON.code + ' is here' : 'nobody hosting ' + ON.code);
   }
@@ -3338,10 +3398,11 @@ function noGameLine() {
     (relayHere() ? 'reload it to get the latest' : 'the owner can move the shared version forward in Share') + ').';
 }
 function roomShort() {
-  if (roomUp()) return reconnecting ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
+  if (roomUp()) return reconnecting || !linked() ? 'live room: reconnecting…' : roomErr ? 'live room: couldn\'t share (' + roomErr + ')' : 'live room: connected';
   return roomState === 'unavailable' ? 'live room: not available here' : 'live room: connecting…';
 }
 function dbShort() {
+  if (dbUp() && !linked()) return 'saved games: reconnecting…';
   if (dbUp()) return dbWrite === 'denied' ? 'saved games: read-only for you' : dbErr ? 'saved games: couldn\'t save (' + dbErr + ')' : 'saved games: on';
   return dbState === 'unavailable' ? 'saved games: not available here' : 'saved games: connecting…';
 }
@@ -3360,7 +3421,7 @@ function sendProblem() {
 }
 function roomLine() {
   if (roomUp()) {
-    if (reconnecting) return 'reconnecting…';
+    if (reconnecting || !linked()) return 'reconnecting…';
     const n = census().n;
     return 'connected · ' + (n === 1 ? 'only you have this page open' : n + ' people have this page open');
   }
@@ -3374,7 +3435,7 @@ function roomErrLine() {
   return (G.mode === 'online' && ON.code ? 'Couldn\'t share your game over the live room' : 'The live room didn\'t take your update') + why(roomErr);
 }
 function dbLine() {
-  if (dbUp()) return dbWrite === 'denied' ? RO_DB : 'on';
+  if (dbUp()) return !linked() ? 'reconnecting…' : dbWrite === 'denied' ? RO_DB : 'on';
   if (dbState === 'unavailable') return 'not available here';
   return 'connecting… ' + secs(dbSince);
 }
@@ -3466,19 +3527,45 @@ async function createOnline(hs) {
 /* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
 async function joinOnline(code) {
   if (busyMsg) return;
-  const back = ringSeat(code);
+  busyMsg = 'Joining game ' + code + '…';
+  renderOnlinePane();
+  const back = await ringSeat(code);
   let seat = back;
-  if (!seat) {
-    busyMsg = 'Joining game ' + code + '…';
-    renderOnlinePane();
-    try { seat = await newSeat(); } catch (x) { seat = null; }
-    busyMsg = '';
-    if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
-    if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t join — reload the page and try again.'; renderOnlinePane(); return; }
-  }
+  if (!seat) { try { seat = await newSeat(); } catch (x) { seat = null; } }
+  busyMsg = '';
+  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  if (!seat || !seat.priv) { D.onErr.textContent = 'Couldn\'t join — reload the page and try again.'; renderOnlinePane(); return; }
   G.settings.flipped = false;
   startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
+}
+/* invite links (relay pages): Copy link gives ?join=CODE, which opens the online pane with the code filled in */
+let linkMsg = { code: '', text: '' };
+function copyLink() {
+  const code = ON.code, link = location.origin + location.pathname + '?join=' + code;
+  const said = (text) => { linkMsg = { code, text }; renderOnlinePane(); };
+  let p;
+  try { p = navigator.clipboard.writeText(link); } catch (x) { p = Promise.reject(x); }
+  Promise.resolve(p).then(() => said('Link copied. Send it to your friend.'), () => said('Couldn\'t copy. Your link: ' + link));
+}
+function openInvite() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('join')) return;
+  const code = normCode(q.get('join')).slice(0, 12);
+  q.delete('join'); // done with: a reload doesn't open the pane again
+  const rest = q.toString();
+  try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (x) { /* the address keeps it */ }
+  if (!code || !hasPlatform() || (G.mode === 'online' && ON.code === code)) return; // no online play here, or already in that game
+  const show = () => {
+    openModeDialog();
+    showPane('online');
+    D.optCode.value = code;
+    D.onErr.textContent = codeProblem(code);
+    (D.optName.value ? D.onJoin : D.optName).focus();
+  };
+  if (G.mode !== 'online' || !ON.code) { show(); return; }
+  // this tab still has another online game: leave it first (asking, if it isn't over), so the join form can show
+  replaceFromMenu(D.onLeave, () => { leaveOnline(); G.mode = 'bot'; newGame(); show(); });
 }
 function leaveOnline() {
   clearTimeout(joinTimer);
@@ -3487,6 +3574,7 @@ function leaveOnline() {
   resetWrites();
   leaveSeat();
   ON = freshOnline();
+  holdSeat(); // lets go of the seat's lock
   if (was) publish(); // clears our presence
 }
 function rematch() {
@@ -3508,19 +3596,24 @@ function refreshAll() {
 function whenOnline(fn) {
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
+  const at = Date.now();
   connectAll();
-  if (anyUp()) { waitAct = null; fn(); renderOnlinePane(); return; }
-  if (settled(roomState) && settled(dbState)) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
-  waitAct = { fn, at: Date.now() };
+  // on the relay, a broker counts only once it has answered since the press: an open connection may be dead (a phone
+  // that woke up, a network that changed). Each one is pinged now, and one waiting to dial again dials now.
+  if (relayApi) relayApi.wake(settleWait);
+  if (reachable(at)) { waitAct = null; fn(); renderOnlinePane(); return; }
+  if (settled(roomState) && settled(dbState) && !anyUp()) { waitAct = null; D.onErr.textContent = failText(); renderOnlinePane(); return; }
+  waitAct = { fn, at };
   renderOnlinePane();
 }
+function reachable(since) { return anyUp() && (!relayApi || relayApi.heard(since)); }
 function settleWait() {
   const w = waitAct;
   if (!w) return;
   if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { waitAct = null; return; }
-  if (anyUp()) { waitAct = null; w.fn(); }
+  if (reachable(w.at)) { waitAct = null; w.fn(); }
   else if (noneHere()) waitAct = null;
-  else if ((settled(roomState) && settled(dbState)) || Date.now() - w.at >= 15000) { waitAct = null; D.onErr.textContent = failText(); }
+  else if ((settled(roomState) && settled(dbState) && !anyUp()) || Date.now() - w.at >= (relayApi ? RELAY_WAIT : 15000)) { waitAct = null; D.onErr.textContent = failText(); }
   else return;
   renderOnlinePane();
   const a = document.activeElement;
@@ -3528,6 +3621,7 @@ function settleWait() {
 }
 /* why Create/Join couldn't start, from what each transport actually did */
 function failText() {
+  if (relayApi) return UNREACHED; // no broker answered: the network blocks them (or there is none)
   if (roomState === 'connecting' && dbState === 'connecting') {
     return 'Couldn\'t connect in 15 s: neither the live room nor saved games answered. Check that you\'re signed in to Claude, then try again or reload the page.';
   }
@@ -3607,6 +3701,9 @@ function renderOnlinePane() {
   D.onForm.hidden = live || !plat || none;
   D.onHelp.hidden = !plat || none;
   D.onLive.hidden = !live;
+  D.onShare.hidden = !live || !relayHere() || ON.role !== 'host';
+  setText(D.onCopied, live && linkMsg.code === ON.code ? linkMsg.text : '');
+  if (relayHere()) setText(D.onHelp, HELP_RELAY);
   // Leave both actions available while the transports are still connecting.
   D.onCreate.disabled = !plat || none;
   D.onJoin.disabled = !plat || none;
@@ -3835,6 +3932,7 @@ function bindEvents() {
     D.moOnline.focus();
   }));
   D.onDone.addEventListener('click', () => closeDialog());
+  D.onCopy.addEventListener('click', copyLink);
   document.addEventListener('keydown', (e) => {
     if (openDlg) {
       if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
@@ -3910,6 +4008,7 @@ function start(data) {
   clearInterval(tickTimer);
   tickTimer = setInterval(tick, 1000);
   maybeBot();
+  openInvite();
 }
 // A dynamically inserted sheet doesn't block parsing, first paint or play with fallback fonts.
 const fonts = document.createElement('link');

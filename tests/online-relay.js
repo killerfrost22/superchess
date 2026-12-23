@@ -113,10 +113,10 @@ class Broker {
     if (this.blocked.has(who)) { ws.close().catch(() => {}); return; } // out of reach for this page
     const c = { ws, who, subs: new Set(), buf: Buffer.alloc(0), open: true };
     this.conns.add(c);
-    ws.onMessage((m) => { if (c.open) this.data(c, Buffer.isBuffer(m) ? m : Buffer.from(m)); });
+    ws.onMessage((m) => { if (c.open && !c.muted) this.data(c, Buffer.isBuffer(m) ? m : Buffer.from(m)); });
     ws.onClose(() => { c.open = false; this.conns.delete(c); });
   }
-  send(c, buf) { setTimeout(() => { if (c.open) c.ws.send(buf); }, this.latency); }
+  send(c, buf) { setTimeout(() => { if (c.open && !c.muted) c.ws.send(buf); }, this.latency); }
   data(c, chunk) {
     const b = Buffer.concat([c.buf, chunk]);
     let i = 0;
@@ -150,6 +150,8 @@ class Broker {
     } else if (type === 12) this.send(c, Buffer.from([0xd0, 0])); // PINGREQ -> PINGRESP
   }
   kill(who) { for (const c of [...this.conns]) if (c.who === who) { c.open = false; this.conns.delete(c); c.ws.close().catch(() => {}); } }
+  // the page's open connections go silent both ways without closing (a phone that woke up, Wi-Fi to mobile data); new ones work
+  mute(who) { for (const c of this.conns) if (c.who === who) c.muted = true; }
   doc(code) {
     for (const [t, p] of this.retained) if (t.endsWith('/doc/games/' + code)) return JSON.parse(p.toString('utf8'));
     return null;
@@ -160,8 +162,8 @@ const freshBrokers = () => new Map(HOSTS.map((h, i) => [h, new Broker(h, i ? 15 
 const dialed = (brokers, who) => HOSTS.map((h) => brokers.get(h).dials[who] || 0);
 
 let browser, base;
-async function relayContext(who, brokers) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+async function relayContext(who, brokers, permissions) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, permissions: permissions || [] });
   await ctx.routeWebSocket(/.*/, (ws) => {
     const b = brokers.get(new URL(ws.url()).host);
     if (b) b.attach(ws, who); else ws.close().catch(() => {});
@@ -253,6 +255,85 @@ async function play() {
 }
 
 /* ======================================================================
+   The host copies an invite link; the friend opens it and finds the online pane open with the code filled in. The tab
+   title says when it is your move.
+   ====================================================================== */
+async function invite() {
+  const L = 'invite', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers, ['clipboard-read', 'clipboard-write']), cb = await relayContext('B', brokers);
+  const A = await ca.newPage(); watchErrors(A, 'A', errs);
+  const B = await cb.newPage(); watchErrors(B, 'B', errs);
+  await A.goto(base);
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
+  const help = await txt(A, '#on-help');
+  check(L + ': the help line gives relay advice, not claude.ai\'s ("shared with them")', help === 'Send your friend the code or the link. They can join now or later.', help);
+  check(L + ': the host pane has a Copy link button', await A.evaluate(() => { const b = document.getElementById('on-copy'); return !!b && !b.closest('[hidden]') && b.getBoundingClientRect().height >= 44; }));
+  await A.setViewportSize({ width: 360, height: 640 });
+  const fit = await A.evaluate(() => { const r = document.getElementById('on-copy').getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, left: r.left, right: r.right }; });
+  check(L + ': at 360 px wide the host pane doesn\'t scroll sideways and Copy link is inside it', fit.sw <= 360 && fit.left >= 0 && fit.right <= 360, fit);
+  await A.setViewportSize({ width: 1280, height: 800 });
+  if (await A.$('#on-copy')) await A.click('#on-copy');
+  const link = base + '?join=' + code;
+  check(L + ': Copy link says it is copied', await until(A, () => document.getElementById('on-copied').textContent === 'Link copied. Send it to your friend.', null, 3000), await txt(A, '#on-copied'));
+  const clip = await A.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  check(L + ': the clipboard holds ' + link, clip === link, clip);
+  await A.click('#on-done');
+  check(L + ': A\'s tab title stays "Power Chess" while waiting for a friend', (await A.title()) === 'Power Chess', await A.title());
+
+  await B.goto(clip || link);
+  check(L + ': the link opens the online pane with the code filled in', await until(B, (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
+    document.getElementById('opt-code').value === c, code, 4000), await B.evaluate(() => [document.getElementById('dlg-mode').hidden, document.getElementById('pane-online').hidden, document.getElementById('opt-code').value]));
+  check(L + ': the address loses ?join (a reload doesn\'t open the pane again)', await B.evaluate(() => location.search === ''), await B.evaluate(() => location.href));
+  if (await B.evaluate(() => document.getElementById('dlg-mode').hidden || document.getElementById('pane-online').hidden)) { await openOnline(B); await B.fill('#opt-code', code); } // (so the rest still runs)
+  await B.fill('#opt-name', 'Bo');
+  await B.click('#on-join');
+  check(L + ': B joins: "Waiting for Ada"', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
+  check(L + ': A sees Bo', await until(A, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A));
+  check(L + ': A\'s title says "Your move · Power Chess"', await until(A, () => document.title === 'Your move · Power Chess', null, 3000), await A.title());
+  check(L + ': B\'s title is "Power Chess"', (await B.title()) === 'Power Chess', await B.title());
+  let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  check(L + ': then B\'s title says "Your move · Power Chess"', await until(B, () => document.title === 'Your move · Power Chess', null, 3000), await B.title());
+  check(L + ': and A\'s is "Power Chess" again', (await A.title()) === 'Power Chess', await A.title());
+  await B.click('#btn-mode');
+  check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
+  await B.keyboard.press('Escape');
+
+  // a second invite while B's game with Ada isn't over: B is asked first, then gets the join form with the new code
+  const cc = await relayContext('C', brokers);
+  const C = await cc.newPage(); watchErrors(C, 'C', errs);
+  await C.goto(base);
+  const code2 = await create(C, 'Cy');
+  await C.click('#on-done');
+  await B.goto(base + '?join=' + code2);
+  check(L + ': unfinished game: B is asked "Leave game ' + code + '?"', await until(B, (c) => !document.getElementById('dlg-confirm').hidden && document.getElementById('dc-title').textContent === 'Leave game ' + c + '?', code, 4000),
+    await txt(B, '#dc-title'));
+  if (await B.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await B.click('#dc-ok');
+  const form = (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden && !document.getElementById('on-form').hidden &&
+    document.getElementById('on-live').hidden && document.getElementById('opt-code').value === c;
+  const formState = (P) => P.evaluate(() => ({ live: !document.getElementById('on-live').hidden, code: document.getElementById('opt-code').value, mode: document.getElementById('mode-label').textContent }));
+  if (!check(L + ': then B sees the join form with ' + code2 + ' filled in', await until(B, form, code2, 4000), await formState(B))) { noErrors(errs, L); await ca.close(); await cb.close(); await cc.close(); return; }
+  await B.click('#on-join');
+  check(L + ': B joins Cy', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Cy', null, 12000), await statusLine(B));
+
+  // a third invite once that game is over: no question, straight to the join form
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  check(L + ': B\'s game with Cy is over', await until(B, () => /resigned/.test(document.getElementById('st-msg').textContent), null, 4000), await statusLine(B));
+  await openOnline(A); await A.click('#on-leave');
+  if (await A.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A.click('#dc-ok');
+  const code3 = await create(A, 'Ada');
+  await A.click('#on-done');
+  await B.goto(base + '?join=' + code3);
+  if (!check(L + ': finished game: B gets the join form with ' + code3 + ' and no question', await until(B, form, code3, 4000) && await B.evaluate(() => document.getElementById('dlg-confirm').hidden), await formState(B))) { noErrors(errs, L); await ca.close(); await cb.close(); await cc.close(); return; }
+  await B.click('#on-join');
+  check(L + ': B joins Ada\'s new game', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
+  noErrors(errs, L);
+  await ca.close(); await cb.close(); await cc.close();
+}
+
+/* ======================================================================
    Two pages that share only one broker still meet: A can't reach the first broker at all.
    ====================================================================== */
 async function split() {
@@ -298,8 +379,21 @@ async function drop() {
   await clickMove(B, 'g8', 'f6');
   check(L + ': A sees Ng8-f6', await waitBoard(A, exp.b), await pageBoard(A));
 
+  await wait(1500); // B idle, its last save long confirmed
+  await B.evaluate(() => { // every status line B shows from now on
+    const seen = window.__subs = [];
+    new MutationObserver(() => seen.push(document.getElementById('st-sub').textContent)).observe(document.getElementById('st-sub'), { childList: true, characterData: true, subtree: true });
+  });
   for (const b of brokers.values()) { b.blocked.add('B'); b.kill('B'); }
   check(L + ': B says it is reconnecting', await until(B, () => document.getElementById('st-sub').textContent.startsWith('Reconnecting…'), null, 6000), await statusLine(B));
+  await wait(1500);
+  // the saved game shares the same brokers, so nothing is saved either: B must not say its moves still get through
+  const said = await B.evaluate(() => window.__subs.filter((t) => /still go to the saved game/.test(t)));
+  check(L + ': B never says its moves still go to the saved game', said.length === 0, said.slice(0, 2));
+  check(L + ': B says its moves may be delayed', /^Reconnecting… moves may be delayed/.test(await txt(B, '#st-sub')), await statusLine(B));
+  await B.click('#btn-mode');
+  check(L + ': B\'s pane: saved games "reconnecting…", not "on"', await until(B, () => document.getElementById('on-db').textContent === 'reconnecting…', null, 3000), (await pane(B)).db);
+  await B.keyboard.press('Escape');
   exp = E.apply(exp, act(exp, 'move', 'c2', 'c4'));
   await clickMove(A, 'c2', 'c4');
   await wait(1500);
@@ -312,6 +406,111 @@ async function drop() {
   check(L + ': A sees e7-e6 from the reconnected page', await waitBoard(A, exp.b), await pageBoard(A));
   noErrors(errs, L);
   await close();
+}
+
+/* ======================================================================
+   Connections that go silent without closing: a page coming back into view (or back online) checks its links and
+   replaces the dead ones within seconds; a save no broker confirms counts as failed, so the page says so and connects
+   again, instead of waiting for its keep-alive (20 to 40 s) while nobody gets the move.
+   ====================================================================== */
+async function silent() {
+  const L = 'silent', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  let exp = E.newGame();
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await close(); return; }
+  await A.click('#on-done');
+  check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'e2', 'e4'));
+  await clickMove(A, 'e2', 'e4');
+  check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+  await clickMove(B, 'e7', 'e5');
+  check(L + ': A sees e7-e5', await waitBoard(A, exp.b), await pageBoard(A));
+  await wait(1000);
+
+  // A's phone wakes up on a dead connection: the page comes into view and A moves at once
+  for (const b of brokers.values()) b.mute('A');
+  await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  let t0 = Date.now();
+  await clickMove(A, 'g1', 'f3');
+  let got = await waitBoard(B, exp.b, 12000);
+  check(L + ': back in view, A\'s move reaches B within 9 s (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', got && Date.now() - t0 < 9000, await pageBoard(B));
+
+  // B's connections die with no event at all: B moves, no broker confirms the save
+  await wait(1000);
+  for (const b of brokers.values()) b.mute('B');
+  exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
+  t0 = Date.now();
+  await clickMove(B, 'b8', 'c6');
+  check(L + ': B says its move didn\'t get through (within 12 s)', await until(B, () => /couldn't save|Reconnecting/.test(document.getElementById('st-sub').textContent), null, 12000), await statusLine(B));
+  got = await waitBoard(A, exp.b, 16000);
+  check(L + ': B\'s move reaches A within 15 s (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', got && Date.now() - t0 < 15000, await pageBoard(A));
+  check(L + ': B is back to "Waiting for Ada | Playing Ada (online)"', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Ada' && document.getElementById('st-sub').textContent === 'Playing Ada (online)', null, 12000), await statusLine(B));
+  exp = E.apply(exp, act(exp, 'move', 'f1', 'c4'));
+  await clickMove(A, 'f1', 'c4');
+  check(L + ': play goes on (B sees Bf1-c4)', await waitBoard(B, exp.b), await pageBoard(B));
+  noErrors(errs, L);
+  await close();
+}
+
+/* ======================================================================
+   A network that reaches no broker: Create says so plainly and hands out no code (nobody could join it), and the game
+   on the board stays as it was.
+   ====================================================================== */
+async function blocked() {
+  const L = 'blocked', errs = [], brokers = freshBrokers();
+  for (const b of brokers.values()) b.blocked.add('A');
+  const ctx = await relayContext('A', brokers);
+  const A = await ctx.newPage(); watchErrors(A, 'A', errs);
+  await A.goto(base);
+  await openOnline(A);
+  await A.fill('#opt-name', 'Ada');
+  const t0 = Date.now();
+  await A.click('#on-create');
+  const ended = await until(A, () => !document.getElementById('on-live').hidden || document.getElementById('on-err').textContent !== '', null, 25000);
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  check(L + ': Create ends within 12 s (' + secs + ' s)', ended && Date.now() - t0 < 12000, secs);
+  check(L + ': no code is shown', await A.evaluate(() => document.getElementById('on-live').hidden), await txt(A, '#on-code'));
+  check(L + ': the pane says the online service can\'t be reached from this network', (await txt(A, '#on-err')) === 'Can\'t reach the online service from this network. Try another one, such as mobile data.', await txt(A, '#on-err'));
+  check(L + ': the page stays on its bot game', /bot/.test(await txt(A, '#mode-label')), await txt(A, '#mode-label'));
+  check(L + ': the pane never says saved games are "on"', (await pane(A)).db !== 'on', (await pane(A)).db);
+  check(L + ': next to the message, the live room line doesn\'t say "connected"', !/^connected/.test((await pane(A)).room), (await pane(A)).room);
+  check(L + ': A tried both brokers', dialed(brokers, 'A').every((n) => n >= 1), dialed(brokers, 'A'));
+  noErrors(errs, L);
+  await ctx.close();
+}
+
+/* ======================================================================
+   Connections that died without closing, on a network that now reaches no broker: Create and Join count a broker only
+   once it has answered since the press, so neither hands out a code nobody can join, nor looks for a game it can't see.
+   ====================================================================== */
+async function deadLinks() {
+  const L = 'dead links';
+  for (const what of ['create', 'join']) {
+    const errs = [], brokers = freshBrokers();
+    const ctx = await relayContext('A', brokers);
+    const A = await ctx.newPage(); watchErrors(A, 'A', errs);
+    await A.goto(base);
+    await openOnline(A);
+    check(L + ' (' + what + '): connected first', await until(A, () => /^connected/.test(document.getElementById('on-room').textContent), null, 6000), (await pane(A)).room);
+    await A.fill('#opt-name', 'Ada');
+    for (const b of brokers.values()) { b.blocked.add('A'); b.mute('A'); }
+    if (what === 'create') await A.click('#on-create');
+    else { await A.fill('#opt-code', 'KXQM'); await A.click('#on-join'); }
+    const t0 = Date.now();
+    const ended = await until(A, () => !document.getElementById('on-live').hidden || document.getElementById('on-err').textContent !== '', null, 25000);
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    check(L + ' (' + what + '): ends within 12 s (' + secs + ' s)', ended && Date.now() - t0 < 12000, secs);
+    await wait(300);
+    check(L + ' (' + what + '): no game is started (no code, no "No game KXQM yet")', await A.evaluate(() => document.getElementById('on-live').hidden), (await pane(A)).msg);
+    check(L + ' (' + what + '): the pane says the online service can\'t be reached from this network', (await txt(A, '#on-err')) === 'Can\'t reach the online service from this network. Try another one, such as mobile data.', await txt(A, '#on-err'));
+    const p = await pane(A);
+    check(L + ' (' + what + '): the connection lines don\'t say "connected" or "on"', !/^connected/.test(p.room) && p.db !== 'on', p);
+    noErrors(errs, L + ' (' + what + ')');
+    await ctx.close();
+  }
 }
 
 /* ======================================================================
@@ -340,7 +539,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, split, drop, file };
+  const cases = { play, invite, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

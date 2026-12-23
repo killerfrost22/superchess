@@ -336,8 +336,12 @@ neither, the online pane says why and how to get access.
   wrote): "Game KXQM already has two players".
 - **Coming back**: a seat whose page let go of it (Leave, another game in that tab, the tab closed) is marked left in
   the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
-  opponent or the saved game. A seat still held by a tab is never taken by another tab's Join, so two tabs of one browser
-  can host and join each other. Another browser can't come back (it has no key), whatever name it uses.
+  opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
+  browser lets go of when the tab closes or dies, so a seat whose tab was killed without pagehide (a phone closing a
+  background tab) is taken back the same way. A seat still held by a tab is never taken by another tab's Join, so two tabs
+  of one browser can host and join each other. The ring keeps one seat per code: a seat that isn't marked left is never
+  replaced by another (say a Join the game refused), so it can still be taken back once its tab dies. Another browser
+  can't come back (it has no key), whatever name it uses.
 
 ### Playing
 - Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the
@@ -400,9 +404,18 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   older are dropped. A page not heard from for 75 s has gone.
 - **Saved games**: a document is the retained message on `…/doc/<path>`, `{d: data, v, by}`. `v` is the writer's clock,
   always past every `v` it has seen; the highest `(v, by)` wins on every page, and a `v` more than a day ahead is dropped.
-  A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`). A document's first
+  A save is QoS 1 to every connected broker and counts once one confirms it (9 s, then `timeout`); a connection that
+  doesn't confirm it in 9 s is dead even if still open, so it is cut and dialled again. A document's first
   answer waits 1.5 s after the subscription is confirmed, for the retained copy; a broker whose copy is behind is sent the
   latest.
+- When the page comes back into view or back online, and on Create or Join, it pings every broker it holds and cuts one
+  that doesn't answer in 4 s; a broker waiting to be dialled again is dialled at once. On a relay page a failed save shows
+  in the status line, since the live room's messages are never confirmed.
+- The live room and saved games share the brokers. While none is connected, the pane's live room and saved games lines
+  read "reconnecting…", and the page says moves still go to the saved game only once the saved game holds this game (its
+  save went through, or a broker brought it back unchanged). Create and Join count a broker only once it has answered
+  since the press (an open connection may be dead). If none has within 10 s, the pane says "Can't reach the online
+  service from this network. Try another one, such as mobile data." and no game starts: no code, no search.
 - Anyone can publish to a public broker, so the relay is as untrusted as any other player: updates count only when signed
   by a seat of the game, as on claude.ai. Someone can still flood or block the topics; then online play stalls, it can't
   be cheated.
@@ -411,6 +424,13 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - Status: "Share code KXQM — waiting for your friend", "Playing Ada (online)", "Playing Ada through the saved game",
   "Ada left the live room — moves wait here until they return", "Ada's last move was 3 min ago". When saved games can
   still take moves, say so instead of implying both players must wait for the live room.
+- The tab title reads "Your move · Power Chess" while it is this player's turn in an online game with a friend, and
+  "Power Chess" otherwise.
+- On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
+  `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
+  does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
+  game KXQM?" if that game isn't over; Keep playing keeps it). The help line there reads "Send your friend the code or the link.
+  They can join now or later."
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last
   refusal in plain words with its code in brackets. ONLINE-FIX.md has the full wording and its reasons.
