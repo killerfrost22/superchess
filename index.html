@@ -1792,7 +1792,11 @@ function PowerChess() {
     return a;
   }
 
-  // the bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with
+  // The bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with.
+  // opts.near (a margin, 100 = a pawn): searchInfo().near also lists the other actions that the last finished depth
+  // scores at most that much below its best, best first, each as { a, score }. Each gets a search of its own with the
+  // window open above the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs
+  // out aren't listed. Without a near list when a forced mate is in sight.
   function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
@@ -1827,7 +1831,7 @@ function PowerChess() {
     order.sort(function (x, y) { return rsc[y] - rsc[x]; });
     msp = 0;
     deadline = t0 + tms; stopS = false; nodes = 0;
-    var bestIdx = order[0], bestScore = 0, doneDepth = 0, tLast = 0, tLast2 = 0;
+    var bestIdx = order[0], bestScore = 0, doneDepth = 0, doneScore = 0, tLast = 0, tLast2 = 0;
     for (var d = 1; d <= maxD; d++) {
       var alpha = -INF, iterBest = -1;
       for (j = 0; j < n; j++) {
@@ -1847,7 +1851,7 @@ function PowerChess() {
       }
       if (iterBest >= 0) { bestIdx = iterBest; bestScore = alpha; }
       if (stopS) break;
-      doneDepth = d;
+      doneDepth = d; doneScore = alpha;
       if (alpha - jit[bestIdx] >= MATE - 1000) break;   // forced mate found: shortest one is final
       // Start the next iteration only if it can finish: it costs at least as much again as everything so far (so
       // past 45% of the time it can't), and more when the last iterations grew faster (ratios of the times they
@@ -1863,8 +1867,27 @@ function PowerChess() {
       var bI = bestIdx;
       order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
     }
+    var near = null;
+    if (+opts.near > 0 && doneDepth > 0 && Math.abs(doneScore) < MATE - 1000) {
+      // a root action scores at least `floor` when its reply scores at most -floor: search the reply with beta just
+      // above that, so that a score inside the window is exact
+      var floor = doneScore - +opts.near;
+      near = [];
+      deadline = Date.now() + (+opts.nearMs > 0 ? +opts.nearMs : tms); stopS = false;
+      for (j = 0; j < n; j++) {
+        i = order[j];
+        if (i === bestIdx) continue;
+        make(rm[i]);
+        var ns = -search(doneDepth - 1, -INF, 1 - (floor - jit[i]), 1) + jit[i];
+        unmake();
+        if (stopS) break;
+        if (ns >= floor) near.push({ i: i, score: ns });
+      }
+      near.sort(function (x, y) { return y.score - x.score; });
+    }
     load(st);
     lastInfo = { depth: doneDepth, score: bestScore, win: winIn(bestScore - jit[bestIdx]), nodes: nodes, ms: Date.now() - t0 };
+    if (near) lastInfo.near = near.map(function (x) { return { a: toAction(rm[x.i]), score: x.score }; });
     return toAction(rm[bestIdx]);
   }
 
@@ -3602,11 +3625,12 @@ function askHint() {
   const tip = ui.tip = { a: null, info: null, solved: false, msg: 'Looking for a good action…', sub: '', how: '' };
   ui.sel = -1; ui.tgt = null;
   render({ keepOrient: true });
-  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0 })).then((r) => {
+  // Hard's search without its noise, then for hintPick the actions within a third of a pawn of its best, in at most 0.75 s
+  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0, near: 30, nearMs: 750 })).then((r) => {
     if (ui.tip !== tip) return; // the board has changed since
     if (!r) dropTip();
     else {
-      const { a, info } = r, pow = POWT[a.t];
+      const { a, info } = hintPick(cur(), r.a, r.info), pow = POWT[a.t];
       Object.assign(tip, { a, info, msg: 'Try the ' + PNAME[U(cur().b[a.from])] + ' on ' + E.name(a.from),
         sub: pow ? 'Use its power, ' + pow.name : 'Make a normal move with it' });
       if (ui.sel < 0) ui.sel = ui.focus = a.from; // a piece the player picked meanwhile stays picked
@@ -3636,6 +3660,8 @@ const takesOn = (a, q) => (a.cap && !a.ep && a.to === q) || ((a.t === 'cannon' |
 // the position with the other side to move, as if this one had passed. The engine reads only the board, the meters, the
 // captured pieces, castling rights and whose turn it is; an en passant capture belonged to the skipped turn.
 const passTurn = (s, pw) => Object.assign({}, s, { turn: other(s.turn), ep: -1, ply: s.ply + 1, last: null, pw: pw || s.pw });
+// s as if the side to move passed instead of the action that led to `after`: the other side has the power it will have on its turn
+const passed = (s, after) => passTurn(s, Object.assign({}, s.pw, { [other(s.turn)]: after.pw[other(s.turn)] }));
 /* The squares of the pieces the side to move can win now: by Cannon or Convert, which leave nothing to take back; with a
    cheaper piece; or where nothing can take back. With `by`, only normal moves of the piece on that square count. */
 function winnable(s, by) {
@@ -3650,13 +3676,13 @@ function winnable(s, by) {
 }
 /* A quiet action's most telling reason that the board can vouch for, in this order: it saves the piece that moves, or
    protects another, from being lost; it attacks pieces the other side would lose; it puts a pawn a step from promoting.
-   '' if none. Only one, so that how the game stands always follows: a quiet action can still give something away. */
+   '' if none. Only one, so that a guard or how the game stands can follow: a quiet action can still give something away. */
 function quietReason(s, a, after) {
-  const me = s.turn, them = other(me);
+  const me = s.turn;
   const what = (q) => 'the ' + PNAME[U(s.b[q])] + ' on ' + E.name(q);
   const dearest = (x, y) => VAL[U(s.b[y])] - VAL[U(s.b[x])];
-  // what the other side could win if this side passed (with the power it will have on its turn), and what it can after
-  const before = winnable(passTurn(s, Object.assign({}, s.pw, { [them]: after.pw[them] }))), now = winnable(after);
+  // what the other side could win if this side passed, and what it can after
+  const before = winnable(passed(s, after)), now = winnable(after);
   if (before.has(a.from) && !now.has(a.to)) return 'saves ' + what(a.from);
   const kept = [...before].filter((q) => q !== a.from && !now.has(q)).sort(dearest);
   if (kept.length) return 'protects ' + what(kept[0]);
@@ -3666,19 +3692,36 @@ function quietReason(s, a, after) {
   if (hit.length) return 'attacks ' + hit.slice(0, 2).map(what).join(' and ');
   return U(s.b[a.from]) === 'P' && (a.to >> 3) === (me === 'w' ? 6 : 1) ? 'puts the pawn a step from promoting' : '';
 }
-/* Solve's words: the action; the two most telling things it does that the board or the search can vouch for, the last of
-   them how the game then stands where there is room; and how to play it once it is set up */
-function solution(s, a, info) {
-  const at = a.to ?? a.target, to = E.name(at);
-  const how = ' · choose ' + to + (a.promo ? ', then the ' + PNAME[a.promo] : ' to play it');
-  // the piece a Revive brings back is drawn at random: name neither it nor anything that gives it away (a check, a mate)
-  if (a.t === 'revive') return ['Play Revive K' + E.name(a.from) + '→' + to, 'Brings back one of your captured pieces, picked at random', how];
-  const after = E.apply(s, a), end = E.status(after), hit = PNAME[U(s.b[at])] + ' on ' + to, does = [];
+/* In x, the pieces of the side that has just acted that look free: the side to move can take one, and no normal move takes
+   it back, but a power does, so that taking it wins nothing (the taker is worth as much or more). Their squares, each with
+   the power that takes back. */
+function powerGuarded(x) {
+  const lost = winnable(x), out = new Map();
+  for (const r of E.legalActions(x)) {
+    const q = r.to;
+    if (!r.cap || r.ep || lost.has(q) || out.has(q)) continue;
+    const back = E.legalActions(E.apply(x, r)).filter((y) => takesOn(y, q));
+    if (back.length && back.every((y) => y.t !== 'move')) out.set(q, POWT[back[0].t].name);
+  }
+  return out;
+}
+/* The dearest piece the action leaves looking free that a power guards, one that didn't look so before it: why the action
+   doesn't give it away ("Pierce guards the rook on a1"). '' if none. */
+function guardNote(s, after) {
+  const was = powerGuarded(passed(s, after));
+  const now = [...powerGuarded(after)].filter(([q]) => !was.has(q)).sort(([x], [y]) => VAL[U(after.b[y])] - VAL[U(after.b[x])]);
+  return now.length ? now[0][1] + ' guards the ' + PNAME[U(after.b[now[0][0]])] + ' on ' + E.name(now[0][0]) : '';
+}
+/* Why to play an action, as Solve says it, most telling first: the end it brings, or what the rules or the search have
+   settled (`told`); what it takes, destroys or turns, a promotion, the checks and castling, or else the most telling quiet
+   reason. With the position `after` it. Not for a Revive. */
+function reasons(s, a, info) {
+  const at = a.to ?? a.target, after = E.apply(s, a), end = E.status(after), hit = PNAME[U(s.b[at])] + ' on ' + E.name(at), does = [];
+  let told = true; // the rules or the search have said how the game goes from here
   if (end.reason === 'checkmate') does.push('checkmate');
   else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
   else if (end.over) does.push('ends the game in a draw');
   else {
-    let told = true; // the rules or the search have said how the game goes from here
     if (legalActions().length === 1) does.push('your only legal action');
     else if (info.win > 0) does.push('wins by force in ' + info.win + ' turns');
     else if (info.win < 0) does.push('nothing stops the loss, but this holds out longest');
@@ -3692,11 +3735,34 @@ function solution(s, a, info) {
     if (end.check) does.push('gives check');
     if (a.castle) does.push('castles, sheltering the king');
     if (!does.length) { const why = quietReason(s, a, after); if (why) does.push(why); }
-    // where there is room, how the game stands after it in the search's view (a pawn and a half is a lead): a capture that
-    // will be taken back, or a way out of check, says whether the game still goes well
-    if (!told && does.length < 2) does.push(info.score > 150 ? 'keeps you ahead' : info.score < -150 ? 'your best try from behind' : 'keeps the game level');
   }
+  return { does, told, after };
+}
+/* Solve's words: the action; the two most telling things it does that the board or the search can vouch for, then, where
+   there is room, a piece it leaves looking free that a power guards (why it gives nothing away) and how the game then
+   stands; and how to play it once it is set up */
+function solution(s, a, info) {
+  const to = E.name(a.to ?? a.target);
+  const how = ' · choose ' + to + (a.promo ? ', then the ' + PNAME[a.promo] : ' to play it');
+  // the piece a Revive brings back is drawn at random: name neither it nor anything that gives it away (a check, a mate)
+  if (a.t === 'revive') return ['Play Revive K' + E.name(a.from) + '→' + to, 'Brings back one of your captured pieces, picked at random', how];
+  const { does, told, after } = reasons(s, a, info);
+  if (!told && does.length < 2) { const g = guardNote(s, after); if (g) does.push(g); }
+  // where there is room, how the game stands after it in the search's view (a pawn and a half is a lead): a capture that
+  // will be taken back, or a way out of check, says whether the game still goes well
+  if (!told && does.length < 2) does.push(info.score > 150 ? 'keeps you ahead' : info.score < -150 ? 'your best try from behind' : 'keeps the game level');
   return ['Play ' + E.notation(s, a), cap1(does.slice(0, 2).join(' · ')), how];
+}
+/* Hint's action: the search's best, unless Solve would give no reason to play it, while one the search scores nearly as
+   well (info.near) has one: then the best such one, with its own score */
+function hintPick(s, a, info) {
+  const says = (x, i) => x.t === 'revive' || reasons(s, x, i).does.length > 0;
+  if (says(a, info)) return { a, info };
+  for (const n of info.near || []) {
+    const i = Object.assign({}, info, { score: n.score, win: 0 });
+    if (says(n.a, i)) return { a: n.a, info: i };
+  }
+  return { a, info };
 }
 /* an arrow from the piece to where the action lands, by way of a Leap's middle square */
 function arrowHtml(a) {

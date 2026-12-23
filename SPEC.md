@@ -133,17 +133,21 @@ Functions on `api`:
 - `searchInfo()` → `{ depth, score, win, nodes, ms }` of this instance's last `bestAction`: the depth it finished, its action's
   score in centipawns (the mover's view), and `win`, the turns the mover needs to win by force, this one included
   (negative: the other side wins by force in that many; 0: neither is in sight). With a single legal action nothing is
-  searched, so they are all 0.
-- `bestAction(state, { depth, timeMs, noise, seed })` → Action. Negamax + alpha-beta, iterative deepening
+  searched, so they are all 0. After a `bestAction` with `near`, also `near`: `[{ action, score }]`, best first.
+- `bestAction(state, { depth, timeMs, noise, seed, near, nearMs })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
   (normal, en passant, Leap, Cannon, Pierce; Leap ones only in its first two plies, since a capturing Leap costs only 1
   net and chains of them run long), Convert, Revive (only in its first two plies, onto the first square next to the king
   the enemy doesn't attack) and queen promotions (Charge ones too), move ordering (MVV-LVA, promotions, Revive after the
   captures, killer/history optional). `noise` = random centipawn jitter at the root for weaker
-  play; deterministic when `seed` is given. Must never return an illegal action; must return quickly on
-  positions with a single legal action. Evaluation: material (P100 N320 B330 R500 Q900), piece-square
-  tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate scores by distance.
+  play; deterministic when `seed` is given. `near` (centipawns): afterwards each other action gets a search of its own at the
+  last depth that finished, with the window open above the best score less `near`; those that score that much or more go
+  in `searchInfo().near` with their scores. These searches have a time budget of their own (`nearMs`, else `timeMs`), and
+  the actions left when it runs out aren't listed. No `near` list when a forced mate is in sight. Must never return an
+  illegal action; must return quickly on positions with a single legal action. Evaluation: material (P100 N320 B330
+  R500 Q900), piece-square tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate
+  scores by distance.
   The bot must not know which piece a Revive will bring back, since the players can't see it coming: its search plans
   every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns names the
   real one.
@@ -154,7 +158,7 @@ Functions on `api`:
   that ply on; a root more than 2 plies after the newest one drops them all.
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
-Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0`.
+Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0, near:30, nearMs:750` (§3).
 
 ## 3. Page (`index.html`, one file)
 
@@ -239,6 +243,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the
     bot's engine remembers (§2). It then selects the piece to use and says how: "Try the knight on g1", "Use its power, Leap"
     or "Make a normal move with it". A piece the player picked meanwhile stays picked.
+  - Hint's action is the search's best, unless Solve would give no reason to play it (only how the game then stands, below)
+    while an action the search scores at most a third of a pawn lower has one: then the best such one. So Hint suggests
+    castling rather than a king walk it can't explain. A power guarding a piece (below) is no reason to play an action.
   - The button is then **Solve**: it draws the whole action as an arrow on the board (cyan for a power, brass for a normal
     move, bent at a Leap's middle square), says what it does ("Play Nxf7+", "Takes the pawn on f7 · gives check · choose f7 to
     play it") and sets it up with keyboard focus on the arrow's end, so that choosing that square plays exactly what is
@@ -251,10 +258,13 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     first of these that the board shows: it saves the piece that moves, or protects another, from being lost (to a Cannon
     or Convert, to a cheaper piece, or with nothing to take it back); it attacks pieces the other side would lose that way
     ("Attacks the queen on c6 and the rook on e6"); it puts a pawn a step from promoting. Where a reason is left to give and
-    the search proved nothing, the last one is how the game stands after the action in the search's view: "keeps you
-    ahead" (by a pawn and a half or more), "keeps the game level" or "your best try from behind". So a quiet action always
-    ends with it, and a capture that will be taken back says whether it still goes well ("Takes the rook on h7 · keeps you
-    ahead").
+    the search proved nothing, the next is a piece the action leaves looking free, one that didn't look so before it: the
+    other side can take it and no normal move takes it back, but a power does, and the taker is worth as much or more
+    ("Attacks the queen on a2 · Pierce guards the rook on a1"); the dearest such piece. Where a reason is still left to
+    give, the last one is how the game stands after the action in the search's view: "keeps you ahead" (by a pawn and a
+    half or more), "keeps the game level" or "your best try from behind". So a quiet action ends with it unless it has
+    both a reason and a guard to tell of, and a capture that will be taken back says whether it still goes well ("Takes
+    the rook on h7 · keeps you ahead").
   - While the action is set up, the button is hidden. Once the player picks something else, the arrow and the words stay
     without "choose f7 to play it", and the button, Solve again, sets the action up once more.
   - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the

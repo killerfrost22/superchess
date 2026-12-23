@@ -187,6 +187,37 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
     check('the only legal action says so and nothing about how the game stands', s === 'Play h3 | Your only legal action · choose h3 to play it', s);
   });
 
+  await step('Hint prefers an action Solve can give a reason for, among those the search scores nearly as well', async () => {
+    // from a playtest game: the search's own best is Ke2, a king walk Solve has nothing to say for; castling scores 6 below
+    // it (100 is a pawn), so Hint takes that
+    const s = pos('r2qkb1r/ppp1ppp1/4bn1p/3p4/3P4/2N1PB2/PPP2PPP/R1BQK2R w KQkq - 0 7', { w: 8, b: 5 }, { w: 'n', b: 'N' });
+    const best = E.bestAction(s, { depth: 5, timeMs: 60000, noise: 0 });
+    check('the search alone plays Ke2', E.notation(s, best) === 'Ke2', E.notation(s, best));
+    const { ctx, page } = await open(browser, { mode: 'bot', states: [s], tag: 'near' });
+    await page.click('#btn-hint');
+    check('Hint: the king, by a normal move', await waitStatus(page, 'Try the king on e1 | Make a normal move with it'), await status(page));
+    await page.click('#btn-hint');
+    check('Solve: castling, and why', await waitStatus(page, 'Play O-O | Castles, sheltering the king · keeps the game level · choose g1 to play it'), await status(page));
+    await ctx.close();
+  });
+
+  await step('Solve says when a power guards a piece the action leaves looking free, and taking it loses', async () => {
+    // from a playtest game: Ra1 attacks the queen, which could take the rook with nothing normal to take back, but
+    // Pierce Qd1×a1 (over the bishop on c1) does
+    const s = pos('3rkb1r/1pp1ppp1/4b2p/p2p4/3P1N2/2P1P3/q1P1BPPP/1RBQ1K1R w k - 0 14', { w: 3, b: 7 }, { w: 'nn', b: 'NP' });
+    const { ctx, page } = await open(browser, { mode: 'local', states: [s], tag: 'guard' });
+    await page.click('#btn-hint');
+    await waitStatus(page, /^Try the /);
+    await page.click('#btn-hint');
+    check('Solve: what Ra1 does, then that Pierce guards the rook', await waitStatus(page, 'Play Ra1 | Attacks the queen on a2 · Pierce guards the rook on a1 · choose a1 to play it'), await status(page));
+    await page.click('#sq-a1');
+    await page.click('#sq-a2'); await page.click('#sq-a1');
+    check('Black takes the rook', /^a1, black queen/.test(await label(page, 'a1')), await label(page, 'a1'));
+    await page.click('#btn-hint');
+    check('White\'s hint: the queen\'s Pierce takes it back', await waitStatus(page, 'Try the queen on d1 | Use its power, Pierce'), await status(page));
+    await ctx.close();
+  });
+
   await step('The save marks a game with a hint at once, through a reload and Undo, until a new game', async () => {
     const { ctx, page } = await open(browser, { mode: 'bot', states: [pos('6rk/6pp/8/8/4N3/8/8/K7 w - - 0 1', { w: 2, b: 0 })], tag: 'mark' });
     await page.click('#btn-hint');
@@ -265,7 +296,8 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
   });
 
   await step('Hint gives the best action every time, without the Hard bot\'s noise', async () => {
-    // at the start Hard with noise picks among several first moves; the best one alone is 1.Nc3
+    // at the start Hard with noise picks among several first moves; the best one alone is 1.Nc3, and as no first move has a
+    // reason Solve could give, Hint keeps it
     const best = E.bestAction(E.newGame(), { depth: 5, timeMs: 60000, noise: 0 });
     const want = 'Try the ' + { N: 'knight', P: 'pawn', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' }[E.newGame().b[best.from]] + ' on ' + E.name(best.from);
     const { ctx, page } = await open(browser, { mode: 'bot', states: [E.newGame()], tag: 'nonoise' });

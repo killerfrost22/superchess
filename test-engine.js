@@ -1252,6 +1252,22 @@ test('searchInfo().win: the turns to a forced win (this one included), negative 
   assert.strictEqual(win(pos('4k3/8/8/8/8/8/6PP/r6K w - - 0 1', { pw: { w: 10 }, caps: { b: 'R' } })), 0, 'one legal action: no search');
 });
 
+test('searchInfo().near: the other actions scored within the margin of the best, best first; none with a mate in sight', () => {
+  const e = PowerChess(), st = api.newGame(), a = e.bestAction(st, Object.assign({ near: 30 }, HARD)), info = e.searchInfo();
+  const legal = api.legalActions(st).map((x) => JSON.stringify(x));
+  assert.ok(info.near.length > 1, 'the start has first moves nearly as good as the best: ' + info.near.length);
+  info.near.forEach((n, k) => {
+    const say = api.notation(st, n.a) + ' ' + n.score + ' (best ' + info.score + ')';
+    assert.ok(legal.includes(JSON.stringify(n.a)) && JSON.stringify(n.a) !== JSON.stringify(a), 'a legal action other than the best: ' + say);
+    assert.ok(n.score >= info.score - 30 && n.score <= info.score, 'within the margin: ' + say);
+    if (k) assert.ok(n.score <= info.near[k - 1].score, 'best first: ' + say);
+  });
+  e.bestAction(st, HARD);
+  assert.strictEqual(e.searchInfo().near, undefined, 'only when asked for');
+  e.bestAction(pos('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', { pw: { w: 1, b: 0 } }), Object.assign({ near: 30 }, HARD));
+  assert.strictEqual(e.searchInfo().near, undefined, 'Ra8# now: nothing else is near a mate');
+});
+
 test('bestAction uses Cannon to win a defended queen (all presets)', () => {
   const st = pos('6k1/5ppp/8/2p1p3/3q4/8/5PPP/3R2K1 w - - 0 1', { pw: { w: 4, b: 4 } });
   for (const preset of [EASY, MEDIUM, HARD]) {
