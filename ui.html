@@ -397,7 +397,8 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .powers{padding:12px 14px 14px}
   .powers .card-h{margin-bottom:6px}
   .play.pick .powers{padding-top:4px}
-  .play.pick .powers .card-h{display:none}
+  /* the title row makes way for the action, but its heading stays for screen readers (the outline never skips a level) */
+  .play.pick .powers .card-h{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   #pc-piece{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
   .pp-actions{display:contents}
   .pp-actions .btn:not(#pp-rule){flex:none;align-self:flex-start}

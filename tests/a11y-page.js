@@ -121,7 +121,9 @@ async function domAudit(page) {
     const seen = {};
     for (const e of document.querySelectorAll('[id]')) seen[e.id] = (seen[e.id] || 0) + 1;
     out.dupIds = Object.keys(seen).filter((k) => seen[k] > 1);
-    const hidden = (e) => !!e.closest('[hidden], [aria-hidden=true]') || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden';
+    // out of the accessibility tree: hidden, aria-hidden, or not rendered (display:none on it or any ancestor, visibility)
+    const hidden = (e) => !!e.closest('[hidden], [aria-hidden=true]') || (e.checkVisibility ? !e.checkVisibility({ visibilityProperty: true })
+      : getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden');
     for (const e of document.querySelectorAll('*')) {
       for (const a of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-errormessage', 'aria-details', 'for']) {
         const v = e.getAttribute(a);
@@ -259,6 +261,16 @@ const VISIBLE = 0.03; // at least 3% of a square's pixels change: a dot, ring or
     await page.waitForSelector('#promo:not([hidden])');
     await auditState(page, 'promotion picker');
     await ctx.close();
+  });
+
+  /* ---------- phones: the selected piece's card sits under the board without its title row ---------- */
+  await step('Names, roles, ids and headings with a piece selected on phones (390x844 and 844x390)', async () => {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      const { ctx, page } = await newPage(browser, { viewport, tag: 'aria-phone', seed: saveData('local', [RICH]) });
+      await kbSquare(page, 'g1');
+      await auditState(page, viewport.width + 'x' + viewport.height + ' knight selected');
+      await ctx.close();
+    }
   });
 
   /* ---------- the bot's powers, check and power meters reach the live region ---------- */
