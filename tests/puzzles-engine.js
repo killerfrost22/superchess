@@ -106,8 +106,8 @@ test('a Revive counts with the piece the position brings back', () => {
 });
 
 test('a win in 2: a normal capture, then a Revive that stalemates', () => {
-  // White: Ke4, Rf7, Bf4; Black: Kb8, Re5. Kxe5, Ka8 (Kc8 loses at once to Rc7... as the search shows), then the
-  // revived bishop on d6 takes the last squares.
+  // White: Ke4, Rf7, Bf4; Black: Kb8, Re5. Kxe5, then Ka8 holds out longest, and the revived bishop on d6 takes the
+  // last squares.
   const st = pos('1k6/5R2/8/4r3/4KB2/8/8/8 w - - 0 66', 8, 5, { w: 'nprpqppppnbpppb', b: 'PBQPNNPPPRPP' });
   assert.strictEqual(api.forcedWin(st, 1).win, false);
   sameMoves(st, 2);
