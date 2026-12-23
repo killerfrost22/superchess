@@ -1,8 +1,11 @@
 # Power Chess — game modes (rules version 4)
 
-**Status.** Engine: options in the state (A, without `pw`), Power Surge (B), Shuffle start (C) and `api.flag` (E) are
-built and tested in `tests/modes-engine.js`. Not started: the power draft (D, and `opt.pw`), the page's options and clocks
-(E, H), online `v:5` (F) and puzzles (G).
+**Status.** Built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D), timed
+games (E) and the mode dialog and header (H) in the engine and the page for bot and two-player games, and puzzles (G).
+The engine suites are `tests/modes-engine.js` (options, draft, `isStart`), `tests/edge-engine.js` (each draft power),
+`tests/fuzz-engine.js` (random draft sets against a reference) and `tests/puzzles-engine.js`; the page suites
+`tests/modes-page.js` (options, clocks, draft) and `tests/puzzles-page.js`. SPEC.md §1–3 describe what was built; the
+notes under each section below record the choices this file left open. Online (F) is the one part still to build.
 
 Adds five options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
@@ -24,6 +27,10 @@ opt: {
   standard game's encoding stays exactly v3's.
 - `legalActions` uses the mover's own `opt.pw[side]` map: each piece type has exactly ONE power per side.
 - `encode` must stay under 1500 bytes; encode `pw` compactly (e.g. one letter per piece type).
+
+Built as: `opt.pw = {w: 'AABABA', b: …}` (one letter per piece type, P N B R Q K), present only when some letter is `B`; an
+all-`A` `pw` decodes away. `newGame`'s `pw` also takes maps like `{P:'sidestep'}`. A start with every option on encodes in
+about 300 bytes. `E.isStart(state)` tells whether a state is the start of a game with its own options.
 
 ## B. Power Surge
 A turn spent on a normal move earns **+2** power instead of +1 (cap 10), and both sides start with 3. A turn spent on a
@@ -62,6 +69,23 @@ Drafting:
 - Quick buttons in the draft panel: "Standard set" and "Random".
 - During the game, tapping an OPPONENT piece shows its power in the Powers card, read-only ("Their power").
 
+Built as (choices this section left open):
+1. Rampage's "one queen move could not reach" is judged on the current board (empty squares along the lines plus the first
+   enemy non-king), pins and check aside. Its one action per final square takes the first middle square that works,
+   looking up, down, right, left, up-right, up-left, down-right, down-left, nearer squares first; `isLegal` refuses
+   another middle square when one is given. The queen leaving its square never changes which squares a Rampage reaches.
+2. Phase may pass over enemies as well as land on them: every square beyond the first piece on the diagonal is a landing
+   square, except friends and kings.
+3. Vault over the enemy king can't happen in a legal position (the rook would already give check), so only the rook's own
+   king can be vaulted.
+4. Blink removes both of its side's castling rights wherever the king stands; the 50-move count goes on.
+5. Sidestep clears an earlier en passant square, like every move; a pawn sidestepping along its starting rank keeps its
+   double step.
+6. A piece type with its draft power no longer has its standard one.
+7. The bot drafts at random from a seed drawn per game; with Shuffle start the same seed places the back rank. On one
+   device each side's last picks, and against the bot yours, are remembered (`settings.picks`).
+8. "Their power" shows only in drafted games, while the player can act.
+
 ## E. Timed games
 Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt.clock`. The UI runs it:
 - The side to move's clock runs; after each action the mover gets the increment. The bot's thinking time counts.
@@ -76,6 +100,10 @@ Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt
   client shows the opponent's clock counting down from when it received the state. Only the mover's own client flags
   its own time-out (it publishes the flagged state). If the opponent has left (no presence) and their clock has run out
   locally by more than 5 s, offer "Claim the win".
+
+Built as (bot and two players): `clock: {w, b, at}` in the save; a clock already out when the page opens ends the game at
+once. The confirm dialogs that pause the clock are the resign and new-game ones. The draws on time read "White ran out of
+time — a draw, as Black has only its king".
 
 ## F. Online with options (protocol v:5)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
@@ -107,6 +135,13 @@ Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt
   (same criteria: needs a power, unique first move), with a progress note while it searches; give up after ~8 s with a
   friendly message. Generated puzzles are added to a "Your puzzles" group and saved.
 
+Built as: 30 puzzles, ids `w1-01`…`w1-12`, `w2-01`…`w2-12` and `h-01`…`h-06` (two quiet wins in 2 and four wins in 3),
+most of them positions just after a mistake in the bot's own games; all six powers appear, and six are stalemate-wins.
+"Unique first move" counts by the position it leaves, so two Leap paths to one square are one move. Defence: the reply
+after which the attacker needs the most moves (a draw or a win for the defender first), ties by the engine's evaluation.
+`makePuzzle` returns `st` as an encoded string, like the curated ones, and usually takes 0.05–1.5 s. A puzzle finished
+after Show solution isn't ticked. Hint names the piece first (with the puzzle's own hint at the start), then the power.
+
 ## H. Mode dialog and header
 - Mode dialog keeps: Play the bot / Two players / Online, and adds **Puzzles**. Under the first three, a "Game options"
   group: Power Surge (switch), Shuffle start (switch), Power draft (switch), Clock (Off / 3+2 / 5+3 / 10+5). Remembered.
@@ -114,3 +149,7 @@ Clock presets: Off, 3+2, 5+3, 10+5 (minutes + increment seconds). Stored as `opt
 - New game reuses the current mode and options (with a fresh shuffle / draft prompt as applicable).
 - "How the powers work" adds a "Draft powers" sub-section with the six option-B powers, and a short "Game modes" block
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
+
+Built as: the options sit in the bot and two-player panes (online comes with F). The summary keeps the order Surge ·
+Shuffle · Draft · clock and is cut with an ellipsis on phones, where the full text stays in the button's label. In a
+puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
