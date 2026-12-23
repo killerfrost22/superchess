@@ -432,8 +432,11 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
   game KXQM?" if that game isn't over; Keep playing keeps it). If another tab of this browser plays that game right now
   (its seat is in the ring and its lock is held), the link doesn't offer Join, which would seat this tab as the opponent
-  and lock the friend out: the pane says "You already play game KXQM in another tab of this browser. The link is for your
-  friend." and this tab's game stays. The help line reads "Send your friend the code or the link. They can join now or
+  and lock the friend out. For the host's seat it says "You already play game KXQM in another tab of this browser. The
+  link is for your friend; if they use this browser too, they can type the code.", for a guest's "Game KXQM is already
+  open in another tab of this browser."; in the pane, or in the status line under the board if this tab has an online
+  game of its own (its pane shows that game). This tab's game stays. A typed code is never refused this way, so a friend
+  who shares the browser can still join. The help line reads "Send your friend the code or the link. They can join now or
   later." It shows with the form and for a host still waiting for a friend, never for a guest or once the friend is there.
 - The online pane has a line per transport: live room "connected · 2 people have this page open" / "connecting… 4s" /
   "reconnecting…" / "not available here"; saved games "on" / "read-only for you — …" / "not available here"; and the last

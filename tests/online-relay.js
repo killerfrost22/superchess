@@ -34,6 +34,19 @@ async function until(page, fn, arg, ms) {
 }
 const txt = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; }, sel);
 const statusLine = async (page) => (await txt(page, '#st-msg')) + ' | ' + (await txt(page, '#st-sub'));
+// an element's text if a player can see it: not hidden, rendered, and inside the window ('' otherwise)
+const shown = (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  if (!el || el.closest('[hidden]') || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return '';
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+}, sel);
+const hostSaid = (code) => 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.';
+// until no tab holds a seat lock for the code (a crashed tab's lock goes a moment later)
+async function lockGone(page, code) {
+  const ok = await until(page, async (p) => !(await navigator.locks.query()).held.some((l) => l.name.startsWith(p)), 'powerchess.seat.' + code + '.', 10000);
+  return check('the dead tab\'s seat lock is let go of within 10 s', ok);
+}
 // the online pane's help line, if it shows ('' when hidden)
 const helpShown = (page) => page.evaluate(() => { const el = document.getElementById('on-help'); return el.closest('[hidden]') ? '' : el.textContent; });
 const pane = (page) => page.evaluate(() => {
@@ -341,13 +354,17 @@ async function invite() {
 
 /* ======================================================================
    The host opens their own invite link in another tab (a bot game was saved there last): the link must not seat that tab
-   as the opponent, which would lock the friend out.
+   as the opponent, which would lock the friend out. It says so where it can be seen: in the pane, or in the status line of
+   a tab that has an online game of its own. A guest opening the link again is told its game is open; a tab that died
+   without letting go of the seat doesn't count.
    ====================================================================== */
 async function ownLink() {
   const L = 'own link', errs = [], brokers = freshBrokers();
   const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
   const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
   await A0.goto(base);
+  const B0 = await cb.newPage(); watchErrors(B0, 'B0', errs); // the friend's own bot game, in a tab opened first
+  await B0.goto(base);
   const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
   await A1.goto(base);
   const code = await create(A1, 'Ada');
@@ -358,12 +375,25 @@ async function ownLink() {
 
   const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
   await A2.goto(base + '?join=' + code);
-  const said = 'You already play game ' + code + ' in another tab of this browser. The link is for your friend.';
-  check(L + ': the host\'s own link says the host already plays it', await until(A2, (s) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
-    document.getElementById('on-err').textContent === s, said, 4000), await txt(A2, '#on-err'));
+  const said = hostSaid(code);
+  check(L + ': the host\'s own link says, in view, that the host already plays it', await until(A2, (s) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
+    document.getElementById('on-err').textContent === s, said, 4000) && (await shown(A2, '#on-err')) === said, await shown(A2, '#on-err'));
   check(L + ': and offers no Join with the code', (await A2.evaluate(() => document.getElementById('opt-code').value)) === '', await A2.evaluate(() => document.getElementById('opt-code').value));
   check(L + ': that tab keeps its bot game', (await txt(A2, '#mode-label')) === 'Medium bot', await txt(A2, '#mode-label'));
   await A2.keyboard.press('Escape');
+
+  // a tab hosting another game (still waiting for its friend): its pane shows that game, so the line under the board says it
+  await openOnline(A2);
+  await A2.fill('#opt-name', 'Ada');
+  await A2.click('#on-create');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 2000)) await A2.click('#dc-ok');
+  await until(A2, () => !document.getElementById('on-live').hidden, null, 12000);
+  const other = await txt(A2, '#on-code');
+  await A2.click('#on-done');
+  await A2.goto(base + '?join=' + code);
+  check(L + ': a tab with game ' + other + ' of its own: the status line says, in view, that the host already plays ' + code, await until(A2, (s) =>
+    document.getElementById('st-sub').textContent.startsWith(s), said, 4000) && (await shown(A2, '#st-sub')).startsWith(said), await statusLine(A2));
+  check(L + ': no dialog opens, and the tab keeps game ' + other, await A2.evaluate(() => document.getElementById('dlg-mode').hidden) && (await txt(A2, '#mode-label')) === 'Online · ' + other, await txt(A2, '#mode-label'));
 
   // the friend: a wrong code first (on the relay the game is saved, so the friend's page needn't be open), then the link
   const B = await cb.newPage(); watchErrors(B, 'B', errs);
@@ -382,19 +412,32 @@ async function ownLink() {
   check(L + ': the friend joins with the link', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
   check(L + ': the host plays Bo', await until(A1, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A1));
 
-  // once no tab of the browser plays it (the host's tab closed), the link offers Join again, which takes the seat back
-  await A1.close();
+  // the friend opens the link again in a new tab (its bot game was saved last): its game is open already, the link isn't "for your friend"
+  await clickMove(B0, 'e2', 'e4');
+  await until(B0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const B2 = await cb.newPage(); watchErrors(B2, 'B2', errs);
+  await B2.goto(base + '?join=' + code);
+  const open = 'Game ' + code + ' is already open in another tab of this browser.';
+  check(L + ': the guest\'s link again: "' + open + '", in view', await until(B2, (s) => document.getElementById('on-err').textContent === s, open, 4000) && (await shown(B2, '#on-err')) === open, await shown(B2, '#on-err'));
+  await B2.close();
+
+  // once no tab of the browser plays it (the host's tab died, without pagehide, as a phone kills a background tab), the
+  // link offers Join again, which takes the seat back
+  const cdp = await ca.newCDPSession(A1);
+  cdp.send('Page.crash').catch(() => { /* the page is gone */ });
+  await lockGone(A0, code);
   await clickMove(A0, 'd2', 'd4'); // the bot game is the latest save again, so a new tab doesn't simply resume the online game
   await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
   const A3 = await ca.newPage(); watchErrors(A3, 'A3', errs);
   await A3.goto(base + '?join=' + code);
-  check(L + ': host tab closed: the link opens the join form with the code', await until(A3, (c) => !document.getElementById('dlg-mode').hidden && document.getElementById('opt-code').value === c &&
-    document.getElementById('on-err').textContent === '', code, 4000), [await A3.evaluate(() => document.getElementById('opt-code').value), await txt(A3, '#on-err')]);
+  check(L + ': host tab died: the link opens the join form with the code, in view, and no "already play"', await until(A3, (c) => !document.getElementById('dlg-mode').hidden && document.getElementById('opt-code').value === c &&
+    document.getElementById('on-err').textContent === '', code, 4000) && await A3.evaluate(() => document.getElementById('opt-code').checkVisibility()),
+  [await A3.evaluate(() => document.getElementById('opt-code').value), await txt(A3, '#on-err')]);
   await A3.click('#on-join');
   if (await A3.evaluate(() => !document.getElementById('dlg-confirm').hidden)) await A3.click('#dc-ok');
   check(L + ': and Join takes the host seat back (White, playing Bo)', await until(A3, () => document.getElementById('dlg-mode').hidden && document.getElementById('panel-bottom').dataset.side === 'w' &&
     /Bo/.test(document.getElementById('st-sub').textContent + document.getElementById('st-msg').textContent), null, 12000), await statusLine(A3));
-  noErrors(errs, L);
+  noErrors(errs.filter((e) => !/^A1 /.test(e)), L); // (the crashed tab's own errors)
   await ca.close(); await cb.close();
 }
 

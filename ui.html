@@ -3550,10 +3550,17 @@ function copyLink() {
   try { p = navigator.clipboard.writeText(link); } catch (x) { p = Promise.reject(x); }
   Promise.resolve(p).then(() => said('Link copied. Send it to your friend.'), () => said('Couldn\'t copy. Your link: ' + link));
 }
-/* this browser plays game `code` in another tab right now (its seat is in the ring and that tab holds the seat's lock) */
+/* this browser plays game `code` in another tab right now (its seat is in the ring and that tab holds the seat's lock):
+   that seat's role, else '' */
 async function playsElsewhere(code) {
   const s = seatRing()[code];
-  return !!navigator.locks && !!s && isKey(s.key) && s.left !== true && !(await seatFree(code, s.key));
+  return !!navigator.locks && !!s && isKey(s.key) && s.left !== true && !(await seatFree(code, s.key)) ? (s.role === 'guest' ? 'guest' : 'host') : '';
+}
+/* why an invite link doesn't offer Join here: the host's own link is for the friend (who may share this browser, and can
+   type the code); a guest's game is simply open already */
+function elsewhereText(code, role) {
+  return role === 'host' ? 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.'
+    : 'Game ' + code + ' is already open in another tab of this browser.';
 }
 async function openInvite() {
   const q = new URLSearchParams(location.search);
@@ -3565,11 +3572,16 @@ async function openInvite() {
   if (!code || !hasPlatform() || (G.mode === 'online' && ON.code === code)) return; // no online play here, or already in that game
   // the link is the friend's way in: opened where this browser already plays that game (the host trying their own link),
   // Join would seat this tab as the opponent and lock the friend out. Say so, and leave this tab's game alone.
-  if (await playsElsewhere(code)) {
+  const role = await playsElsewhere(code);
+  if (role) {
+    const said = elsewhereText(code, role);
+    // a tab with an online game of its own shows that game in the pane, not the form (and closes the dialog once its friend
+    // turns up): say it in the status line, under the board
+    if (G.mode === 'online' && ON.code) { setNote(said); return; }
     openModeDialog();
     showPane('online');
     D.optCode.value = '';
-    D.onErr.textContent = 'You already play game ' + code + ' in another tab of this browser. The link is for your friend.';
+    D.onErr.textContent = said;
     D.moOnline.focus();
     return;
   }
