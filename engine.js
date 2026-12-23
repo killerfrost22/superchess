@@ -1285,7 +1285,11 @@ function PowerChess() {
     return a;
   }
 
-  // the bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with
+  // The bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with.
+  // opts.near (a margin, 100 = a pawn): searchInfo().near also lists the other actions that the last finished depth
+  // scores at most that much below its best, best first, each as { a, score }. Each gets a search of its own with the
+  // window open above the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs
+  // out aren't listed. Without a near list when a forced mate is in sight.
   function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
@@ -1320,7 +1324,7 @@ function PowerChess() {
     order.sort(function (x, y) { return rsc[y] - rsc[x]; });
     msp = 0;
     deadline = t0 + tms; stopS = false; nodes = 0;
-    var bestIdx = order[0], bestScore = 0, doneDepth = 0, tLast = 0, tLast2 = 0;
+    var bestIdx = order[0], bestScore = 0, doneDepth = 0, doneScore = 0, tLast = 0, tLast2 = 0;
     for (var d = 1; d <= maxD; d++) {
       var alpha = -INF, iterBest = -1;
       for (j = 0; j < n; j++) {
@@ -1340,7 +1344,7 @@ function PowerChess() {
       }
       if (iterBest >= 0) { bestIdx = iterBest; bestScore = alpha; }
       if (stopS) break;
-      doneDepth = d;
+      doneDepth = d; doneScore = alpha;
       if (alpha - jit[bestIdx] >= MATE - 1000) break;   // forced mate found: shortest one is final
       // Start the next iteration only if it can finish: it costs at least as much again as everything so far (so
       // past 45% of the time it can't), and more when the last iterations grew faster (ratios of the times they
@@ -1356,8 +1360,27 @@ function PowerChess() {
       var bI = bestIdx;
       order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
     }
+    var near = null;
+    if (+opts.near > 0 && doneDepth > 0 && Math.abs(doneScore) < MATE - 1000) {
+      // a root action scores at least `floor` when its reply scores at most -floor: search the reply with beta just
+      // above that, so that a score inside the window is exact
+      var floor = doneScore - +opts.near;
+      near = [];
+      deadline = Date.now() + (+opts.nearMs > 0 ? +opts.nearMs : tms); stopS = false;
+      for (j = 0; j < n; j++) {
+        i = order[j];
+        if (i === bestIdx) continue;
+        make(rm[i]);
+        var ns = -search(doneDepth - 1, -INF, 1 - (floor - jit[i]), 1) + jit[i];
+        unmake();
+        if (stopS) break;
+        if (ns >= floor) near.push({ i: i, score: ns });
+      }
+      near.sort(function (x, y) { return y.score - x.score; });
+    }
     load(st);
     lastInfo = { depth: doneDepth, score: bestScore, win: winIn(bestScore - jit[bestIdx]), nodes: nodes, ms: Date.now() - t0 };
+    if (near) lastInfo.near = near.map(function (x) { return { a: toAction(rm[x.i]), score: x.score }; });
     return toAction(rm[bestIdx]);
   }
 

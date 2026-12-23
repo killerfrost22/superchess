@@ -1,7 +1,7 @@
 // The achievements, with the names and texts to enter on the Steamworks partner site (STEAM.md), and what rich presence
 // says. Both are worked out from the game the page saves (snapshotData in ui.html). Achievements come from games against the
-// bot, where nobody can play both sides; only Over the Board is for two players. A game in which a hint showed its answer (the
-// page's Hint and Solve; `hinted` in the save) earns nothing for winning it.
+// bot, where nobody can play both sides; only Over the Board is for two players, and a puzzle earns none. A game in which a hint
+// showed its answer (the page's Hint and Solve; `hinted` in the save) earns nothing for winning it.
 'use strict';
 
 const used = (power) => (g) => g.used.has(power);
@@ -19,7 +19,7 @@ const LIST = [
   { id: 'USE_PIERCE', name: 'Right Through', text: 'Use a queen\'s Pierce against the bot.', earned: used('pierce') },
   { id: 'USE_REVIVE', name: 'Back from the Box', text: 'Use the king\'s Revive against the bot.', earned: used('revive') },
   { id: 'USE_ALL', name: 'Full Set', text: 'Use all six powers in one game against the bot.', earned: (g) => g.used.size === 6 },
-  { id: 'TWO_PLAYERS', name: 'Over the Board', text: 'Play a two-player game to the end.', earned: (g) => !g.bot && g.over && g.reason !== 'resign' },
+  { id: 'TWO_PLAYERS', name: 'Over the Board', text: 'Play a two-player game to the end.', earned: (g) => g.local && g.over && g.reason !== 'resign' },
 ];
 
 // The IDs the saved game has earned; none without a game.
@@ -31,7 +31,7 @@ function earned(E, save) {
   // after an action it is the other side's turn
   for (const s of states) if (bot && s.last && s.last.t !== 'move' && s.turn !== me) powers.add(s.last.t);
   const g = {
-    bot, over, reason, last: end.last, level: save.settings.diff, used: powers,
+    bot, local: save.mode === 'local', over, reason, last: end.last, level: save.settings.diff, used: powers,
     won: bot && over && result === (me === 'w' ? '1-0' : '0-1') && save.hinted !== true, // the page writes true or false
     whole: states[0].ply === 0, // the page keeps the last 500 positions, so a longer game has lost its beginning
   };
@@ -42,6 +42,7 @@ const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 // What friends see next to the player's name. The texts for these tokens are in rich_presence_english.vdf.
 function presence(save) {
   if (save && save.mode === 'local') return { steam_display: '#TwoPlayers' };
+  if (save && save.mode === 'puzzle') return { steam_display: '#Puzzles' };
   // level first: Steam shows nothing while a text's %level% isn't set
   return { level: LEVELS[save && save.settings && save.settings.diff] || LEVELS.medium, steam_display: '#Bot' };
 }

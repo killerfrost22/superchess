@@ -5,12 +5,16 @@ const { ipcRenderer } = require('electron');
 
 /* ---------- save file ---------- */
 // main.js keeps the file in <userData>/saves/, where Steam Cloud syncs it.
-const KEYS = { game: 'powerchess.v1', theme: 'powerchess.theme' }; // KEY and THEME_KEY in ui.html
+// KEY, THEME_KEY and PZ_KEY (the solved puzzles) in ui.html
+const KEYS = { game: 'powerchess.v1', theme: 'powerchess.theme', puzzles: 'powerchess.puzzles' };
 const PLAYER = 'powerchess.player'; // whose game localStorage holds: a Steam ID, or '' without Steam
-const NOTHING = { game: null, theme: null };
-const current = () => ({ game: localStorage.getItem(KEYS.game), theme: localStorage.getItem(KEYS.theme) });
+const NAMES = Object.keys(KEYS);
+const NOTHING = { game: null, theme: null, puzzles: null };
+const current = () => Object.fromEntries(NAMES.map((name) => [name, localStorage.getItem(KEYS[name])]));
+// A version 1 file has no puzzles (it was written before them): this computer keeps its own.
 function put(save) {
-  for (const name of Object.keys(KEYS)) {
+  for (const name of NAMES) {
+    if (save[name] === undefined) continue;
     if (save[name] === null) localStorage.removeItem(KEYS[name]);
     else localStorage.setItem(KEYS[name], save[name]);
   }
@@ -27,7 +31,7 @@ if (file) put(file);
 let last = file || NOTHING;
 setInterval(() => {
   const now = current();
-  if (now.game === last.game && now.theme === last.theme) return;
+  if (NAMES.every((name) => now[name] === last[name])) return;
   last = now;
   ipcRenderer.send('save:write', now);
 }, 500);

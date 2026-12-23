@@ -90,7 +90,7 @@ async function fileFollows(page, dir, player) {
   const end = Date.now() + 3000;
   while (Date.now() < end) {
     const game = await stored(page), file = readSaveFile(dir, player);
-    if (file && file.v === 1 && file.game === game) return true;
+    if (file && file.v === 2 && file.game === game) return true;
     await page.waitForTimeout(50);
   }
   return false;
@@ -316,6 +316,37 @@ async function saveSuite(target) {
       check('a good file takes its place', await fileFollows(page, dir), readSaveFile(dir));
     });
 
+    await step(target.name + ': solved puzzles follow the player', async () => {
+      const PZ = 'powerchess.puzzles', solved = (ids) => JSON.stringify({ v: 1, solved: ids, mine: [] });
+      const puzzles = () => page.evaluate((k) => localStorage.getItem(k), PZ);
+      const progress = async () => {
+        await page.click('#btn-mode');
+        await page.click('#mo-puzzle');
+        const t = await page.textContent('#pz-progress');
+        await page.keyboard.press('Escape');
+        return t;
+      };
+      await app.close();
+      app = null;
+      writeSaveFile(dir, { v: 2, game: twoPlayers('c2c4'), theme: null, puzzles: solved(['w1-01', 'w2-03']) });
+      await open();
+      check('the file\'s solved puzzles are in localStorage', (await puzzles()) === solved(['w1-01', 'w2-03']), await puzzles());
+      const listed = await progress();
+      check('the puzzle list counts them', listed === '2 of 30 solved', listed);
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [PZ, solved(['w1-01', 'w2-03', 'h-01'])]);
+      const end = Date.now() + 3000;
+      while (Date.now() < end && (readSaveFile(dir) || {}).puzzles !== solved(['w1-01', 'w2-03', 'h-01'])) await page.waitForTimeout(50);
+      check('a newly solved puzzle goes into the file', (readSaveFile(dir) || {}).puzzles === solved(['w1-01', 'w2-03', 'h-01']), readSaveFile(dir));
+      // a version 1 file (from before puzzles) says nothing about them: this computer keeps its own
+      await app.close();
+      app = null;
+      writeSaveFile(dir, { v: 1, game: twoPlayers('c2c4', 'e7e5'), theme: null });
+      await open();
+      check('a version 1 file brings back its game', /black pawn/.test(await label(page, 'e5')), await label(page, 'e5'));
+      check('and keeps the solved puzzles', (await puzzles()) === solved(['w1-01', 'w2-03', 'h-01']), await puzzles());
+      check('the file becomes version 2 with them', await fileFollows(page, dir) && readSaveFile(dir).puzzles === solved(['w1-01', 'w2-03', 'h-01']), readSaveFile(dir));
+    });
+
     await step(target.name + ': no console or page errors with save files', async () => {
       check('no errors', errors.length === 0, errors);
     });
@@ -373,8 +404,16 @@ async function controllerSuite(target) {
       check('a direction steps to the next choice', await focusOn(page, 'mo-local'), await focused(page));
       await tap(app, 'select');
       check('select opens the two-player settings', await soon(page, () => !document.getElementById('pane-local').hidden));
-      for (let i = 0; i < 3; i++) await tap(app, 'down');
-      check('down to "Start game"', await focusOn(page, 'start-local'), await focused(page));
+      // past the other choices (Online, Puzzles), "Flip board each turn" and the game options, one control at a time
+      const passed = [];
+      for (let i = 0; i < 12 && (await focused(page)) !== 'start-local'; i++) {
+        const was = await focused(page);
+        await tap(app, 'down');
+        await soon(page, (x) => document.activeElement.id !== x, was);
+        passed.push(await focused(page));
+      }
+      check('down to "Start game", by way of the game options', await focusOn(page, 'start-local') &&
+        ['mo-puzzle', 'opt-flip', 'opt-surge', 'opt-draft'].every((id) => passed.includes(id)), passed);
       await tap(app, 'select');
       check('it asks before dropping the game', await soon(page, () => !document.getElementById('dlg-confirm').hidden));
       await tap(app, 'back');

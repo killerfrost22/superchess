@@ -2,15 +2,15 @@
 
 Power Chess is an original chess variant: standard chess, plus every piece type has one power that
 costs energy from a 0–10 meter. It is a single self-contained web page. You can play the bot
-(Easy/Medium/Hard), two players on one device, or online with a friend. Online play works on the claude.ai
+(Easy/Medium/Hard), two players on one device, or online with a friend, with game options (Power Surge, Shuffle start,
+a power draft, clocks), or solve puzzles. Online play works on the claude.ai
 artifact (its live room and saved games) and on any http(s) copy of the page, such as GitHub Pages, through a relay
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
 Read these first:
-- `SPEC.md`: the rules (version 3), the engine API, the page behaviour and the online protocol. It is
-  the source of truth for the rules.
-- `MODES.md`: the next planned feature (game modes, rules version 4). The engine has Power Surge, Shuffle start and
-  time-outs (`state.opt`, `newGame(opts)`, `flag`); the page, the power draft, online `v:5` and puzzles are not started.
+- `SPEC.md`: the rules (version 3, and version 4's game options and draft powers), the engine API, the page behaviour
+  and the online protocol. It is the source of truth for the rules.
+- `MODES.md`: the game modes (rules version 4): what was asked for, and notes on how each part was built.
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
 ## How the code fits together
@@ -37,6 +37,11 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   castling, en passant, clocks, `ply`, `last` and `end`. Callers never mutate it.
 - Actions are plain objects, either moves or powers. Examples: `{t:'convert', from, target}`,
   `{t:'pierce', from, over, to, cap:true}` and `{t:'revive', from, to, piece}`.
+- Game options live in `state.opt` (`surge`, `shuffle`, `clock`, `pw` for the draft), present only when one is on, so a
+  standard game's state and encoding are exactly rules version 3's. Each piece type has ONE power per side
+  (`powersOf(state, side)`); the move int's kind is 4 bits (`kindOf`/`flagOf`), with 13 kinds.
+- Puzzles: `forcedWin(state, n)`, `defence(state, n)` and `makePuzzle(opts)`; the 30 curated puzzles are data in ui.html
+  between `/*puzzles:start*/` and `/*puzzles:end*/`, written and checked by `node tests/gen-puzzles.js` (`--check`).
 - The bot is negamax alpha-beta with iterative deepening, quiescence and an endgame mop-up term. The
   presets (depth, time, noise) are in SPEC.md.
 - Rules that surprise people: stalemate is a **win** for the side that delivers it. Powers never
@@ -44,7 +49,7 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   Revive picks its piece from the position itself (SPEC.md §1), so it is deterministic: never use `Math.random` for it.
 
 ### The page and its runtime
-- **Standalone**: opened as a plain file, the page has no `window.claude`. Bot and two-player modes
+- **Standalone**: opened as a plain file, the page has no `window.claude`. Bot, two-player and puzzle modes
   work; the online pane explains that online play needs the published page.
 - **Served over http(s) without claude.ai** (GitHub Pages, a local server): `relay()` gives the page
   `use('room')` and `use('db')` with claude.ai's shapes, over public MQTT brokers. The rest of the online
@@ -55,7 +60,11 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
 - **Saved state**: the current game is stored in localStorage and sessionStorage under `powerchess.v1`.
   Each tab resumes its own game and online seat from sessionStorage; new tabs start from the latest localStorage save.
   Online seat keys are also kept per game code in `powerchess.seats` (localStorage), so a seat can be taken back with Join.
-  The player's theme choice, if any, is `powerchess.theme` (localStorage).
+  The player's theme choice, if any, is `powerchess.theme` (localStorage). Solved and generated puzzles are
+  `powerchess.puzzles` (localStorage). A timed game saves its clocks in `powerchess.v1` (`clock: {w, b, at}`).
+- **Workers**: the bot, Hint, puzzles (`forcedWin`/`defence`) and Fresh puzzle (`makePuzzle`) each search in a Web Worker
+  of their own, built from `PowerChess.toString()`, so none of them holds up another or touches the positions the bot's
+  engine remembers. The message's `op` picks the call; each falls back to the main thread if its Worker fails.
 - **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It counts only when signed by a
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
@@ -97,16 +106,19 @@ The suites that `npm test` runs:
 |---|---|
 | `test-engine.js` | Engine API and rules, including perft counts for standard positions. |
 | `tests/edge-engine.js` | Hand-made edge cases for every power and end condition. |
-| `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`. |
+| `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`, the power draft (`opt.pw`, `newGame`'s `pw`, `powersOf`, each side using only its own set, costs and gains) and `isStart`. |
+| `tests/puzzles-engine.js` | `forcedWin` and `defence` on hand-made positions and against a plain reference search on about 1,800 positions from bot games, `makePuzzle` for fixed seeds, and every shipped puzzle (a forced win in exactly n, one first move, a power in the line, a sound position). |
 | `tests/playtest-engine.js` | The games from the playtest report, replayed move by move: every action it reported, both power meters after each ply and each Revive's piece. |
-| `tests/fuzz-engine.js` | Random games checked against an independent reference implementation of the rules. |
-| `tests/bot-engine.js` | Bot strength and speed per preset. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
+| `tests/fuzz-engine.js` | Random games, standard and with random draft sets for both sides, checked against an independent reference implementation of the rules. |
+| `tests/bot-engine.js` | Bot strength and speed per preset, in standard and drafted games. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
 | `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark. Writes `shots/`. |
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
-| `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, how the game stands where there is room), Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
+| `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
+| `tests/modes-page.js` | Game options through the page: the options group, the header's summary, a shuffled start, Surge meters, clocks (display, increment, time-outs and the draw against a lone king, the bot's thinking counted, no Undo, pauses in dialogs, a reload with time passed, on Playwright's fake clock), the power draft (the panel, the bot's picks, passing the device, Their power, the draft powers' labels, effects and Solve) and none of it online. |
+| `tests/puzzles-page.js` | The puzzles mode: the pane, starting a puzzle, a wrong move taken back, a winning line through the defence, Hint and Show solution, Retry and Next, reloads, Fresh puzzle (its real search, and giving up), 360 px in both themes. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
@@ -164,7 +176,7 @@ running Jekyll.
 
 ## Desktop build (`desktop/`)
 
-An Electron app around the built page, for Steam. Offline only (bot, two players on one device). It has its own
+An Electron app around the built page, for Steam. Offline only (bot, two players on one device, puzzles). It has its own
 `package.json` (versions pinned) and reuses the root's Playwright. `STEAM.md` is the owner's checklist for the Steamworks
 partner site; keep its paths, launch options, achievements and commands in step with the code.
 - **Page copy:** `scripts/copy-page.js` runs the root `build.js`, then writes `app/` (ignored by git): `index.html` with
@@ -176,16 +188,18 @@ partner site; keep its paths, launch options, achievements and commands in step 
   are refused, links open in the system browser, and every request except `blob:`, `data:` and `file:` under `app/` is
   cancelled, so the page can't read other local files. On a
   Steam Deck and in Big Picture the window opens fullscreen, on the Deck a quarter larger so small text stays readable.
-- **Save file:** `preload.js` mirrors `powerchess.v1` and `powerchess.theme` from localStorage into
-  `<userData>/saves/<Steam ID>/powerchess.json` (`saves/powerchess.json` without Steam), which Steam Cloud syncs. At launch
-  the file wins over localStorage, and another account's game is dropped from localStorage. A new localStorage key that
-  should follow the player to another computer needs an entry in `KEYS` there and a new `v` in `main.js`.
+- **Save file:** `preload.js` mirrors `powerchess.v1`, `powerchess.theme` and `powerchess.puzzles` from localStorage into
+  `<userData>/saves/<Steam ID>/powerchess.json` (`saves/powerchess.json` without Steam), which Steam Cloud syncs: `{ v: 2,
+  game, theme, puzzles }`. At launch the file wins over localStorage, and another account's game is dropped from
+  localStorage; a version 1 file (from before puzzles) leaves this computer's solved puzzles alone. A new localStorage key
+  that should follow the player to another computer needs an entry in `KEYS` there and a new `v` in `main.js`.
   `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
 - **Controller:** `preload.js` reads controllers (standard mapping) and `main.js` sends real key presses, so the page only
   has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
 - **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
   `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`; a win in a game
-  with a hint (`hinted` in the save) earns none, and the page's result line says so. The overlay needs two Chromium
+  with a hint (`hinted` in the save) earns none, and the page's result line says so. A puzzle earns none either, and rich
+  presence says "Solving puzzles". Games with options count like any other. The overlay needs two Chromium
   switches and constant redrawing, so it is only set up on Windows, for a game Steam started. With no app ID in
   `steam/steam.json`, `SteamAppId=480 SteamGameId=480 npm start` connects to Valve's test app when Steam is running; 480
   and `steam_appid.txt` must never ship. `POWERCHESS_STEAM=off` keeps the game away from Steam (the tests use it).
