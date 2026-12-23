@@ -3532,6 +3532,15 @@ async function joinOnline(code) {
   busyMsg = 'Joining game ' + code + '…';
   renderOnlinePane();
   const back = await ringSeat(code);
+  // a code from an invite link: a tab of this browser may have taken that game up again since the link opened (the host's)
+  const role = !back && code === invited ? await playsElsewhere(code) : '';
+  if (role) {
+    busyMsg = '';
+    invited = ''; D.optCode.value = ''; // typed again, the code joins (a friend who shares this browser)
+    D.onErr.textContent = elsewhereText(code, role);
+    renderOnlinePane();
+    return;
+  }
   let seat = back;
   if (!seat) { try { seat = await newSeat(); } catch (x) { seat = null; } }
   busyMsg = '';
@@ -3556,6 +3565,7 @@ async function playsElsewhere(code) {
   const s = seatRing()[code];
   return !!navigator.locks && !!s && isKey(s.key) && s.left !== true && !(await seatFree(code, s.key)) ? (s.role === 'guest' ? 'guest' : 'host') : '';
 }
+let invited = ''; // the code an invite link filled in: Join checks again that no other tab plays that game by then
 /* why an invite link doesn't offer Join here: the host's own link is for the friend (who may share this browser, and can
    type the code); a guest's game is simply open already */
 function elsewhereText(code, role) {
@@ -3588,7 +3598,7 @@ async function openInvite() {
   const show = () => {
     openModeDialog();
     showPane('online');
-    D.optCode.value = code;
+    D.optCode.value = invited = code;
     D.onErr.textContent = codeProblem(code);
     (D.optName.value ? D.onJoin : D.optName).focus();
   };

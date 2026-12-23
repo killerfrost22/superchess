@@ -442,6 +442,45 @@ async function ownLink() {
 }
 
 /* ======================================================================
+   The link opened while the host's tab was away (navigated off: the form shows), then the host's tab comes back: Join
+   checks again and doesn't seat this tab as the guest. Typed by hand, the code still joins (a friend sharing the browser).
+   ====================================================================== */
+async function linkRace() {
+  const L = 'link race', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers);
+  const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
+  await A0.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); return; }
+  await A1.click('#on-done');
+  await A1.goto('about:blank'); // the host's tab goes elsewhere: its seat is let go of
+  await clickMove(A0, 'e2', 'e4');
+  await until(A0, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs);
+  await A2.goto(base + '?join=' + code);
+  check(L + ': host tab away: the link fills in the code', await until(A2, (c) => !document.getElementById('dlg-mode').hidden && document.getElementById('opt-code').value === c, code, 4000));
+  await A1.goto(base); // the host's tab comes back to its game
+  await until(A1, (c) => document.getElementById('mode-label').textContent === 'Online · ' + c, code, 6000);
+  await wait(500);
+  await A2.fill('#opt-name', 'Ada');
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  const said = hostSaid(code);
+  check(L + ': Join from the link now says, in view, that the host already plays it', await until(A2, (s) => document.getElementById('on-err').textContent === s, said, 6000) && (await shown(A2, '#on-err')) === said, await shown(A2, '#on-err'));
+  if (!check(L + ': and this tab isn\'t seated (it keeps its bot game)', (await txt(A2, '#mode-label')) === 'Medium bot', await txt(A2, '#mode-label'))) { noErrors(errs, L); await ca.close(); return; }
+  check(L + ': the host still waits for a friend', await until(A1, (c) => document.getElementById('st-msg').textContent === 'Share code ' + c + ' — waiting for your friend', code, 3000), await statusLine(A1));
+  await A2.fill('#opt-name', 'Bo');
+  await A2.fill('#opt-code', code);
+  await A2.click('#on-join');
+  if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
+  check(L + ': typed by hand, the code joins (a friend sharing this browser)', await until(A2, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(A2));
+  noErrors(errs, L);
+  await ca.close();
+}
+
+/* ======================================================================
    Two pages that share only one broker still meet: A can't reach the first broker at all.
    ====================================================================== */
 async function split() {
@@ -647,7 +686,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, ownlink: ownLink, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;
