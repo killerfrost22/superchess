@@ -1013,6 +1013,11 @@ function reportContrast(label, rows) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'still' + w, seed: saveData('local', [E.newGame()]) });
       const spots = await page.evaluate(() => ['e2', 'e4'].map((n) => { const r = document.getElementById('sq-' + n).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
       const boardTop = () => page.evaluate(() => document.getElementById('board').getBoundingClientRect().top);
+      // a piece whose power is out of reach: "Not enough power" stays whole and in view
+      await clickSq(page, 'b1');
+      const why = await page.evaluate(() => { const e = document.getElementById('pp-why'), q = e.getBoundingClientRect(); return { text: e.innerText, top: Math.round(q.top), bottom: Math.round(q.bottom), vh: innerHeight, cut: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1 }; });
+      check(w + 'x' + h + ': the knight\'s "Not enough power" reason is whole and in view', /^Not enough power/.test(why.text) && !why.cut && why.top >= 0 && why.bottom <= why.vh, why);
+      await clickSq(page, 'b1');
       const before = await boardTop();
       await page.mouse.click(...spots[0]);
       const after = await boardTop();
