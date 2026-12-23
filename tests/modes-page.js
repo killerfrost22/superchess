@@ -2,7 +2,8 @@
 // keyboard, focus, phones, both themes), that the options are remembered and applied to the new game (a standard game has
 // no `opt`), the header's summary, a shuffled start, Power Surge's meters, and the clocks: their display, highlight and red
 // under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
-// while a dialog is open, a reload that continues with the time passed, and no options online.
+// while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
+// with options (protocol v:5).
 // Time is Playwright's fake clock (page.clock), so the clock checks are exact.
 // Run: node tests/modes-page.js   (exits non-zero on any failure)
 'use strict';
@@ -132,7 +133,10 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       return document.getElementById('pane-local').contains(o) && !!(o.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING);
     }));
     await page.click('#mo-online');
-    check('not shown under Online', !(await page.isVisible('#game-opts')) && !(await page.isVisible('#opt-surge')));
+    check('under Online, in the Create a game box, before Create game', await page.evaluate(() => {
+      const o = document.getElementById('game-opts'), c = document.getElementById('on-create');
+      return c.parentNode.contains(o) && !!(o.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }));
     await page.click('#mo-bot');
     // keyboard: Tab reaches the switches, Space turns one on, Tab keeps going round inside the dialog
     await page.focus('#opt-surge');
@@ -411,23 +415,20 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
-  await step('Online: no game options, and an online save or peer state with options is still refused (protocol v:4)', async () => {
+  await step('Online (protocol v:5): an online save with options or a time-out is resumed', async () => {
     const { ctx, page } = await open(browser, { tag: 'online' });
-    await page.click('#btn-mode');
-    await page.click('#mo-online');
-    check('the online choice shows no game options', !(await page.isVisible('#game-opts')));
-    await page.keyboard.press('Escape');
-    // an online game in the save whose state has options: refused, the page starts a fresh bot game
+    // an online game in the save whose state has options: resumed, its options in the header
     const st = E.newGame({ surge: true });
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
-    check('a saved online game with options is not resumed', (await modeLabel(page)) === 'Medium bot' && !(await states(page))[0].opt, await modeLabel(page));
+    check('a saved online game with options is resumed', (await modeLabel(page)) === 'Online · ABCD · Surge' && (await states(page))[0].opt.surge === true, await modeLabel(page));
     // the same state saved as a bot game is played
     await seed(page, saveData('bot', [st]));
     check('the same state as a bot game is resumed', (await modeLabel(page)) === 'Medium bot · Surge' && (await states(page))[0].opt.surge === true, await modeLabel(page));
-    // a time-out in an online save is refused; in a two-player save it shows
+    // a time-out in an online save shows, as in a two-player save
     const out = E.flag(E.newGame(), 'w');
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(E.newGame()), E.encode(out)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 1 } }));
-    check('a saved online game that ended on time is not resumed', (await modeLabel(page)) === 'Medium bot', await modeLabel(page));
+    check('a saved online game that ended on time is resumed', (await modeLabel(page)) === 'Online · ABCD' && (await txt(page, '#st-msg')) === 'You ran out of time — your friend wins',
+      [await modeLabel(page), await status(page)]);
     await seed(page, saveData('local', [E.newGame(), out]));
     check('a two-player game that ended on time shows its result', (await status(page)) === 'White ran out of time — Black wins | Result 0–1', await status(page));
     await ctx.close();
@@ -654,13 +655,13 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     }
   });
 
-  await step('A standard game: tapping an opponent piece shows no power; saves with drafted sets are refused online', async () => {
+  await step('A standard game: tapping an opponent piece shows no power; an online save with drafted sets is resumed', async () => {
     const { ctx, page } = await open(browser, { mode: 'local', states: [E.newGame()], tag: 'draft-std' });
     await page.click('#sq-g8');
     check('no "Their power" in a standard game', !(await page.isVisible('#pc-piece')) && (await label(page, 'g8')) === 'g8, black knight');
     const st = E.newGame({ pw: { w: 'BBBBBB', b: 'AAAAAA' } });
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
-    check('a saved online game with drafted powers is not resumed', (await modeLabel(page)) === 'Medium bot' && !(await states(page))[0].opt, await modeLabel(page));
+    check('a saved online game with drafted powers is resumed', (await modeLabel(page)) === 'Online · ABCD · Draft' && (await states(page))[0].opt.pw.w === 'BBBBBB', await modeLabel(page));
     await page.click('#btn-mode'); await page.click('#mo-online');
     check('online: no Power draft switch', !(await page.isVisible('#opt-draft')));
     await ctx.close();
