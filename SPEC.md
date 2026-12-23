@@ -315,9 +315,9 @@ neither, the online pane says why and how to get access.
   role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
 - A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
-  key. Only with a game the host's absence allows: in the first game at most the host's own first action, then an action
-  and a resignation of the guest's; in a later game (the guest's rematch) at most an action and a resignation of the
-  guest's. Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
+  key. Only with a game the host's absence allows: at most the host's own first action (in any game it plays White in,
+  since a waiting host can press New game too), then an action and a resignation of the guest's. Until then the host is a
+  host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game

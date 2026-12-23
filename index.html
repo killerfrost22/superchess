@@ -4532,13 +4532,14 @@ function takeCandidate(c, via) {
 }
 /* A host coming back with the code (its seat has locked nobody: it never saw a friend) takes the guest that joined while it
    was away, as an open host takes the first guest to turn up: one whose signed update locked this host's key. Only with a
-   game its absence allows (awayGame), so nobody with the code can hand it any other position. */
+   game its absence allows (awayGame). It takes the guest's word for what an open host would know itself: its own first
+   move (one of 20) and colour, which game it was in, and which guest came first if more than one did. */
 function joinedAway(c) { return ON.role === 'host' && !ON.side && !ON.opp && c.role === 'guest' && c.opp === ON.key; }
-/* could the guest (`side`) have reached k while the host was away? In the first game, at most the host's own first action
-   from before, then an action and a resignation of the guest's; in a later one (the guest's rematch), at most an action and a
-   resignation of the guest's, as in any new game. */
+/* could the guest (`side`) have reached k while the host was away? At most the host's own first action from before (in any
+   game it plays White in: a waiting host can press New game too, and the guest can rematch), then an action and a
+   resignation of the guest's. */
 function awayGame(k, side, g, s) {
-  if (g !== 1) return g > 1 && fresh(k, side, s);
+  if (g < 1) return false;
   if (fresh(k, side, s)) return true; // the host hadn't acted
   const g0 = E.newGame();
   if (g0.turn === side || s < 1) return false;

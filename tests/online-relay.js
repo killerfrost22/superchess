@@ -539,23 +539,29 @@ function inject(brokers, code, d) {
 }
 async function awayJoin() {
   const { seat, signedDoc } = require('./seats');
-  for (const who of ['friend', 'stranger']) {
+  // newgame: the host picks Black, then presses New game while waiting (now White, game 2): its first move there counts too
+  for (const who of ['friend', 'newgame', 'stranger']) {
     const L = 'away join (' + who + ')', errs = [], brokers = freshBrokers();
     const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
     const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
     await A0.goto(base);
     const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
     await A1.goto(base);
+    if (who === 'newgame') { await openOnline(A1); await A1.check('input[name=hostside][value=b]'); }
     const code = await create(A1, 'Ada');
     if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
     await A1.click('#on-done');
+    if (who === 'newgame') {
+      await A1.click('#btn-new'); await A1.click('#dc-ok');
+      check(L + ': New game while waiting: the host plays White', await until(A1, () => document.getElementById('panel-bottom').dataset.side === 'w', null, 4000));
+    }
     let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
     await clickMove(A1, 'e2', 'e4'); // the host's first move, then it goes
     await wait(1500);
     const hostKey = (await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key));
     await A1.close();
     let B = null;
-    if (who === 'friend') {
+    if (who !== 'stranger') {
       B = await cb.newPage(); watchErrors(B, 'B', errs);
       await B.goto(base + '?join=' + code);
       await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
@@ -578,7 +584,7 @@ async function awayJoin() {
     await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
     await A2.click('#on-join');
     if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
-    if (who === 'friend') {
+    if (who !== 'stranger') {
       if (check(L + ': the host is back as White on the friend\'s board, its move, playing Bo', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
         document.getElementById('st-msg').textContent === 'Your move' && document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await statusLine(A2))) {
         exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
