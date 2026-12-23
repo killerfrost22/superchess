@@ -1718,7 +1718,8 @@ function renderCard() {
     D.btnUse.hidden = true;
     D.btnCancel.hidden = false;
     D.ppWhy.className = 'pp-why aim';
-    D.ppWhy.textContent = 'Choose a highlighted square. Esc or Cancel backs out.';
+    // the desktop version names no key: on a Steam Deck the player holds a controller, which has no Esc
+    D.ppWhy.textContent = DESKTOP ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);

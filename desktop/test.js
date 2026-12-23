@@ -401,6 +401,88 @@ async function controllerSuite(target) {
   }
 }
 
+/* ---------- Steam Deck ---------- */
+// What Deck Verified asks of the screen (STEAM.md, section 8) at the Deck's 1280x800, which main.js fills and zooms 1.25:
+// text at least 9 pixels tall (12 advised), the game on screen, and no key or mouse named to someone holding a controller.
+const DECK_ZOOM = 1.25;
+const NOT_A_CONTROLLER = /\b(Esc|Escape|Enter|Shift|Ctrl|Alt|Tab|[Ss]pace ?bar|[Aa]rrow keys?|[Kk]eyboard|[Cc]lick(s|ed|ing)?|[Dd]rag(s|ged|ging)?|[Mm]ouse)\b/;
+// The text a player can see: its smallest size and smallest capital letter in CSS pixels, and any words naming a key or a mouse.
+const pageText = (page) => page.evaluate((words) => {
+  words = new RegExp(words);
+  const shown = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (e.hidden || s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+      if (s.clip !== 'auto' || /inset\(50%/.test(s.clipPath)) return false; // for screen readers only
+    }
+    return el.getClientRects().length > 0;
+  };
+  const ctx = document.createElement('canvas').getContext('2d'), capRatio = {};
+  const capOf = (s) => {
+    const font = s.fontWeight + ' 100px ' + s.fontFamily;
+    if (!(font in capRatio)) { ctx.font = font; capRatio[font] = ctx.measureText('H').actualBoundingBoxAscent / 100; }
+    return parseFloat(s.fontSize) * capRatio[font];
+  };
+  const out = { size: Infinity, capital: Infinity, smallest: '', named: [] };
+  const add = (text, s) => {
+    if (parseFloat(s.fontSize) < out.size) { out.size = parseFloat(s.fontSize); out.smallest = text; }
+    out.capital = Math.min(out.capital, capOf(s));
+    if (words.test(text)) out.named.push(text);
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode());) {
+    const el = n.parentElement, text = n.textContent.trim();
+    if (text && !/^(SCRIPT|STYLE)$/.test(el.tagName) && shown(el)) add(text, getComputedStyle(el));
+  }
+  for (const el of document.body.querySelectorAll('*')) for (const p of ['::before', '::after']) {
+    const s = getComputedStyle(el, p), m = /^"(.+)"$/.exec(s.content);
+    if (m && m[1].trim() && s.display !== 'none' && shown(el)) add(m[1], s);
+  }
+  return out;
+}, NOT_A_CONTROLLER.source);
+
+async function deckSuite(target) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-deck-'));
+  const errors = [];
+  let app, page;
+  try {
+    await step(target.name + ': the Steam Deck\'s screen', async () => {
+      writeSaveFile(dir, { v: 1, game: twoPlayers('e2e3', 'd7d5'), theme: null }); // the e3 pawn has a Charge
+      ({ app, page } = await launch(target, dir, errors));
+      await app.evaluate(({ BrowserWindow }, zoom) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        win.setContentSize(1280, 800);
+        win.webContents.setZoomFactor(zoom);
+      }, DECK_ZOOM);
+      check('the page gets 1024 by 640', await soon(page, () => innerWidth === 1024 && innerHeight === 640), await page.evaluate(() => [innerWidth, innerHeight]));
+      await page.evaluate(() => document.fonts.ready);
+      const text = await pageText(page);
+      check('the smallest text is at least 12 Deck pixels', text.size * DECK_ZOOM >= 12, text);
+      check('its capital letters at least 9', text.capital * DECK_ZOOM >= 9, text);
+      check('no key or mouse is named', text.named.length === 0, text.named);
+      const outside = await page.evaluate(() => {
+        const out = [], width = document.documentElement.scrollWidth;
+        if (width > innerWidth) out.push('the page is ' + width + ' wide');
+        for (const id of ['frame', 'status', 'powers', 'btn-resign']) {
+          const r = document.getElementById(id).getBoundingClientRect();
+          if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(id + ': ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
+        }
+        return out;
+      });
+      check('the board, the status, the powers and the top bar are on screen', outside.length === 0, outside);
+      await page.click('#sq-e3');
+      await page.click('#btn-use');
+      check('aiming a Charge', await soon(page, () => !document.getElementById('btn-cancel').hidden));
+      const aiming = await pageText(page);
+      check('aiming names no key or mouse either', aiming.named.length === 0, aiming.named);
+      check('no console or page errors', errors.length === 0, errors);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // The real Steam library loads, though Steam itself may not be there.
 async function libraryLoads(target) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-steam-'));
@@ -530,7 +612,7 @@ async function oddFolderSuite() {
   const targets = [{ name: 'electron .', packaged: false }];
   const exe = packagedApp();
   if (exe) targets.push({ name: 'packaged', packaged: true, exe });
-  for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await libraryLoads(t); }
+  for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await deckSuite(t); await libraryLoads(t); }
   await oddFolderSuite();
   await steamSuite();
   if (exe) console.log('\npackaged app: ' + path.relative(__dirname, exe));

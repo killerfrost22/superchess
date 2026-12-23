@@ -151,7 +151,8 @@ STEAM_BUILD_USER=<account> npm run steam:upload
 - Cloud: play on one system, quit, start on another; the game should be where you left it.
 
 [Deck Verified](https://partner.steamgames.com/doc/steamhardware/compat) needs every part of the game reachable by
-controller, no keyboard or mouse prompts, and text at least 9 pixels tall at 1280×800 (12 advised).
+controller, no keyboard or mouse prompts, and text at least 9 pixels tall at 1280×800 (12 advised). `npm test` checks the
+text, the wording and that the game fits the Deck's screen, and plays with a stand-in controller; a real Deck has the last word.
 
 ## Not done yet
 
