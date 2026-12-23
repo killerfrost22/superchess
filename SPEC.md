@@ -336,7 +336,10 @@ neither, the online pane says why and how to get access.
   above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
   ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
   time-limited to 10 s (a late answer still counts), and after an error it subscribes again 5 s later unless the error
-  is permanent. A saved game that isn't signed by a seat of this game is written over by the players.
+  is permanent. A page that opens its game again (a reload, or a new tab taking the last save) reads the saved game before
+  it saves its own: it saves nothing until that first answer (not one from a cache) has been judged, or until none comes
+  (10 s, or an error), so a move the other player made meanwhile isn't written over. A saved game that isn't signed by a
+  seat of this game is written over by the players.
 
 ### Creating and joining
 - **Create**: a random 4-letter code from `ABCDEFGHJKMNPQRSTUVWXYZ` that nobody in the live room is using (any role, any

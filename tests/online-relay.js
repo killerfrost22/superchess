@@ -602,6 +602,56 @@ async function awayJoin() {
 }
 
 /* ======================================================================
+   Both players leave in turn mid-game: Ada closes her tab, Bo moves and closes his, Ada opens the game again. Her page
+   is a move behind the saved game; it must read that before it saves, or Bo's move is gone. Opened on a network that
+   reaches no broker, the page still shows its game, and saves the next move once a broker answers.
+   ====================================================================== */
+async function bothLeave() {
+  const L = 'both leave', errs = [], brokers = freshBrokers();
+  const { A, B, close } = await pair(brokers, errs);
+  const code = await create(A, 'Ada');
+  if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await close(); return; }
+  await A.click('#on-done');
+  if (!check(L + ': B joins', await join(B, 'Bo', code), await statusLine(B))) { noErrors(errs, L); await close(); return; }
+  let exp = E.newGame();
+  for (const [P, Q, f, t] of [[A, B, 'e2', 'e4'], [B, A, 'e7', 'e5'], [A, B, 'g1', 'f3']]) {
+    exp = E.apply(exp, act(exp, 'move', f, t));
+    await clickMove(P, f, t);
+    await waitBoard(Q, exp.b);
+  }
+  await wait(1500);
+  const ctxA = A.context();
+  await A.close(); // Ada goes
+  exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
+  await clickMove(B, 'b8', 'c6');
+  const saved = (s) => [...brokers.values()].every((b) => { const e = b.doc(code); return !!e && e.d.s === s; });
+  for (let i = 0; i < 50 && !saved(4); i++) await wait(100);
+  check(L + ': Bo\'s Nc6 is saved (s = 4) on both brokers', saved(4), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+  await B.close(); // then Bo goes
+
+  const A2 = await ctxA.newPage(); watchErrors(A2, 'A2', errs); // Ada opens the game again: a new tab takes her last save
+  await A2.goto(base);
+  check(L + ': Ada\'s page shows Bo\'s Nc6, her move', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000), await statusLine(A2));
+  await wait(1500);
+  check(L + ': the saved game still holds Nc6 (s = 4)', saved(4), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+
+  // the same page reloaded where no broker can be reached: the game shows at once, and the next move is saved later
+  for (const b of brokers.values()) { b.blocked.add('A'); b.kill('A'); }
+  await A2.reload();
+  check(L + ': no broker: the reloaded page shows the game at once', await waitBoard(A2, exp.b, 2000), await pageBoard(A2));
+  await wait(3000);
+  for (const b of brokers.values()) b.blocked.delete('A');
+  await A2.evaluate(() => window.dispatchEvent(new Event('online'))); // the network is back: the page dials at once
+  check(L + ': a broker answers: Ada can move', await until(A2, () => document.getElementById('st-msg').textContent === 'Your move' && !document.getElementById('board').classList.contains('locked'), null, 20000), await statusLine(A2));
+  exp = E.apply(exp, act(exp, 'move', 'f1', 'b5'));
+  await clickMove(A2, 'f1', 'b5');
+  for (let i = 0; i < 150 && !saved(5); i++) await wait(100);
+  check(L + ': and her Bb5 is saved (s = 5)', saved(5), HOSTS.map((h) => { const e = brokers.get(h).doc(code); return e && e.d.s; }));
+  noErrors(errs.filter((e) => !/ERR_|WebSocket/.test(e)), L);
+  await close();
+}
+
+/* ======================================================================
    Two pages that share only one broker still meet: A can't reach the first broker at all.
    ====================================================================== */
 async function split() {
@@ -807,7 +857,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, bothleave: bothLeave, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

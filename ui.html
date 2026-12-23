@@ -3205,7 +3205,7 @@ function subscribeDoc(code) {
   docSub = sub;
   if (docInfo.state !== 'found') docInfo = Object.assign(freshDocInfo(), { state: 'looking' });
   // the first answer gets 10 s; after that the join line says so (a late answer still counts)
-  sub.timer = setTimeout(() => { if (docSub === sub && !sub.first) { docInfo.state = 'timeout'; refreshAll(); } }, 10000);
+  sub.timer = setTimeout(() => { if (docSub === sub && !sub.first) { docInfo.state = 'timeout'; readDone(); refreshAll(); } }, 10000);
   try {
     const u = docRef(code).onSnapshot((snap) => onDocSnap(sub, snap), (e) => onDocError(sub, e));
     if (typeof u === 'function') sub.unsub = u;
@@ -3229,6 +3229,7 @@ function onDocError(sub, e) {
   docInfo.err = code;
   if (code === 'revoked' || code === 'unauthenticated') { dbStop = code; dbState = 'unavailable'; }
   else if (!permanent(code)) sub.retry = setTimeout(() => { if (docSub === sub) subscribeDoc(sub.code); }, 5000);
+  readDone();
   refreshAll();
 }
 function onDocSnap(sub, snap) {
@@ -3241,6 +3242,8 @@ function onDocSnap(sub, snap) {
     d = exists ? snap.data() : null;
   } catch (x) { exists = false; d = null; }
   if (!cached && !sub.first) { sub.first = true; clearTimeout(sub.timer); }
+  // a page reading the saved game first (see readDone): once this answer is judged it saves, if it is ahead of it
+  const judged = () => { if (!cached) readFirst = false; };
   // a host whose code couldn't be checked when it was made (saved games connected late; nothing is saved until this
   // answer): if a saved game already has the code, it is someone else's. Never take it over; move to a fresh code.
   if (ON.role === 'host' && ON.unchecked) {
@@ -3249,6 +3252,7 @@ function onDocSnap(sub, snap) {
     ON.unchecked = false;
   }
   if (!exists || !d || typeof d !== 'object') {
+    judged();
     if (!cached) {
       docInfo = Object.assign(freshDocInfo(), { state: 'none' });
       // seated but the game isn't saved (the other page couldn't write it): put it there
@@ -3257,8 +3261,8 @@ function onDocSnap(sub, snap) {
     refreshAll();
     return;
   }
-  if (d.code !== sub.code) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
-  if (d.v !== PROTO) { docInfo.state = 'version'; ON.vDoc = true; refreshAll(); return; }
+  if (d.code !== sub.code) { judged(); if (!cached) docInfo.state = 'bad'; saveDoc(); refreshAll(); return; }
+  if (d.v !== PROTO) { judged(); docInfo.state = 'version'; ON.vDoc = true; refreshAll(); return; }
   ON.vDoc = false;
   const host = d.host && typeof d.host === 'object' ? d.host : null;
   const hostSide = host && (host.side === 'w' || host.side === 'b') ? host.side : '';
@@ -3267,7 +3271,7 @@ function onDocSnap(sub, snap) {
   // the saved game is the publication of the seat that wrote it last
   const c = by && hostSide ? pubOf({ role: d.by, key: by.key, g: d.g, s: d.s, side: d.by === 'host' ? hostSide : other(hostSide), st: d.st, opp: d.opp, sig: d.sig, name: by.name }) : null;
   const sNew = c && c.seated ? safeDecode(c.st) : null;
-  if (!sNew) { if (!cached) docInfo.state = 'bad'; refreshAll(); return; }
+  if (!sNew) { judged(); if (!cached) docInfo.state = 'bad'; saveDoc(); refreshAll(); return; }
   // a seated host takes the guest the saved game names, if it has none yet
   const gKey = guest && isKey(guest.key) ? guest.key : '';
   if (ON.role === 'host' && ON.side && !ON.opp && gKey !== ON.key && gKey) lockOpp(gKey);
@@ -3277,6 +3281,7 @@ function onDocSnap(sub, snap) {
   // only this game's seats count, and only with their signature (checked once; this runs again when the check is done)
   const signed = twin || fromOpp || openGuest || joinedAway(c) ? signedBy(c, () => { if (docSub === sub && sub.snap === snap) onDocSnap(sub, snap); }) : false;
   if (signed === undefined) return;
+  judged();
   const t = typeof d.t === 'number' && Number.isFinite(d.t) && d.t > 0 ? Math.min(d.t, Date.now()) : 0;
   if (signed) docInfo = { state: 'found', err: '', t, g: d.g, s: d.s, turn: sNew.turn };
   else if (!cached) docInfo.state = 'bad';
@@ -3330,9 +3335,19 @@ function docBody(sig) {
   const guest = ON.role === 'guest' ? { name: me, key: ON.key } : ON.opp ? { name: opp, key: ON.opp } : null;
   return { v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey(), by: ON.role, opp: ON.opp, sig, host, guest, t: Date.now() };
 }
+/* A page that opens its game again (a reload, or a new tab taking the last save) may be behind the saved game: the other
+   player may have moved meanwhile and left. Its own save would put the old position over that move, so it reads the saved
+   game first: it saves nothing until the first answer that isn't from a cache, or until none comes (10 s, or an error). */
+let readFirst = false;
+function readDone() {
+  if (!readFirst) return;
+  readFirst = false;
+  saveDoc();
+}
 /* set the whole doc; one write in flight at a time, and the latest state is written when it finishes */
 function saveDoc() {
   if (!dbCanSend() || G.mode !== 'online' || !ON.code || !ON.side || ON.unchecked || !ON.key) return;
+  if (readFirst) return; // see readDone
   if (writing) { writeAgain = true; return; }
   const sig = mySig();
   if (!sig) return; // being signed: this runs again with the signature
@@ -3557,6 +3572,7 @@ function startOnline(role, code, side, unchecked, seat) {
   ON = freshOnline();
   ON.code = code; ON.role = role;
   ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || '';
+  readFirst = false; // a new game, or a seat taken back unseated: nothing of its own to save yet
   if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; }
   resetWrites();
   if (dbWrite !== 'denied') dbErr = '';
@@ -4107,6 +4123,7 @@ function start(data) {
   try { window.claude?.hot?.snapshot?.(() => snapshotData()); } catch (x) { /* ignore */ }
   if (G.mode === 'online') {
     keepSeat(); // this tab holds the seat again (a reload, or a tab that took the last save)
+    readFirst = true; // its position may be behind the saved game (see readDone)
     ensureSeatKey();
     connectAll();
     if (!ON.side) armJoinTimer();
