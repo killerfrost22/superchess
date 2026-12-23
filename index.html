@@ -672,6 +672,8 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
       <button class="btn primary" id="btn-claim" type="button" hidden>Claim the win</button>
+      <button class="btn primary" id="btn-draft" type="button" hidden>Choose your powers</button>
+      <button class="btn" id="btn-redraft" type="button" hidden>Re-draft</button>
       <div class="pz-bar" id="pz-bar" role="group" aria-label="Puzzle" aria-live="off" hidden>
         <button class="btn" id="pz-hint" type="button">Hint</button>
         <button class="btn" id="pz-show" type="button">Show solution</button>
@@ -2934,7 +2936,7 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'btn-claim', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft',
+  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft',
   'pgrid-draft', 'dlg-draft', 'dd-title', 'dd-lead', 'dd-list', 'dd-std', 'dd-rand', 'dd-go', 'dd-cancel', 'dd-close'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
@@ -3009,10 +3011,14 @@ let panes = 'bot';
    leftAt: when the opponent last left the live room; docAt: when a move last came in through the saved game;
    unchecked: a host whose code could not be checked against saved games when it was made;
    key / priv: this seat's key pair (public key, private JWK); opp: the opponent's public key once locked ('' before);
-   full: a guest whose host took another guest (this page only watches) */
+   full: a guest whose host took another guest (this page only watches);
+   the power draft (MODES.md F): draft: this code's games are drafted; pre: the game is a draft before its game (g, s 0);
+   dr / oppDr: each player's last picks, one letter per piece type P N B R Q K (the powers they play with, kept through
+   Rematch); ready / oppReady: who has chosen in this draft */
 function freshOnline() {
   return { code: '', role: '', side: '', g: 0, s: 0, oppName: '', oppHere: false, oppSeen: false, oppRoom: false, oppDoc: false, docJoined: false, slow: false,
-    mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false, key: '', priv: null, opp: '', full: false };
+    mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false, key: '', priv: null, opp: '', full: false,
+    draft: false, pre: false, dr: STD_PICKS, oppDr: STD_PICKS, ready: false, oppReady: false };
 }
 function freshDocInfo() { return { state: 'idle', err: '', t: 0, g: -1, s: -1, turn: '' }; }
 function cur() { return S[S.length - 1]; }
@@ -3083,7 +3089,7 @@ function snapshotData() {
     v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
     clock: c ? { w: Math.round(c.w), b: Math.round(c.b), at: c.at } : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
-      key: ON.key, priv: ON.priv, opp: ON.opp } : null
+      key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr, ready: ON.ready, oppReady: ON.oppReady } : null
   };
   // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
@@ -3153,6 +3159,14 @@ function restore(d) {
           ON.key = ON.priv ? o.key : '';
           ON.opp = isKey(o.opp) ? o.opp : '';
           setHistory(states, false, d.clock); // the clocks go on from the save (MODES.md E)
+          // the power draft: a draft in progress needs a start to pick for; the picks default to the game's powers
+          const p = pwOf(cur()), me = ON.side || 'w';
+          ON.pre = o.pre === true && ON.side !== '' && ON.s === 0 && E.isStart(cur()) && !cur().opt?.pw;
+          ON.draft = o.draft === true || ON.pre || !!cur().opt?.pw;
+          ON.dr = isPicks(o.dr) ? o.dr : p[me];
+          ON.oppDr = isPicks(o.oppDr) ? o.oppDr : p[other(me)];
+          ON.ready = ON.pre && o.ready === true;
+          ON.oppReady = ON.pre && o.oppReady === true;
           return;
         }
       } else {
@@ -3191,7 +3205,7 @@ function controls(side) {
 function canAct() {
   const s = cur();
   if (!s || st().over || ui.thinking || ui.pzWrong) return false;
-  if (G.mode === 'online' && (!ON.side || !canSend())) return false;
+  if (G.mode === 'online' && (!ON.side || !canSend() || ON.pre)) return false;
   return controls(s.turn);
 }
 
@@ -3843,11 +3857,18 @@ function statusInfo() {
       else {
         out.msg = line; out.codeMsg = true;
         const fresh = ON.s === 0;
-        out.sub = (s.turn === ON.side ? (fresh ? 'You can make your first move meanwhile' : 'Your move meanwhile')
+        out.sub = (ON.pre ? (ON.ready ? 'Your powers are chosen' : 'You can choose your powers meanwhile')
+          : s.turn === ON.side ? (fresh ? 'You can make your first move meanwhile' : 'Your move meanwhile')
           : 'Your friend plays ' + CNAME[other(ON.side)] + (fresh ? ' and moves first' : ' and moves next')) + ' · ' + connShort();
+        out.draft = ON.pre && !ON.ready;
       }
     } else if (!canSend()) { out.msg = 'You can watch, but your moves can\'t reach ' + oppLabel(); out.sub = cap1(sendProblem()); }
-    else {
+    else if (ON.pre) {
+      // the power draft before the game (MODES.md F)
+      out.msg = !ON.ready ? 'Choose your powers' : ON.oppReady ? 'Waiting for ' + oppLabel() + ' to start the game' : 'Waiting for ' + oppLabel() + ' to choose';
+      out.sub = line + ' · ' + cap1(oppLabel()) + (ON.oppReady ? ' has chosen' : ' is choosing their powers');
+      out.draft = !ON.ready;
+    } else {
       let sub = line;
       const ago = oppAgo();
       if (ago) sub += ' · ' + ago;
@@ -3894,11 +3915,11 @@ let stShown = '';
 function renderStatus() {
   const i = statusInfo();
   // a player who switched tabs sees from the tab title that the friend has moved
-  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && cur().turn === ON.side ? 'Your move · Power Chess' : 'Power Chess';
+  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && !ON.pre && cur().turn === ON.side ? 'Your move · Power Chess' : 'Power Chess';
   if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
-  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side, !!i.claim].join('\u0001');
+  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
   if (key === stShown) return;
   stShown = key;
   D.status.classList.toggle('over', i.over);
@@ -3915,6 +3936,8 @@ function renderStatus() {
   D.btnAgain.hidden = !showAgain;
   D.btnAgain.textContent = G.mode === 'online' ? 'Rematch' : 'Play again';
   D.btnClaim.hidden = !i.claim;
+  D.btnDraft.hidden = !i.draft;
+  D.btnRedraft.hidden = !(showAgain && G.mode === 'online' && ON.draft);
 }
 function flash(msg) {
   ui.flash = msg;
@@ -4125,7 +4148,12 @@ function renderHeader() {
   if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
   else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
   else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
-  else { D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(cur().opt) : 'Online'; D.modeIc.setAttribute('href', '#i-globe'); }
+  else {
+    // a drafted code says so from its first draft on, also when both players keep the standard powers
+    const o = cur().opt, opt = ON.draft && !(o && o.pw) ? Object.assign({}, o, { pw: {} }) : o;
+    D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(opt) : 'Online';
+    D.modeIc.setAttribute('href', '#i-globe');
+  }
   D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
   // a puzzle has no Undo or Resign (a wrong action is taken back by itself), and New game starts it again
   const retry = G.mode === 'puzzle';
@@ -4135,8 +4163,8 @@ function renderHeader() {
   D.btnResign.hidden = retry;
   D.btnUndo.hidden = G.mode === 'online' || retry;
   D.btnUndo.disabled = !undoTarget();
-  D.btnResign.disabled = t.over || (G.mode === 'online' && (!ON.side || !canSend()));
-  D.btnNew.disabled = G.mode === 'online' && (!ON.side || !canSend());
+  D.btnResign.disabled = t.over || (G.mode === 'online' && (!ON.side || !canSend() || ON.pre));
+  D.btnNew.disabled = G.mode === 'online' && (!ON.side || !canSend() || ON.pre);
 }
 function render(o) {
   o = o || {};
@@ -4206,6 +4234,7 @@ function onSquare(sq) {
     else if (G.mode === 'online' && !anyUp()) flash('Connecting…');
     else if (G.mode === 'online' && !ON.side) flash('Waiting to join the game');
     else if (G.mode === 'online' && !canSend()) flash('Your moves can\'t reach ' + oppLabel());
+    else if (G.mode === 'online' && ON.pre) flash(ON.ready ? 'Waiting for ' + oppLabel() + ' to choose' : 'Choose your powers first');
     else if (G.mode === 'online') flash('Waiting for ' + oppLabel());
     return;
   }
@@ -4415,20 +4444,56 @@ function setPicks(letters) {
   for (let i = 0; i < 6; i++) for (const r of document.querySelectorAll('input[name=dr-' + PIECES[i] + ']')) r.checked = r.value === letters[i];
 }
 function readPicks() { let s = ''; for (const P of PIECES) s += radioVal('dr-' + P, 'A') === 'B' ? 'B' : 'A'; return s; }
-/* mode: 'bot' | 'local'; last: the settings' last picks; done(picks) starts the game. Cancel or Esc changes nothing. */
+/* mode: 'bot' | 'local' | 'online'; last: the settings' last picks; done(picks) starts the game (online: says this player
+   is ready). Cancel or Esc changes nothing. */
 function openDraft(mode, last, done) {
-  Object.assign(drf, { mode, side: mode === 'bot' ? 'you' : 'w', picks: last, got: {}, done });
+  Object.assign(drf, { mode, side: mode === 'local' ? 'w' : 'you', picks: last, got: {}, done });
   showDraft();
   openDialog(D.dlgDraft, document.querySelector('input[name=dr-P]:checked'));
 }
 function showDraft() {
-  const bot = drf.mode === 'bot', side = drf.side;
-  D.ddTitle.textContent = bot ? 'Choose your powers' : CNAME[side] + ': choose your powers';
+  const bot = drf.mode === 'bot', online = drf.mode === 'online', side = drf.side;
+  D.ddTitle.textContent = bot || online ? 'Choose your powers' : CNAME[side] + ': choose your powers';
   D.ddLead.textContent = 'For each piece, take its standard power or the draft one. ' + (bot ? 'The bot drafts its own at random; its picks show in its panel once the game starts.'
+    : online ? cap1(oppLabel()) + ' picks on their own screen; the game starts once you have both chosen.'
     : side === 'w' ? 'Then pass the device to Black, who picks next.' : 'Both sides’ picks show once the game starts.');
-  D.ddGo.textContent = !bot && side === 'w' ? 'Pass to Black' : 'Start game';
+  D.ddGo.textContent = online ? 'Ready' : !bot && side === 'w' ? 'Pass to Black' : 'Start game';
   setPicks(drf.picks[side]);
 }
+/* online (MODES.md F): this player's picks for the draft on the board; Ready publishes them (signed), and the host builds
+   the game once both are ready (maybeBuild) */
+function openOnlineDraft() {
+  if (G.mode !== 'online' || !ON.pre || ON.ready || !ON.side) return;
+  const g = ON.g;
+  openDraft('online', { you: G.settings.picks.you }, (got) => {
+    if (G.mode !== 'online' || !ON.pre || ON.ready || ON.g !== g || !isPicks(got.you)) return;
+    if (!canSend()) { flash('Your moves can\'t reach ' + oppLabel()); return; }
+    ON.dr = got.you; ON.ready = true;
+    G.settings.picks = Object.assign({}, G.settings.picks, { you: got.you }); // preselected in the next draft
+    shareState();
+    save();
+    render({ keepOrient: true });
+    buildSoon();
+  });
+}
+/* the host, once both players are ready: the draft's start with both players' picks is game g + 1 */
+function maybeBuild() {
+  if (G.mode !== 'online' || ON.role !== 'host' || !ON.side || !ON.pre || !ON.ready || !ON.oppReady || !canSend()) return;
+  let s0;
+  try { s0 = withPw(cur(), { [ON.side]: ON.dr, [other(ON.side)]: ON.oppDr }); } catch (x) { return; }
+  if (openDlg === D.dlgDraft && drf.mode === 'online') closeDialog();
+  ON.g += 1; ON.s = 0;
+  ON.pre = ON.ready = ON.oppReady = false;
+  setHistory([s0]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  shareState();
+  save();
+  render({});
+  setNote(DRAFT_DONE);
+}
+const DRAFT_DONE = 'You have both chosen — the game starts';
+let buildTimer = 0;
+function buildSoon() { clearTimeout(buildTimer); buildTimer = setTimeout(maybeBuild, 0); }
 function draftGo() {
   drf.got[drf.side] = readPicks();
   if (drf.side === 'w') {
@@ -5310,10 +5375,20 @@ function newSeat() {
     .then((kp) => Promise.all([crypto.subtle.exportKey('raw', kp.publicKey), crypto.subtle.exportKey('jwk', kp.privateKey)]))
     .then(([raw, jwk]) => ({ key: b64u(raw), priv: cleanJwk(jwk), opp: '' }));
 }
-/* what a seat signs: everything that says where its game stands (c: a publication, see pubOf; clk 'w,b' or '' untimed) */
-function sigText(c) { return ['pc', PROTO, ON.code, c.role, c.side, c.g, c.s, c.opp, c.clk ? c.clk.w + ',' + c.clk.b : '', c.st].join('|'); }
+/* what a seat signs: everything that says where its game stands (c: a publication, see pubOf): clk 'w,b' ('' untimed);
+   in a draft 'pre' and, once this seat has chosen, its picks */
+function sigText(c) {
+  return ['pc', PROTO, ON.code, c.role, c.side, c.g, c.s, c.opp, c.clk ? c.clk.w + ',' + c.clk.b : '', c.pre ? 'pre' : '', c.ready ? c.dr : '', c.st].join('|');
+}
 /* this seat's publication of the game as it stands (signed by mySig) */
-function myPub() { return { role: ON.role, side: ON.side, g: ON.g, s: ON.s, opp: ON.opp, clk: myClk(), st: curKey() }; }
+function myPub() {
+  return { role: ON.role, side: ON.side, g: ON.g, s: ON.s, opp: ON.opp, clk: myClk(), pre: ON.pre, ready: ON.pre && ON.ready, dr: ON.dr, st: curKey() };
+}
+/* the fields of a publication beyond the game itself: a timed game's clocks; a draft's mark and, once chosen, the picks */
+function pubExtra(p) {
+  return Object.assign({}, p.clk ? { clk: p.clk } : {}, p.pre ? { pre: true } : {}, p.ready ? { dr: p.dr, ready: true } : {});
+}
+const isPicks = (x) => typeof x === 'string' && /^[AB]{6}$/.test(x);
 /* a timed game's clocks as published with it (MODES.md E): each side's time left in ms when the game reached this state */
 function myClk() { const c = G.clock; return c ? { w: Math.round(c.w), b: Math.round(c.b) } : null; }
 /* clocks from another page: whole ms, at most a day each */
@@ -5358,9 +5433,9 @@ function signedBy(c, again) {
   if (again) done.then(again);
   return undefined;
 }
-/* a seat's presence or saved game, shaped alike: { role, key, g, s, name, seated, side, st, opp, clk, sig }; null if it
-   isn't one. A seated publication holds the game (side, state, a timed game's clocks, signature); a guest that hasn't been
-   seated has only its key. */
+/* a seat's presence or saved game, shaped alike: { role, key, g, s, name, seated, side, st, opp, clk, pre, dr, ready, sig };
+   null if it isn't one. A seated publication holds the game (side, state, a timed game's clocks, a draft's mark and picks,
+   signature); a guest that hasn't been seated has only its key. */
 function pubOf(o) {
   if (!o || (o.role !== 'host' && o.role !== 'guest') || !isKey(o.key) || !isCount(o.g) || !isCount(o.s)) return null;
   const c = { role: o.role, key: o.key, g: o.g, s: o.s, name: o.name, seated: o.side !== undefined || o.st !== undefined || o.sig !== undefined };
@@ -5369,7 +5444,11 @@ function pubOf(o) {
   const clk = o.clk === undefined || o.clk === null ? null : cleanClk(o.clk);
   if ((o.side !== 'w' && o.side !== 'b') || typeof o.st !== 'string' || !o.st || o.st.length > 4000 || !isSig(o.sig) || (opp !== '' && !isKey(opp))) return null;
   if (!clk && o.clk !== undefined && o.clk !== null) return null;
-  return Object.assign(c, { side: o.side, st: o.st, opp, clk, sig: o.sig });
+  // a draft: pre:true, and once the seat has chosen, its picks with ready:true (both or neither)
+  const pre = o.pre === true, ready = o.ready === true;
+  if ((o.pre !== undefined && o.pre !== null && !pre) || (ready && (!pre || !isPicks(o.dr))) || (!ready && o.dr !== undefined && o.dr !== null) ||
+    (o.ready !== undefined && o.ready !== null && !ready)) return null;
+  return Object.assign(c, { side: o.side, st: o.st, opp, clk, pre, ready, dr: ready ? o.dr : '', sig: o.sig });
 }
 /* this page's opponent from now on: only its signed updates move the game on */
 function lockOpp(key) { ON.opp = key; save(); shareState(); }
@@ -5393,10 +5472,11 @@ function keepSeat() {
   const was = r[ON.code];
   // the game's options too (every game of the code keeps them): a host coming back checks the friend's game against them
   const o = ON.side ? optsOf(cur()) : was && was.o;
-  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o)) return;
+  const draft = ON.side ? ON.draft : !!(was && was.draft);
+  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && !!was.draft === draft) return;
   // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
   if (was && was.key !== ON.key && !was.left) return;
-  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, t: Date.now() };
+  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, t: Date.now() };
   putRing(r);
 }
 function leaveSeat() {
@@ -5413,7 +5493,7 @@ async function ringSeat(code) {
   if (!priv || (s.left !== true && !(await seatFree(code, s.key)))) return null;
   let o = {};
   try { o = optsOf(E.decode(E.encode(E.newGame(s.o)))); } catch (x) { o = {}; } // checked like a state; an older page's ring: none
-  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '', o };
+  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '', o, draft: s.draft === true };
 }
 /* the tab playing a seat holds a shared Web Lock named after it, which the browser lets go of when the tab closes or dies */
 const seatLock = (code, key) => 'powerchess.seat.' + code + '.' + key;
@@ -5920,8 +6000,7 @@ function publish() {
     if (ON.side) {
       const sig = mySig();
       if (!sig) return; // being signed: this runs again with the signature
-      const clk = myClk();
-      Object.assign(pc, { side: ON.side, st: curKey() }, clk ? { clk } : {}, { opp: ON.opp, sig });
+      Object.assign(pc, { side: ON.side, st: curKey() }, pubExtra(myPub()), { opp: ON.opp, sig });
     }
     patch = { pc };
     pcShared = true;
@@ -5992,7 +6071,10 @@ function clocksFrom(c, both, newGame, claim) {
      or an action and then a resignation, since the state this page holds (a channel may skip to the latest); a claim of
      the win on this page's time only if this page's own clock says so (claimDue); the same g and s with another state
      only as the crossing of this page's last update with one of theirs (see crossing; two resignations: a draw); a new
-     game (g + 1 or + 2) as both pages start it (startOf), with at most an action and a resignation of theirs in it.
+     game or draft (g + 1 or + 2) as both pages start it (fresh), with at most an action and a resignation of theirs in
+     it; from the host, the game it built from this page's draft (builtFrom); and at the same g, when both pages started
+     a new game or draft at once and they differ, the host's.
+   - In a draft, the picks a seat has published (ready) are noted from either, whatever else the update holds.
    Everything else is ignored. Returns true if the game was taken. */
 let refused = '';
 function takeCandidate(c, via) {
@@ -6007,25 +6089,33 @@ function takeCandidate(c, via) {
   if (!sNew) return false;
   const timed = !!(sNew.opt && sNew.opt.clock);
   if (timed && !c.clk) return false; // a timed game comes with its clocks
+  // a draft is a game's start before anything is played, with no powers chosen yet
+  if (c.pre && (c.s !== 0 || !E.isStart(sNew) || (sNew.opt && sNew.opt.pw))) return false;
+  if (!seating && ON.pre && c.pre && c.g === ON.g && (c.side === ON.side) === twin) notePicks(c, twin);
   const k = E.encode(sNew);
-  if (!seating && k === curKey()) return false;
-  const id = [c.key, c.g, c.s, k, curKey()].join('|');
+  if (!seating && k === curKey() && c.pre === ON.pre) return false;
+  const id = [c.key, c.g, c.s, k, c.pre, curKey(), ON.pre].join('|');
   if (id === refused) return false; // judged already (the live room repeats every peer on each change)
   const same = !seating && c.g === ON.g && c.s === ON.s;
-  let ok = seating && (!away || awayGame(k, c.side, c.g, c.s));
-  let take = sNew, cross = null, claim = false;
+  let ok = seating && (!away || awayGame(c, k));
+  let take = sNew, cross = null, claim = false, built = false, crossNew = false;
   if (!seating) {
     if (twin) ok = c.g > ON.g || (c.g === ON.g && c.s > ON.s);
     else if (c.g === ON.g && c.side === ON.side) ok = false; // in this game the opponent plays the other side
+    // a new game and a draft started at once (Rematch and Re-draft): the host's stands, also once a move was made in the
+    // other (a draft is never left at its own g: it is built at g + 1)
+    else if (c.g === ON.g && (c.pre || ON.pre)) ok = crossNew = c.role === 'host' && fresh(c, k);
     else if (c.g === ON.g && c.s > ON.s) ok = follows(cur(), k, c.side, c.s - ON.s) || (claim = claimDue(k, c.clk, c.s - ON.s));
     else if (same) {
       const draw = resignedToo(k, c.side);
       if (draw) { take = draw; ok = true; } // both resigned at once: the game is a draw on both pages
-      else ok = !!(cross = crossing(k, c.side));
-    } else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(k, c.side, c.g, c.s);
+      else ok = !!(cross = crossing(k, c.side)) || (crossNew = c.s === 0 && S.length === 1 && c.role === 'host' && fresh(c, k));
+    } else if (ON.pre && !c.pre && c.g === ON.g + 1) ok = built = c.role === 'host' && builtFrom(c, k, sNew);
+    else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(c, k);
   }
   if (!ok) { refused = id; return false; }
-  const rematchSeen = !seating && c.g > ON.g;
+  const rematchSeen = !seating && (c.g > ON.g || crossNew);
+  const draftWas = ON.pre && ON.g;
   const clock = timed ? clocksFrom(c, twin || seating, rematchSeen, claim) : null;
   let lost = ''; // this page's last update, if one of theirs that crossed it replaces it
   if (same && S.length > 1) {
@@ -6037,6 +6127,18 @@ function takeCandidate(c, via) {
     S.pop(); G.history.pop();
   }
   ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = c.s;
+  // the draft: a new one starts with nobody ready, but what the other page published; a game teaches each player's picks
+  if (c.pre) {
+    if (draftWas !== c.g) { ON.ready = false; ON.oppReady = false; }
+    ON.pre = ON.draft = true;
+    if (c.ready && twin) { ON.ready = true; ON.dr = c.dr; }
+    else if (c.ready) { ON.oppReady = true; ON.oppDr = c.dr; }
+  } else {
+    const p = pwOf(take);
+    ON.pre = ON.ready = ON.oppReady = false;
+    ON.dr = p[ON.side]; ON.oppDr = p[other(ON.side)];
+    if (built || take.opt?.pw) ON.draft = true;
+  }
   if (seating) {
     if (!twin && !ON.opp) ON.opp = c.key;
     // a friend has been seen, unless this is a seat of this page's own coming back to a game nobody had joined yet
@@ -6050,14 +6152,31 @@ function takeCandidate(c, via) {
   // a new game replaces the one an open "New game?" or "Resign?" question was about: answering it now would start yet
   // another game (swapping colours back) or resign the new one, so the question closes
   if (rematchSeen && openDlg === D.dlgConfirm) closeDialog();
+  if ((rematchSeen || !ON.pre) && openDlg === D.dlgDraft && drf.mode === 'online') closeDialog(); // that draft is over
   adopt(take, !seating && !rematchSeen, clock);
   if (lost) setNote(lost);
-  else if (rematchSeen) setNote('A new game started — you play ' + CNAME[ON.side] + ' now');
+  else if (built) setNote(DRAFT_DONE);
+  else if (rematchSeen) setNote(ON.pre ? 'A new draft started — you play ' + CNAME[ON.side] + ' now' : 'A new game started — you play ' + CNAME[ON.side] + ' now');
   publish();
-  if (seating) { joinDoc(); if (openDlg === D.dlgMode) closeDialog(); }
+  if (seating) {
+    joinDoc();
+    if (openDlg === D.dlgMode) closeDialog();
+    if (ON.pre && !openDlg) openOnlineDraft(); // a friend's drafted game: pick at once
+  }
   // keep the saved game current even when the other page can't write it, and put a draw made here where it can see it
   else if (via === 'room' || take !== sNew) saveDoc();
+  buildSoon();
   return true;
+}
+/* a draft's picks the other page published with `ready` (the opponent's, or this seat's from another tab) */
+function notePicks(c, twin) {
+  if (!c.ready) return;
+  if (twin ? ON.ready && ON.dr === c.dr : ON.oppReady && ON.oppDr === c.dr) return;
+  if (twin) { ON.ready = true; ON.dr = c.dr; if (openDlg === D.dlgDraft && drf.mode === 'online') closeDialog(); }
+  else { ON.oppReady = true; ON.oppDr = c.dr; }
+  save();
+  buildSoon();
+  refreshAll();
 }
 /* A host coming back with the code (its seat has locked nobody: it never saw a friend) takes the guest that joined while it
    was away, as an open host takes the first guest to turn up: one whose signed update locked this host's key. Only with a
@@ -6067,12 +6186,13 @@ function joinedAway(c) { return ON.role === 'host' && !ON.side && !ON.opp && c.r
 /* could the guest (`side`) have reached k while the host was away? At most the host's own first action from before (in any
    game it plays White in: a waiting host can press New game too, and the guest can rematch), then an action and a
    resignation of the guest's. */
-function awayGame(k, side, g, s) {
+function awayGame(c, k) {
+  const side = c.side, g = c.g, s = c.s;
   if (g < 1) return false;
-  if (fresh(k, side, g, s)) return true; // the host hadn't acted
+  if (fresh(c, k)) return true; // the host hadn't acted
   let g0;
   try { g0 = startOf(g, side); } catch (x) { return false; }
-  if (g0.turn === side || s < 1) return false;
+  if (c.pre || g0.turn === side || s < 1) return false;
   try {
     for (const a of E.legalActions(g0)) {
       const r = E.apply(g0, a);
@@ -6158,19 +6278,31 @@ function resignedToo(k, side) {
   const draw = drawOf(prev);
   return k === E.encode(E.resign(prev, side)) || k === E.encode(draw) ? draw : null;
 }
-/* a new game g of the opponent's (`side`): its start as both pages make it, or at most an action and a resignation of
-   `side` after it */
-function fresh(k, side, g, n) {
+/* the opponent's new game or draft c.g (c: its publication, k: its state): its start as both pages make it, or at most an
+   action and a resignation of the opponent's after it (a draft: only its start) */
+function fresh(c, k) {
   let g0;
-  try { g0 = startOf(g, side); } catch (x) { return false; }
-  return n === 0 ? E.encode(g0) === k : follows(g0, k, side, n);
+  try { g0 = c.pre ? draftOf(c.g) : startOf(c.g, c.side); } catch (x) { return false; }
+  if (c.pre || c.s === 0) return c.s === 0 && E.encode(g0) === k;
+  return follows(g0, k, c.side, c.s);
 }
 /* Game g of this code as both pages start it (SPEC §4, MODES.md F), `side` playing the opponent's side in it: the options
    every game of the code keeps (surge, shuffle, clock), a shuffle of its own from the code and g (so two pages that start
-   the same new game at once agree), and each player's powers kept on the side they play now. */
+   the same new game at once agree), and each player's last picks on the side they play in it. */
 function startOf(g, side) {
-  const p = pwOf(cur()), mine = ON.side ? p[ON.side] : STD_PICKS, theirs = ON.side ? p[other(ON.side)] : STD_PICKS;
-  return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g, pw: { [other(side)]: mine, [side]: theirs } }));
+  return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g, pw: { [other(side)]: ON.dr, [side]: ON.oppDr } }));
+}
+/* the draft before game g: its start with the code's options and no powers chosen */
+function draftOf(g) { return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g })); }
+/* state s with powers pw ({w, b}): a draft's start becomes its game */
+function withPw(s, pw) { return E.decode(Object.assign(JSON.parse(E.encode(s)), { opt: Object.assign({}, s.opt, { pw }) })); }
+/* the host's game built from this page's draft (g + 1): the draft's start with this page's picks and the host's (as it
+   published them, if this page saw them), with at most an action and a resignation of the host's in it */
+function builtFrom(c, k, sNew) {
+  if (!ON.ready) return false;
+  let g0;
+  try { g0 = withPw(cur(), { [ON.side]: ON.dr, [c.side]: ON.oppReady ? ON.oppDr : pwOf(sNew)[c.side] }); } catch (x) { return false; }
+  return c.s === 0 ? E.encode(g0) === k : follows(g0, k, c.side, c.s);
 }
 /* the options of state s that every game of its code keeps: newGame's surge, shuffle and clock */
 function optsOf(s) {
@@ -6322,7 +6454,8 @@ function onDocSnap(sub, snap) {
   const guest = d.guest && typeof d.guest === 'object' ? d.guest : null;
   const by = d.by === 'host' ? host : d.by === 'guest' ? guest : null;
   // the saved game is the publication of the seat that wrote it last
-  const c = by && hostSide ? pubOf({ role: d.by, key: by.key, g: d.g, s: d.s, side: d.by === 'host' ? hostSide : other(hostSide), st: d.st, clk: d.clk, opp: d.opp, sig: d.sig, name: by.name }) : null;
+  const c = by && hostSide ? pubOf({ role: d.by, key: by.key, g: d.g, s: d.s, side: d.by === 'host' ? hostSide : other(hostSide), st: d.st, clk: d.clk,
+    pre: d.pre, dr: d.dr, ready: d.ready, opp: d.opp, sig: d.sig, name: by.name }) : null;
   const sNew = c && c.seated ? safeDecode(c.st) : null;
   if (!sNew) { judged(); if (!cached) docInfo.state = 'bad'; saveDoc(); refreshAll(); return; }
   // a seated host takes the guest the saved game names, if it has none yet
@@ -6358,7 +6491,9 @@ function onDocSnap(sub, snap) {
   const took = signed && !full && !(cached && !ON.side) && takeCandidate(c, 'doc');
   // the doc is behind this page (a write raced, or the other page can't write), holds the state that lost a tie to ours,
   // or isn't the work of this game's seats (unsigned, or written by someone else): write what we have
-  const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey());
+  const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey()) ||
+    // a draft: the saved game holds one seat's picks at a time; this page's, once chosen, go back in after the other's
+    (d.g === ON.g && ON.pre && ON.ready && !(ON.role === 'host' && ON.oppReady) && !(c.role === ON.role && c.ready && c.dr === ON.dr));
   if (signed && !cached && ON.side && d.g === ON.g && d.s === ON.s && E.encode(sNew) === curKey()) docSaved = ON.code; // it holds this game
   if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && gKey !== ON.key))) saveDoc();
   if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
@@ -6376,7 +6511,7 @@ async function recode() {
   ON.unchecked = !codeChecked;
   docSaved = '';
   // an untouched game starts again as the new code starts it (see startOf), so the friend's page can check it
-  if (S.length === 1 && ON.s === 0) setHistory([startOf(ON.g, other(ON.side))]);
+  if (S.length === 1 && ON.s === 0) setHistory([ON.pre ? draftOf(ON.g) : startOf(ON.g, other(ON.side))]);
   save();
   shareState();
   watchDoc(code);
@@ -6388,8 +6523,7 @@ function docBody(sig) {
   const opp = cleanName(ON.oppName);
   const host = ON.role === 'host' ? { name: me, side: ON.side, key: ON.key } : { name: opp, side: other(ON.side), key: ON.opp };
   const guest = ON.role === 'guest' ? { name: me, key: ON.key } : ON.opp ? { name: opp, key: ON.opp } : null;
-  const clk = myClk();
-  return Object.assign({ v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey() }, clk ? { clk } : {}, { by: ON.role, opp: ON.opp, sig, host, guest, t: Date.now() });
+  return Object.assign({ v: PROTO, code: ON.code, g: ON.g, s: ON.s, st: curKey() }, pubExtra(myPub()), { by: ON.role, opp: ON.opp, sig, host, guest, t: Date.now() });
 }
 /* A page that opens its game again (a reload, or a new tab taking the last save) may be behind the saved game: the other
    player may have moved meanwhile and left. Its own save would put the old position over that move, so it reads the saved
@@ -6619,8 +6753,8 @@ function armJoinTimer() {
   joinTimer = setTimeout(() => { if (G.mode === 'online' && !ON.side) { ON.slow = true; refreshAll(); } }, 9000);
 }
 /* seat = { key, priv, opp, o }: this seat's keys, the opponent it already locked and the game's options (coming back to a
-   game); opts: the options of a host's new game */
-function startOnline(role, code, side, unchecked, seat, opts) {
+   game); opts, draft: the options of a host's new game, and whether its games are drafted */
+function startOnline(role, code, side, unchecked, seat, opts, draft) {
   cancelBot();
   clearTimeout(joinTimer);
   unwatchDoc();
@@ -6628,9 +6762,10 @@ function startOnline(role, code, side, unchecked, seat, opts) {
   G.mode = 'online';
   ON = freshOnline();
   ON.code = code; ON.role = role;
-  ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || '';
+  ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || ''; ON.draft = !!seat.draft;
   readFirst = false; // a new game, or a seat taken back unseated: nothing of its own to save yet
-  if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; }
+  // the host's first game, or with the power draft (MODES.md F) its draft
+  if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; ON.draft = ON.pre = !!draft; }
   resetWrites();
   if (dbWrite !== 'denied') dbErr = '';
   docSaved = '';
@@ -6665,7 +6800,7 @@ async function createOnline(hs) {
   if (!seat || !seat.priv) { onlineErr('Couldn\'t set up your game — reload the page and try again.'); renderOnlinePane(); return; }
   G.settings.flipped = false;
   // saved games couldn't check the code: check it when they answer, before saving anything (see onDocSnap)
-  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable', seat, gameOpts(true));
+  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable', seat, gameOpts(true), G.settings.draft);
   D.onDone.focus();
 }
 /* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
@@ -6758,16 +6893,21 @@ function leaveOnline() {
   holdSeat(); // lets go of the seat's lock
   if (was) publish(); // clears our presence
 }
-function rematch() {
+/* the next game of the code, sides swapped: each player keeps their powers; redraft: a new draft first (MODES.md F) */
+function rematch(redraft) {
   if (G.mode !== 'online' || !ON.side) return;
   if (!canSend()) { flash('Your moves can\'t reach ' + oppLabel()); return; }
-  const s0 = startOf(ON.g + 1, ON.side); // the friend plays this page's side now; each player keeps their powers
+  const pre = redraft === true;
+  const s0 = pre ? draftOf(ON.g + 1) : startOf(ON.g + 1, ON.side); // the friend plays this page's side now
+  if (openDlg === D.dlgDraft && drf.mode === 'online') closeDialog();
   ON.g += 1; ON.s = 0; ON.side = other(ON.side);
+  ON.pre = pre; ON.ready = ON.oppReady = false;
   setHistory([s0]);
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   shareState();
   save();
   render({});
+  if (pre) openOnlineDraft();
 }
 function refreshAll() {
   render({ keepOrient: ui.orient === wantOrient() });
@@ -6879,7 +7019,6 @@ function showPane(which) {
     const pane = which === 'local' ? D.paneLocal : D.paneBot;
     if (D.gameOpts.parentNode !== pane) pane.insertBefore(D.gameOpts, pane.querySelector('.dlg-actions'));
   } else if (which === 'online' && D.gameOpts.parentNode !== D.onCreate.parentNode) D.onCreate.before(D.gameOpts);
-  D.optDraft.closest('.sw').hidden = which === 'online'; // the power draft online comes with its own protocol fields
   // ask for the live room and saved games as soon as the online pane opens, so what this viewer can reach shows up front
   if (which === 'online') { connectAll(); renderOnlinePane(); }
 }
@@ -7048,6 +7187,8 @@ function bindEvents() {
   });
   D.btnAgain.addEventListener('click', () => { if (G.mode === 'online') rematch(); else newGame(); });
   D.btnClaim.addEventListener('click', claimWin);
+  D.btnDraft.addEventListener('click', openOnlineDraft);
+  D.btnRedraft.addEventListener('click', () => rematch(true));
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'puzzle') { if (PZ) pzStart(PZ.p); return; }
     if (G.mode === 'online') {
@@ -7140,6 +7281,7 @@ function bindEvents() {
     set.shuffle = D.optShuffle.checked;
     const clock = radioVal('clock', 'off');
     set.clock = CLOCKS[clock] ? clock : 'off';
+    set.draft = D.optDraft.checked;
     createOnline(set.hostSide);
   })));
   D.onJoin.addEventListener('click', () => {
@@ -7235,6 +7377,7 @@ function start(data) {
     ensureSeatKey();
     connectAll();
     if (!ON.side) armJoinTimer();
+    buildSoon(); // a host whose draft both players had finished
   }
   window.addEventListener('pagehide', leaveSeat);
   // a background tab's timers run late: the clocks are right (and a time-out is called) as soon as it shows again

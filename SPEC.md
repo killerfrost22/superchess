@@ -43,7 +43,7 @@ position decides, so both online pages and the bot always agree and an Undo can'
 - the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
 ### Game options (rules version 4, MODES.md)
-A game may switch on any of these; with none of them it is exactly the game above.
+A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:5` (§4).
 - **Power Surge**: a turn spent on a normal move earns +2 instead of +1, and both sides start with 3. A power still earns
   nothing; the capture bonus stays +1.
 - **Shuffle start**: the back-rank pieces start in a random order (bishops on opposite-coloured squares, the king between
@@ -441,10 +441,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:5` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks;
-`v:4` was rules version 3 with signed seats, `v:3` the same protocol under rules version 2). A peer or saved game with the
-same code but a different `v` is never adopted; the page shows "Your friend is on a different version of the page — both
-of you reload it" instead.
+Protocol version is `v:5` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks,
+and a drafted game is drafted over the wire; `v:4` was rules version 3 with signed seats, `v:3` the same protocol under
+rules version 2). A peer or saved game with the same code but a different `v` is never adopted; the page shows "Your
+friend is on a different version of the page — both of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
 Either transport may be missing: `claude.use('room')` / `claude.use('db')` can resolve `null` (signed out, not granted) or
@@ -457,9 +457,11 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 5, code, role, side, g, s, opp, clk, st].join('|')`, where `role`/`side` are the writer's, `opp` is the key it
-  has locked ('' before) and `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed game.
-  So everything that says where the game stands is signed: which game and update, the state with its options, the clocks.
+  `['pc', 5, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
+  key it has locked ('' before), `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed
+  game, `pre` is `'pre'` in a draft ('' otherwise) and `dr` the writer's picks once it is ready in a draft (`'BBAAAA'`,
+  '' otherwise). So everything that says where the game stands is signed: which game and update, the state with its
+  options, the clocks, the draft and the picks.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
   role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
@@ -467,24 +469,26 @@ neither, the online pane says why and how to get access.
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
   own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
-  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) for this check.
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) for this check,
+  and `draft: true` for a drafted code.
   Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:5, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, opp, sig } });
+  room.presence({ pc: { v:5, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
-  `side`, `st`, `opp` and `sig` are sent once the page has a seat, and `clk` with them when `st` has `opt.clock` (see
-  Clocks). Peers on this code are the opponent (other role, locked key), other tabs of this seat (same role and key,
-  `!peer.sameTab`: another tab of the same person counts), or watchers.
+  `side`, `st`, `opp` and `sig` are sent once the page has a seat, `clk` with them when `st` has `opt.clock` (see
+  Clocks), `pre: true` during a draft and `dr` with `ready: true` once this seat has chosen in it (see Power draft); each
+  is left out otherwise (never `null` or `false`). Peers on this code are the opponent (other role, locked key), other
+  tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:5, code, g, s, st, clk?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
-  wrote it last (its key is `host.key` or `guest.key`), `clk`, `opp` and `sig` that seat's, as in its presence (`t` = the
-  writer's `Date.now()`, display only). Any signed-in viewer can read it; writing needs Contributor ("interact") access or
-  above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
+  `{ v:5, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
+  `by` is the seat that wrote it last (its key is `host.key` or `guest.key`), `clk`, `pre`, `dr`, `ready`, `opp` and
+  `sig` that seat's, as in its presence (`t` = the writer's `Date.now()`, display only). Any signed-in viewer can read it;
+  writing needs Contributor ("interact") access or above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
   ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
   time-limited to 10 s (a late answer still counts), and after an error it subscribes again 5 s later unless the error
   is permanent. A page that opens its game again (a reload, or a new tab taking the last save) reads the saved game before
@@ -498,12 +502,14 @@ neither, the online pane says why and how to get access.
   connect and 2 s for the room's first list of peers. If saved games answer only later, the code is checked on their first
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
   ABCD"). The host picks a side (default White) and the game options in the Create a game box (Power Surge, Shuffle start,
-  Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the code; it publishes and saves it.
-  The friend's page takes the options with the game (the header shows them: "Online · KXQM · Surge · Shuffle · 5+3").
+  Power draft, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the code (with the
+  power draft, its draft); it publishes and saves it. The friend's page takes the options with the game (the header shows
+  them: "Online · KXQM · Surge · Shuffle · Draft · 5+3", Draft from the first draft on).
 - **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, seed: CODE + '/' + g,
-  pw})` with the code's options (every game of a code keeps them) and each player's powers on the side they play in it.
-  So a shuffled start is fresh in each game, and two pages that start the same new game at once hold the same state. A
-  host whose code was taken starts its game again under the new code if nobody has acted in it yet.
+  pw})` with the code's options (every game of a code keeps them) and each player's last picks on the side they play in
+  it (none before a draft; a draft is that start with no `pw`). So a shuffled start is fresh in each game, and two pages
+  that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again
+  under the new code if nobody has acted in it yet.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
   L, O or numbers — check the code"), publishes `{pc:{v:5, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
@@ -540,8 +546,11 @@ neither, the online pane says why and how to get access.
   - a claim of the win on this page's time (`flag` of this page's side, published by the opponent) at `s + 1`, or at
     `s + 2` after an action of the opponent's, only as Clocks below allows;
   - a new game from the opponent (`g + 1` or `+ 2`): exactly game `g'` as both pages start it (Creating: the same options,
-    the shuffle of `CODE/g'`, each player's powers on their new side) at `s = 0`, or at most an action and a resignation
-    of the opponent's side after it. A timed game without `clk` is never taken.
+    the shuffle of `CODE/g'`, each player's last picks on their new side) at `s = 0`, or at most an action and a
+    resignation of the opponent's side after it; or a new draft (`pre`), exactly that start with no powers, at `s = 0`.
+    A timed game without `clk` is never taken;
+  - in a draft (Power draft below): the opponent's picks (`dr`, `ready`) at the same `g`, and from the host only, the
+    game it builds at `g + 1`.
   Anything else is ignored: a board its actions don't reach, a move or resignation for this page's side (whatever side
   the update claims), two moves at once, a counter that jumps, a newer game that isn't that start (other options, another
   shuffle, not a start). To animate and log an action, find the legal action from the current state whose result matches
@@ -559,14 +568,18 @@ neither, the online pane says why and how to get access.
   - A claim crossed with a move or the resignation of the side it was made against: the claim gives way ("Your claim of
     the win wasn't played — it crossed with Bo's move", "… with Bo's resignation"). A claim and the claimed page's own
     time-out are the same state.
+  - A new game and a new draft started at once (Rematch and Re-draft, the same `g`), or two new games that differ: the
+    host's stands, also after a first action in the guest's; the guest takes it ("A new draft started — you play White
+    now"), the host ignores the guest's. (A draft is never followed by another state at its own `g`.)
   Both pages must apply the same rule, so changing it needs a new `v`.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
 - **Rematch**: `g+1`, `s=0`, game `g+1` as both pages start it (the same options, a fresh shuffle from `CODE/g+1`, each
-  player's powers kept on their new side); the sender swaps sides, and the receiver, on seeing the higher `g`, takes the
+  player's picks kept on their new side); the sender swaps sides, and the receiver, on seeing the higher `g`, takes the
   side opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped
   once, so they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game)
-  and notes "A new game started — you play Black now".
+  and notes "A new game started — you play Black now". In a drafted code a finished game also offers **Re-draft**: a new
+  draft at `g+1` instead (sides swapped the same way; "A new draft started — you play Black now").
 - **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written,
   and the seat is marked left in the ring. The warning says the seat can be taken back from this browser with the code,
   while the friend or the saved game still has the game.
@@ -598,6 +611,31 @@ neither, the online pane says why and how to get access.
   clock plays on; its next action crosses the claim, which gives way (Ties).
 - **Reload**: the save keeps the clocks (`clock: {w, b, at}`, as in §3), so a reloaded page goes on from where its clocks
   were, the time it was closed included; a page whose own clock ran out meanwhile calls its time-out when it opens.
+
+### Power draft (a code created with the Power draft switch on)
+- **The draft**: game `g` with `pre: true`: its `st` is the start of the code's game `g` with no `pw` (the options and the
+  shuffled setup, `s = 0`). An update with `pre` whose state isn't such a start (`E.isStart`, no `pw`, `s = 0`) is ignored.
+  Nobody can act, resign or start a new game in a draft; the clocks don't run.
+- **Picking**: each player picks on their own screen in the draft panel ("Choose your powers", "Bo picks on their own
+  screen; the game starts once you have both chosen.", **Ready**; Cancel or Esc closes it, and the status line's **Choose
+  your powers** button opens it again). The player's last picks are preselected (`settings.picks.you`, which Ready
+  updates). A guest seated into a draft gets the panel at once; so does a player who presses Re-draft. Ready publishes
+  `dr` (one letter per P N B R Q K, `A` standard, `B` draft) with `ready: true`, signed with the rest; a choice is final for
+  that draft. The status reads "Choose your powers" / "Waiting for Bo to choose" / "Waiting for Ada to start the game",
+  under it "Bo is choosing their powers" or "Bo has chosen"; a host still waiting for a friend: "You can choose your powers
+  meanwhile" / "Your powers are chosen". A tap on the board: "Choose your powers first" / "Waiting for Bo to choose".
+- **The game**: once the host's page has both players ready (its own and the guest's published `dr`), it builds game
+  `g + 1`: the draft's start with `opt.pw = {host's side: host's dr, guest's side: guest's dr}` (no `pw` if both are all
+  `A`), `s = 0`, and publishes and saves it; both pages note "You have both chosen — the game starts". The guest takes a
+  game at `g + 1` from the host only while it is ready itself, and only if it is exactly the draft's start with the
+  guest's own picks on its side and the host's on the host's (as the host published them, when the guest saw them), with
+  at most an action and a resignation of the host's after it. Another tab of a seat takes its picks and the game as its own.
+- **Saved games** hold one seat's `dr` at a time: a page that is ready in a draft writes the saved game again whenever it
+  holds the draft without its own picks (unless it is the host and has the guest's: it builds instead), so both picks
+  meet there even without the live room.
+- **Rematch** keeps each player's picks on their new side (game `g + 1` as both pages start it); **Re-draft** starts a
+  new draft. A save keeps the draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`), so a reload in a draft
+  carries on.
 
 ### Connection trouble
 - `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.
