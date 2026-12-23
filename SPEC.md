@@ -266,6 +266,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Convert = cyan ring pulses from the bishop to the pawn and the pawn cross-fades from enemy colours to yours; Cannon = beam from rook to target and a burst;
   Pierce = cyan lance from the queen through the screen piece to the target, then the queen slides onto the target with a burst;
   Revive = a cyan ring travels from the king to the target square and the revived piece fades in there.
+  Draft powers: Sidestep and Step slide with a streak; Phase runs a lance; Vault hops over the jumped piece in an arc with
+  that square framed; Rampage travels by way of its middle square, marked with a node; Blink fades the king out and back
+  in with rings; a capture bursts.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
@@ -274,7 +277,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 ### Layout
 - Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
   moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
-  switcher, Flip, Undo (bot/local only), Resign.
+  switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
+  "Medium bot · Surge · Shuffle · Draft · 5+3", "Two players · 3+2" (options in that order, from the state's `opt`); on
+  phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -331,7 +336,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     hints"); in the desktop version a win against the bot adds why no achievement comes ("Result 1–0 · with hints, so the
     win earns no achievement").
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
-  cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
+  cost pips, name and rule — then "Draft powers", the six draft powers' cards with a line on how the draft works, plus a
+  short "Power meter", "Winning" and "Game modes" explainer (one item per mode). Full width, as finished as the top. The
+  meter explainer's capture sentence names the draft powers that capture (Step, Phase, Vault, Rampage) and those that
+  take nothing (Sidestep, Blink).
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
   power or moving; no picker carries over to a new game.
 - Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
@@ -340,6 +348,36 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
+- **Game options** (MODES.md), a group under Play the bot and Two players: switches "Power Surge" ("Each normal move earns 2
+  power instead of 1, and both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the
+  same for both sides. No castling.") and "Power draft" ("Before each game, choose each piece’s power: its standard one or a
+  draft one."), and "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every action."). The
+  switches are checkboxes with `role="switch"`. The choices are remembered and take effect when a game starts from the
+  dialog; New game and Play again keep the game's options, with a fresh shuffle (and draft) each time. A Surge game's
+  first-turn hint and not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
+- **Clocks**: in a timed game each player panel shows that side's time left after its meter: `m:ss`, with tenths under
+  10 s ("0:09.7"); the running clock has a brass frame, and under 20 s its digits (and its frame, while running) turn red.
+  It is a `role="timer"` with no live region: screen readers read a hidden line ("White’s clock: 3 minutes, running").
+  The side to move's clock runs from the start of the game, the bot's thinking included, and the mover gets the increment
+  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open, and once the game
+  is over. A clock reaching 0 ends the game with `E.flag`: "You ran out of time — Medium bot wins", "Medium bot ran out of
+  time — you win", "Black ran out of time — White wins", or a draw against a lone king ("White ran out of time — a draw, as
+  Black has only its king", "You ran out of time — a draw, as the bot has only its king"). An action that arrives after
+  the time ran out flags instead. A page coming back into view brings its clocks up to date at once.
+- **Power draft**: with the switch on, every new game opens the draft panel (a focus-trapped modal) before it starts: for
+  each piece type a radio row of its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or
+  stacked on phones, with "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
+  ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
+  same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
+  who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**).
+  Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
+  ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
+  powers"), the Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
+  its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
+  black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
+  empty, Vault target, jumping over a2") and a Rampage's middle square ("…, Rampage target, by way of d4"), which the
+  board also marks under the pointer or focus. Solve bends a Rampage's arrow at its middle square, like a Leap's, and its
+  reasons name them ("jumps over a2 and takes the …", "takes the … by way of d4", "passes over pieces and takes the …").
 - The page opens mid-use: a fresh game vs the Medium bot with you as White (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
@@ -352,9 +390,15 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
-- Undo: vs bot takes back to your previous turn; local takes back one action. Keep a history array of encoded states.
+- Undo: vs bot takes back to your previous turn; local takes back one action; none in a timed game. Keep a history array of
+  encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
+  The settings hold the game options: `surge`, `shuffle`, `draft` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
+  `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
+  side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
+  moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
+  side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
 
 ## 4. Online protocol (live room + saved game)
 
