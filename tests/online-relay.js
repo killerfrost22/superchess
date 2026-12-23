@@ -803,10 +803,17 @@ async function silent() {
   // B's connections die with no event at all: B moves, no broker confirms the save
   await wait(1000);
   for (const b of brokers.values()) b.mute('B');
+  // every line under B's status from now on: the redialled link may confirm the save again within moments of the failure,
+  // quicker than a poll would see the line
+  await B.evaluate(() => {
+    const el = document.getElementById('st-sub'), seen = window.__subs = [];
+    new MutationObserver(() => seen.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
   exp = E.apply(exp, act(exp, 'move', 'b8', 'c6'));
   t0 = Date.now();
   await clickMove(B, 'b8', 'c6');
-  check(L + ': B says its move didn\'t get through (within 12 s)', await until(B, () => /couldn't save|Reconnecting/.test(document.getElementById('st-sub').textContent), null, 12000), await statusLine(B));
+  check(L + ': B says its move didn\'t get through (within 12 s)', await until(B, () => window.__subs.some((t) => /couldn't save|Reconnecting/.test(t)), null, 12000),
+    await B.evaluate(() => window.__subs.slice(-4)));
   got = await waitBoard(A, exp.b, 16000);
   check(L + ': B\'s move reaches A within 15 s (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)', got && Date.now() - t0 < 15000, await pageBoard(A));
   check(L + ': B is back to "Waiting for Ada | Playing Ada (online)"', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Ada' && document.getElementById('st-sub').textContent === 'Playing Ada (online)', null, 12000), await statusLine(B));
