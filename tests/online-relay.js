@@ -608,6 +608,44 @@ async function awayJoin() {
 }
 
 /* ======================================================================
+   The host's own link opened in a tab that plays another game, whose friend moved while the tab was away: the note
+   "You already play game X…" stays when that move arrives a moment later.
+   ====================================================================== */
+async function noteKept() {
+  const L = 'note kept', errs = [], brokers = freshBrokers();
+  const ca = await relayContext('A', brokers), cc = await relayContext('C', brokers);
+  const A2 = await ca.newPage(); watchErrors(A2, 'A2', errs); // opened first: a bot game of its own
+  await A2.goto(base);
+  const A1 = await ca.newPage(); watchErrors(A1, 'A1', errs);
+  await A1.goto(base);
+  const code = await create(A1, 'Ada');
+  if (!check(L + ': A creates game X', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cc.close(); return; }
+  await A1.click('#on-done');
+  const other = await create(A2, 'Ada'); // the second tab hosts game Y
+  await A2.click('#on-done');
+  const C = await cc.newPage(); watchErrors(C, 'C', errs);
+  await C.goto(base);
+  if (!check(L + ': Cy joins game Y', await join(C, 'Cy', other), await statusLine(C))) { noErrors(errs, L); await ca.close(); await cc.close(); return; }
+  let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
+  await clickMove(A2, 'e2', 'e4');
+  await waitBoard(C, exp.b);
+  await A2.goto('about:blank'); // the tab goes; Cy answers meanwhile
+  exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+  await clickMove(C, 'e7', 'e5');
+  await wait(1500);
+  await A2.goto(base + '?join=' + code); // back, with the link to game X
+  const said = hostSaid(code);
+  check(L + ': Cy\'s e5 arrives', await waitBoard(A2, exp.b, 12000), await pageBoard(A2));
+  await wait(1000);
+  check(L + ': and the note about game ' + code + ' is still in view', (await shown(A2, '#st-sub')).startsWith(said), await statusLine(A2));
+  exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
+  await clickMove(A2, 'g1', 'f3');
+  check(L + ': once Ada moves, it goes', await until(A2, (s) => !document.getElementById('st-sub').textContent.startsWith(s), said, 3000), await statusLine(A2));
+  noErrors(errs, L);
+  await ca.close(); await cc.close();
+}
+
+/* ======================================================================
    Both players leave in turn mid-game: Ada closes her tab, Bo moves and closes his, Ada opens the game again. Her page
    is a move behind the saved game; it must read that before it saves, or Bo's move is gone. Opened on a network that
    reaches no broker, the page still shows its game, and saves the next move once a broker answers.
@@ -863,7 +901,7 @@ async function file() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch();
-  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, bothleave: bothLeave, split, drop, silent, blocked, deadlinks: deadLinks, file };
+  const cases = { play, invite, ownlink: ownLink, linkrace: linkRace, comeback: comeBack, awayjoin: awayJoin, bothleave: bothLeave, notekept: noteKept, split, drop, silent, blocked, deadlinks: deadLinks, file };
   try {
     for (const [name, fn] of Object.entries(cases)) {
       if (ONLY.length && !ONLY.includes(name)) continue;

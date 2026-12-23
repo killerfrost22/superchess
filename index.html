@@ -2254,7 +2254,7 @@ let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
    whole), and the status line's words for it */
-const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, tip: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', flipTimer: 0, lastPw: { w: -1, b: -1 } };
+const ui = { sel: -1, tgt: null, aim: -1, tgMap: new Map(), promo: null, tip: null, thinking: false, job: 0, focus: -1, orient: 'w', flash: '', flashKey: '', flashTimer: 0, note: '', noteKeep: false, flipTimer: 0, lastPw: { w: -1, b: -1 } };
 const bgCells = [];
 const hitCells = [];
 const moveMap = new Map();
@@ -3125,8 +3125,8 @@ function flash(msg) {
   renderStatus();
 }
 /* a note under the status about what just happened to the board (an action of ours that crossed the other page's); it
-   stays until the board changes */
-function setNote(msg) { ui.note = msg; renderStatus(); }
+   stays until the board changes, or with `keep` until this player acts (the other player's moves leave it) */
+function setNote(msg, keep) { ui.note = msg; ui.noteKeep = !!keep; renderStatus(); }
 function viewerSide() {
   if (G.mode === 'bot') return humanSide();
   if (G.mode === 'online') return ON.side || 'w';
@@ -4456,9 +4456,11 @@ function adopt(stNew, animate) {
   cancelBot();
   closePromo(true);
   ui.sel = -1; ui.tgt = null;
+  const kept = ui.noteKeep && ui.note;
   if (act) pushState(stNew);
   else if (animate && before && stNew.end && stateKey(stNew) === stateKey(before)) pushState(stNew);
   else setHistory([stNew]);
+  if (kept) ui.note = kept;
   save();
   render({ action: act });
 }
@@ -5135,7 +5137,7 @@ async function openInvite() {
     const said = elsewhereText(code, role);
     // a tab with an online game of its own shows that game in the pane, not the form (and closes the dialog once its friend
     // turns up): say it in the status line, under the board
-    if (G.mode === 'online' && ON.code) { setNote(said); return; }
+    if (G.mode === 'online' && ON.code) { setNote(said, true); return; } // (a move of that game may be on its way)
     openModeDialog();
     showPane('online');
     D.optCode.value = '';

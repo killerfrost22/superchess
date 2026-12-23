@@ -455,7 +455,8 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   and lock the friend out. For the host's seat it says "You already play game KXQM in another tab of this browser. The
   link is for your friend; if they use this browser too, they can type the code.", for a guest's "Game KXQM is already
   open in another tab of this browser."; in the pane, or in the status line under the board if this tab has an online
-  game of its own (its pane shows that game). This tab's game stays. Join with a code the link filled in checks again,
+  game of its own (its pane shows that game; the line stays through that game's moves from the other player, until this
+  player acts). This tab's game stays. Join with a code the link filled in checks again,
   since the host's tab may have come back since the link opened. A typed code is never refused this way, so a friend who
   shares the browser can still join. The help line reads "Send your friend the code or the link. They can join now or
   later." It shows with the form and for a host still waiting for a friend, never for a guest or once the friend is there.
