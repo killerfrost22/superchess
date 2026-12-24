@@ -515,8 +515,11 @@ async function draftDoc() {
   const g2 = withPw(startOf(code, 1, {}), { w: 'BABABA', b: 'ABABAB' });
   check(L + ': both picks meet in the saved game: game 2 built and taken', await onG(B, 2) && E.encode(await last(B)) === E.encode(g2) && E.encode(await last(A)) === E.encode(g2),
     [await status(A), await status(B)]);
+  // a ready guest's last write of the draft may land after the host's game 2, which the host then writes again: the saved
+  // game settles on game 2
+  const settled = await until(A, (c) => { const d = window.__mock.dbPeek('games/' + c); return !!d && d.g === 2 && !('pre' in d) && !('dr' in d); }, code, 8000);
   const d = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
-  check(L + ': the saved game holds game 2, no draft fields', d && d.g === 2 && !('pre' in d) && !('dr' in d) && d.st === E.encode(g2), d && { g: d.g, pre: d.pre });
+  check(L + ': the saved game settles on game 2, no draft fields', settled && d.st === E.encode(g2), d && { g: d.g, pre: d.pre });
   await mv(A, B, g2, 'e2', 'e4', L);
   await noErrors(errs, [A, B], L);
   await closeAll();
