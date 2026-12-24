@@ -178,6 +178,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 /* the other side's piece whose power the card shows (a drafted game) */
 .bg i.peek::after{box-shadow:inset 0 0 0 3px var(--brass),inset 0 0 0 5px rgb(40 14 0 / .35)}
 .bg i.chk::after{background:radial-gradient(circle at 50% 56%,rgb(255 80 80 / .95) 0,rgb(230 28 52 / .72) 34%,rgb(200 20 40 / 0) 74%)}
+/* King of the hill: a brass frame round the four centre squares, dark-edged so it shows on ivory and walnut alike */
+.hill{position:absolute;left:37.5%;top:37.5%;width:25%;height:25%;box-sizing:border-box;border:3px solid var(--brass);border-radius:3px;box-shadow:0 0 0 1px rgb(40 4 10 / .7),inset 0 0 0 1px rgb(40 4 10 / .7),inset 0 0 16px rgb(236 196 96 / .3);pointer-events:none}
 .sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgb(255 248 230 / .16),transparent 45%,rgb(40 14 0 / .12))}
 .pieces{position:absolute;inset:0;z-index:2;pointer-events:none}
 .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;transition:transform .18s cubic-bezier(.3,.7,.3,1),opacity .22s ease;will-change:transform}
@@ -566,6 +568,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
   .bg i.peek::after{box-shadow:none;outline:3px dotted LinkText;outline-offset:-6px}
+  .hill{border-color:CanvasText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
   .dd-card::before{border:2px solid CanvasText}
   .dd-opt input:checked+.dd-card{border:3px solid Highlight}
   .dd-opt input:checked+.dd-card::before{background:Highlight}
@@ -649,6 +652,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="bevel">
           <div class="board" id="board" role="group" aria-label="Chess board. Arrow keys move between squares, Enter selects.">
             <div class="bg" id="bg" aria-hidden="true"></div>
+            <div class="hill" id="hill" aria-hidden="true" hidden></div>
             <div class="sheen" aria-hidden="true"></div>
             <div class="pieces" id="pieces" aria-hidden="true"></div>
             <div class="hit" id="hit"></div>
@@ -765,6 +769,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
+            <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -818,6 +823,10 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="sw">
           <label class="switch"><span>Power draft</span><input type="checkbox" role="switch" id="opt-draft" aria-describedby="opt-draft-d"></label>
           <p class="sw-d" id="opt-draft-d">Before each game, choose each piece’s power: its standard one or a draft one.</p>
+        </div>
+        <div class="sw">
+          <label class="switch"><span>King of the hill</span><input type="checkbox" role="switch" id="opt-hill" aria-describedby="opt-hill-d"></label>
+          <p class="sw-d" id="opt-hill-d">A king that reaches a centre square (d4, e4, d5 or e5) wins at once.</p>
         </div>
         <fieldset class="seg" aria-describedby="opt-clock-d"><legend>Clock</legend><div class="seg-row">
           <label><input type="radio" name="clock" value="off" checked><span>Off</span></label>
@@ -971,10 +980,13 @@ const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10
    (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
 const STD_PICKS = 'AAAAAA';
 const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
-  draft: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+  draft: false, hill: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+/* King of the hill (MODES.md I): the four centre squares, d4 e4 d5 e5 */
+const HILL = [27, 28, 35, 36];
+const hillGame = (s) => !!(s && s.opt && s.opt.hill);
 
 const D = {};
-['play', 'board', 'bg', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
+['play', 'board', 'bg', 'hill', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
   'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-drafts', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-clock', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
@@ -982,7 +994,7 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft',
+  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft', 'opt-hill',
   'pgrid-draft', 'dlg-draft', 'dd-title', 'dd-lead', 'dd-list', 'dd-std', 'dd-rand', 'dd-go', 'dd-cancel', 'dd-close'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
@@ -1171,6 +1183,7 @@ function cleanSettings(x) {
   o.shuffle = x.shuffle === true;
   if (CLOCKS[x.clock]) o.clock = x.clock;
   o.draft = x.draft === true;
+  o.hill = x.hill === true;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1623,8 +1636,9 @@ function playFx(a) {
 }
 
 /* ================= rendering ================= */
-function squareLabel(sq, p, mv, tg) {
+function squareLabel(sq, p, mv, tg, hill) {
   let t = E.name(sq) + ', ' + (p === '.' ? 'empty' : CNAME[colorOf(p)].toLowerCase() + ' ' + PNAME[U(p)]);
+  if (hill && HILL.includes(sq)) t += ', hill square';
   if (sq === ui.sel) t += ', selected';
   else if (ui.peek && sq === peekSq()) t += ', its power shown';
   if (mv.has(sq)) t += p !== '.' ? ', capture' : mv.get(sq).ep ? ', capture en passant' : ', legal move';
@@ -1687,6 +1701,8 @@ function renderBoard(o) {
   const pk = peekSq();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
+  const hill = hillGame(s);
+  D.hill.hidden = !hill;
   if (ui.focus < 0) ui.focus = ui.orient === 'w' ? 12 : 52;
   for (let i = 0; i < 64; i++) {
     const sq = sqToDisp(i);
@@ -1701,7 +1717,7 @@ function renderBoard(o) {
     b.className = cls;
     b.id = 'sq-' + E.name(sq);
     b.dataset.sq = String(sq);
-    b.setAttribute('aria-label', squareLabel(sq, p, mv, tg));
+    b.setAttribute('aria-label', squareLabel(sq, p, mv, tg, hill));
     b.tabIndex = sq === ui.focus ? 0 : -1;
   }
   // Buttons represent display cells; a rotation moves the focused square to a different button.
@@ -1819,6 +1835,7 @@ function overText(t) {
       return l + ' — a draw, as ' + (you(k) ? 'you have only your king' : (G.mode === 'bot' ? 'the bot' : name(k)) + ' has only its king');
     }
     case 'stalemate': return 'Stalemate — ' + who;
+    case 'hill': return 'King of the hill — ' + who;
     case 'fifty': return 'Draw by the 50-move rule';
     case 'material': return 'Draw — not enough material to mate';
     default: return t.result === '1/2-1/2' ? 'Draw' : 'Game over';
@@ -1886,9 +1903,14 @@ function statusInfo() {
       out.sub = why + ' · ' + out.sub;
     }
     if (G.mode === 'online') out.sub += ' · ' + onlineLine();
-    // the opponent's game-ending move (mate, stalemate, a draw) is named, as during the game
+    // the opponent's game-ending move (mate, stalemate, a draw) is named, as during the game; otherwise a king that reached
+    // the hill says where it stands
     const said = playedLine();
     if (said) out.sub = said + ' · ' + out.sub;
+    else if (t.reason === 'hill') {
+      const win = t.result === '1-0' ? 'w' : 'b';
+      out.sub = CNAME[win] + '’s king reached ' + E.name(s.b.indexOf(win === 'w' ? 'K' : 'k')) + ' · ' + out.sub;
+    }
     if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
@@ -2206,7 +2228,8 @@ function renderLog() {
 function optSummary(opt) {
   if (!opt) return '';
   const c = opt.clock;
-  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (opt.hill ? ' · Hill' : '') +
+    (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
   const t = st();
@@ -2419,18 +2442,12 @@ function doUndo() {
 /* the options of a new game (MODES.md H): from the settings (a game started from the mode dialog), else the current
    game's (New game, Play again); a shuffled start is shuffled afresh each time */
 function gameOpts(fromSettings) {
-  const o = {};
-  if (fromSettings) {
-    const set = G.settings;
-    if (set.surge) o.surge = true;
-    if (set.shuffle) o.shuffle = true;
-    if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
-  } else {
-    const opt = cur() && cur().opt;
-    if (opt && opt.surge) o.surge = true;
-    if (opt && opt.shuffle) o.shuffle = true;
-    if (opt && opt.clock) o.clock = { base: opt.clock.base, inc: opt.clock.inc };
-  }
+  if (!fromSettings) return optsOf(cur());
+  const set = G.settings, o = {};
+  if (set.surge) o.surge = true;
+  if (set.shuffle) o.shuffle = true;
+  if (set.hill) o.hill = true;
+  if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
   return o;
 }
 /* New game and Play again (and the mode dialog's settings): with the power draft on, the draft panel comes first and the
@@ -2887,11 +2904,15 @@ function winnable(s, by) {
   }
   return won;
 }
-/* A quiet action's most telling reason that the board can vouch for, in this order: it saves the piece that moves, or
-   protects another, from being lost; it attacks pieces the other side would lose; it puts a pawn a step from promoting.
-   '' if none. Only one, so that a guard or how the game stands can follow: a quiet action can still give something away. */
+/* King of the hill: the side to move in x can put its king on the hill now */
+const hillNext = (x) => E.legalActions(x).some((r) => (r.t === 'move' || r.t === 'blink') && HILL.includes(r.to) && U(x.b[r.from]) === 'K');
+/* A quiet action's most telling reason that the board can vouch for, in this order: in a King of the hill game, it lets its
+   king reach the hill next turn; it saves the piece that moves, or protects another, from being lost; it attacks pieces the
+   other side would lose; it puts a pawn a step from promoting. '' if none. Only one, so that a guard or how the game stands
+   can follow: a quiet action can still give something away. */
 function quietReason(s, a, after) {
   const me = s.turn;
+  if (hillGame(s) && hillNext(passTurn(after)) && !hillNext(s)) return 'threatens to reach the hill';
   const what = (q) => 'the ' + PNAME[U(s.b[q])] + ' on ' + E.name(q);
   const dearest = (x, y) => VAL[U(s.b[y])] - VAL[U(s.b[x])];
   // what the other side could win if this side passed, and what it can after
@@ -2933,6 +2954,7 @@ function reasons(s, a, info) {
   let told = true; // the rules or the search have said how the game goes from here
   if (end.reason === 'checkmate') does.push('checkmate');
   else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
+  else if (end.reason === 'hill') does.push('your king reaches the hill, so this wins');
   else if (end.over) does.push('ends the game in a draw');
   else {
     if (legalActions().length === 1) does.push('your only legal action');
@@ -2947,6 +2969,8 @@ function reasons(s, a, info) {
     else if (a.cap) does.push(a.ep ? 'takes the pawn en passant' : 'takes the ' + hit);
     if (a.promo) does.push('promotes to a ' + PNAME[a.promo]);
     if (st().check) does.push('gets out of check');
+    // King of the hill: the other king could have reached it next turn, had this side passed, and now can't
+    if (hillGame(s) && hillNext(passed(s, after)) && !hillNext(after)) does.push('keeps the ' + CNAME[after.turn].toLowerCase() + ' king off the hill');
     if (end.check) does.push('gives check');
     if (a.castle) does.push('castles, sheltering the king');
     if (!does.length) { const why = quietReason(s, a, after); if (why) does.push(why); }
@@ -4459,12 +4483,14 @@ function builtFrom(c, k, sNew) {
   try { g0 = withPw(cur(), { [ON.side]: ON.dr, [c.side]: ON.oppReady ? ON.oppDr : pwOf(sNew)[c.side] }); } catch (x) { return false; }
   return c.s === 0 ? E.encode(g0) === k : follows(g0, k, c.side, c.s);
 }
-/* the options of state s that every game of its code keeps: newGame's surge, shuffle and clock */
+/* the options of state s that every game of its code keeps (and New game and Play again keep): newGame's surge, shuffle,
+   clock and hill */
 function optsOf(s) {
   const opt = s && s.opt, o = {};
   if (opt && opt.surge) o.surge = true;
   if (opt && opt.shuffle) o.shuffle = true;
   if (opt && opt.clock) o.clock = { base: opt.clock.base, inc: opt.clock.inc };
+  if (opt && opt.hill) o.hill = true;
   return o;
 }
 /* each side's powers in state s, one letter per piece type P N B R Q K (A standard, B draft) */
@@ -5235,6 +5261,7 @@ function openModeDialog() {
   D.optSurge.checked = !!set.surge;
   D.optShuffle.checked = !!set.shuffle;
   D.optDraft.checked = !!set.draft;
+  D.optHill.checked = !!set.hill;
   for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
@@ -5413,6 +5440,7 @@ function bindEvents() {
       const clock = radioVal('clock', 'off');
       set.clock = CLOCKS[clock] ? clock : 'off';
       set.draft = D.optDraft.checked;
+      set.hill = D.optHill.checked;
       set.flipped = false;
       closeDialog();
       const go = (picks) => {
@@ -5449,6 +5477,7 @@ function bindEvents() {
     const clock = radioVal('clock', 'off');
     set.clock = CLOCKS[clock] ? clock : 'off';
     set.draft = D.optDraft.checked;
+    set.hill = D.optHill.checked;
     createOnline(set.hostSide);
   })));
   D.onJoin.addEventListener('click', () => {

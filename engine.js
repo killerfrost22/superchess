@@ -7,8 +7,9 @@ function PowerChess() {
    * ================================================================ */
 
   // Rules version 3: a turn spent on a power earns no power; the King's Revive replaces v2's Royal swap.
-  // Game options (MODES.md, rules version 4, engine part): state.opt carries Power Surge, Shuffle start, the clock and
-  // the power draft (opt.pw: one letter per piece type P N B R Q K and side, A = the standard power, B = the draft one).
+  // Game options (MODES.md, rules version 4, engine part): state.opt carries Power Surge, Shuffle start, the clock, King of
+  // the hill (opt.hill) and the power draft (opt.pw: one letter per piece type P N B R Q K and side, A = the standard
+  // power, B = the draft one).
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
   var MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP,   // Revive takes a full meter
@@ -113,6 +114,22 @@ function PowerChess() {
     }
   })();
 
+  // King of the hill (state.opt.hill): the hill's four squares, and each square's king distance to the nearest of them
+  var HILLSQ = [27, 28, 35, 36];   // d4 e4 d5 e5
+  var HILLD = new Int8Array(64);
+  (function () {
+    for (var sq = 0; sq < 64; sq++) {
+      var f = sq & 7, r = sq >> 3, df = f < 3 ? 3 - f : f > 4 ? f - 4 : 0, dr = r < 3 ? 3 - r : r > 4 ? r - 4 : 0;
+      HILLD[sq] = df > dr ? df : dr;
+    }
+  })();
+  function cheb(a, b) {
+    var df = (a & 7) - (b & 7), dr = (a >> 3) - (b >> 3);
+    if (df < 0) df = -df;
+    if (dr < 0) dr = -dr;
+    return df > dr ? df : dr;
+  }
+
   // castling-rights masks (K=1 Q=2 k=4 q=8)
   var CSM = new Int8Array(64);
   (function () {
@@ -135,6 +152,7 @@ function PowerChess() {
   var side = 0, cs = 0, ep = -1, half = 0, ply = 0;
   var pw = [0, 0];
   var surge = 0;                  // Power Surge (state.opt.surge): a normal move earns +2 instead of +1
+  var hill = 0;                   // King of the hill (state.opt.hill): a king on a centre square wins
   var ksq = [4, 60];
   var DEAD = new Int8Array(16);   // captured pieces by piece code: what a Revive can bring back
   var hlo = 0, hhi = 0;
@@ -673,8 +691,10 @@ function PowerChess() {
     return hasLegal();
   }
 
-  // K v K, K+B v K, K+N v K (exits early on a normal board, so the search can call it at every node)
+  // K v K, K+B v K, K+N v K (exits early on a normal board, so the search can call it at every node). Never in a King of
+  // the hill game, where a lone king can still win.
   function insufficient() {
+    if (hill) return false;
     var n = 0;
     for (var sq = 0; sq < 64; sq++) {
       var t = bd[sq] & 7;
@@ -682,6 +702,41 @@ function PowerChess() {
       if (t === 1 || t === 4 || t === 5 || ++n > 1) return false;
     }
     return true;
+  }
+
+  /* ---------------- King of the hill (MODES.md I) ---------------- */
+  // the side that has just acted has its king on the hill, so it has won
+  function hillWon() { return hill !== 0 && HILLD[ksq[side ^ 1]] === 0; }
+
+  // Can the side to move put its king on the hill now? A step onto a hill square that is empty or holds an enemy piece
+  // other than the king, or with the draft a Blink onto an empty one; never into check (tried with make/unmake, so pins
+  // and checks count). The caller has checked `hill`.
+  function hillReach() {
+    var s = side, k = ksq[s], blink = (DRAFT[s] & 64) !== 0 && pw[s] >= 2, i, h, q, d, m, ok;
+    if (HILLD[k] > (blink ? 2 : 1)) return false;
+    for (i = 0; i < 4; i++) {
+      h = HILLSQ[i]; q = bd[h]; d = cheb(k, h);
+      if (d === 1 && (q === 0 || ((q >> 3) !== s && (q & 7) !== 6))) m = k | (h << 6);
+      else if (d === 2 && blink && q === 0) m = k | (h << 6) | (K_BLINK << KS);
+      else continue;
+      make(m); ok = !moverExposed(); unmake();
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  // For the evaluation: the hill squares side s, which has just acted (so it isn't in check, and attacked() is exact with
+  // its king in place), could put its king on next turn: a step or a Blink as in hillReach, onto a square the side to move
+  // doesn't attack.
+  function hillThreats(s) {
+    var k = ksq[s], blink = (DRAFT[s] & 64) !== 0 && pw[s] >= 2, n = 0, i, h, q, d;
+    if (HILLD[k] > (blink ? 2 : 1)) return 0;
+    for (i = 0; i < 4; i++) {
+      h = HILLSQ[i]; q = bd[h]; d = cheb(k, h);
+      if (d === 1 ? q !== 0 && ((q >> 3) === s || (q & 7) === 6) : d !== 2 || !blink || q !== 0) continue;
+      if (!attacked(h, s ^ 1)) n++;
+    }
+    return n;
   }
 
   /* ---------------- state <-> internal ---------------- */
@@ -716,6 +771,7 @@ function PowerChess() {
     side = st.turn === 'b' ? 1 : 0;
     pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
     surge = st.opt && st.opt.surge ? 1 : 0;
+    hill = st.opt && st.opt.hill ? 1 : 0;
     DRAFT[0] = draftBits(st.opt && st.opt.pw && st.opt.pw.w);
     DRAFT[1] = draftBits(st.opt && st.opt.pw && st.opt.pw.b);
     cs = csBits(st.cs);
@@ -745,14 +801,16 @@ function PowerChess() {
    * A state carries `opt` only when some option is on, so a standard game's state, and its encoding, are exactly
    * what rules version 3 had. normOpt() returns a fresh, normalised copy, or null for the defaults. */
   var STD_BACK = 'RNBQKBNR', STD_PW = 'AAAAAA';
-  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B
+  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B; opt.hill is there only
+  // when on
   function normOpt(o) {
     if (!o || typeof o !== 'object') return null;
     var clock = o.clock && typeof o.clock === 'object' ? { base: o.clock.base, inc: o.clock.inc } : null;
     var p = o.pw && typeof o.pw === 'object' ? o.pw : null;
     var pwOn = !!p && ((typeof p.w === 'string' && p.w.indexOf('B') >= 0) || (typeof p.b === 'string' && p.b.indexOf('B') >= 0));
-    if (!o.surge && !o.shuffle && !clock && !pwOn) return null;
+    if (!o.surge && !o.shuffle && !clock && !pwOn && !o.hill) return null;
     var r = { surge: !!o.surge, shuffle: !!o.shuffle, clock: clock };
+    if (o.hill) r.hill = true;
     if (pwOn) r.pw = { w: typeof p.w === 'string' ? p.w : STD_PW, b: typeof p.b === 'string' ? p.b : STD_PW };
     return r;
   }
@@ -1020,6 +1078,9 @@ function PowerChess() {
     }
   })();
   var MOPC = 24, MOPK = 10, MOPM = 10;   // per step of centre distance / king closeness / squares taken away
+  // King of the hill: a king one or two steps from the hill (HILLW by distance), and the side that has just acted when its
+  // king could reach one or more hill squares next turn (HILLT by how many)
+  var HILLW = [0, 40, 15, 0], HILLT = [0, 90, 240, 240, 240];
 
   function shield(s) {
     var k = ksq[s], f = k & 7, r = k >> 3, pawn = s ? 9 : 1, dir = s ? -8 : 8, sc = 0;
@@ -1053,7 +1114,7 @@ function PowerChess() {
         else if (t === 3) { if (pc === 3) b0++; else b1++; }
       }
     }
-    if (n === 0 || (n === 1 && heavy === 0)) return 0;
+    if (!hill && (n === 0 || (n === 1 && heavy === 0))) return 0;   // a lone king can still win on the hill
     if (ph > 24) ph = 24;
     var sc = ((mg * ph + eg * (24 - ph)) / 24) | 0;
     if (b0 >= 2) sc += 30;
@@ -1075,6 +1136,10 @@ function PowerChess() {
       bd[wk] = wpc;
       var mu = MOPC * CMD[wk] + MOPK * (14 - kd) + MOPM * (8 - free);
       sc += up === 0 ? mu : -mu;
+    }
+    if (hill) {
+      var hw = HILLW[HILLD[ksq[0]]] - HILLW[HILLD[ksq[1]]], ht = HILLT[hillThreats(side ^ 1)];
+      sc += hw + (side === 0 ? -ht : ht);
     }
     if (half > 0) sc = (sc * (200 - (half > 100 ? 100 : half)) / 200) | 0;  // progress matters as the 50-move draw nears
     return side === 0 ? sc : -sc;
@@ -1109,6 +1174,8 @@ function PowerChess() {
       var m = MB[i];
       if (m === ttm) { SB[i] = 30000000; continue; }
       var kind = kindOf(m), to = (m >> 6) & 63, from = m & 63, promo = promoOf(m), sc, v;
+      // King of the hill: the king's step or Blink onto the hill wins at once
+      if (hill && HILLD[to] === 0 && (kind === K_MOVE || kind === K_BLINK) && (bd[from] & 7) === 6) { SB[i] = 29000000; continue; }
       if (kind === K_MOVE) {
         v = flagOf(m) === F_EP ? 1 : (bd[to] & 7);
         if (v) sc = 20000000 + VAL[v] * 16 - (bd[from] & 7) + (promo === 5 ? 8000 : 0);
@@ -1159,6 +1226,11 @@ function PowerChess() {
   function qsearch(alpha, beta, pl, qd) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
+    // King of the hill: the side that has just acted is on it, or the side to move gets there now
+    if (hill) {
+      if (hillWon()) return -MATE + pl;
+      if (hillReach()) return MATE - pl - 1;
+    }
     var stand = evaluate();
     if (stand >= beta || pl >= MAXPLY - 4) return stand;
     if (stand > alpha) alpha = stand;
@@ -1185,6 +1257,7 @@ function PowerChess() {
   function search(depth, alpha, beta, pl) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
+    if (hill && HILLD[ksq[side ^ 1]] === 0) return -MATE + pl;   // King of the hill: the side that has just acted is on it
     var us = side, them = us ^ 1;
     var inChk = attacked(ksq[us], them);
     if (inChk && pl < MAXPLY - 8) depth++;
@@ -1393,11 +1466,12 @@ function PowerChess() {
   var FWK = new Int32Array(16);                         // per ply from the root: the last refutation / win found there
   var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline
 
-  // the side to move has lost: it has no legal action (mobile() is exact only when not in check)
-  function noAction() { return attacked(ksq[side], side ^ 1) ? !hasLegal() : !mobile(); }
+  // the side to move has lost: the other side's king reached the hill, or it has no legal action (mobile() is exact only
+  // when not in check)
+  function noAction() { return hillWon() || (attacked(ksq[side], side ^ 1) ? !hasLegal() : !mobile()); }
   function drawn() { return half >= 100 || insufficient(); }
-  // the loaded position is over: no legal action, or a draw
-  function fwOver() { return !hasLegal() || drawn(); }
+  // the loaded position is over: a king on the hill, no legal action, or a draw
+  function fwOver() { return (hill !== 0 && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) || !hasLegal() || drawn(); }
 
   // the attacker to move with k actions left: does one of them force the win?
   function fwAtt(k, pl) {
@@ -1589,13 +1663,13 @@ function PowerChess() {
     return r * 8 + f;
   }
 
-  // newGame(opts?): opts = { surge, shuffle, seed, pw, clock: null | {base, inc} } (MODES.md A-E). No opts: the standard
-  // game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or {P: 'sidestep', ...}.
+  // newGame(opts?): opts = { surge, shuffle, seed, pw, hill, clock: null | {base, inc} } (MODES.md A-E, I). No opts: the
+  // standard game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or {P: 'sidestep', ...}.
   function newGame(opts) {
     var pwIn = opts && opts.pw !== undefined && opts.pw !== null ? opts.pw : null;
     if (pwIn !== null && (typeof pwIn !== 'object' || Array.isArray(pwIn))) throw new Error('PowerChess: bad pw');
     var opt = normOpt(opts && {
-      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock,
+      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock, hill: opts.hill,
       pw: pwIn ? { w: pwLetters(pwIn.w), b: pwLetters(pwIn.b) } : null
     });
     var back = STD_BACK;
@@ -1671,6 +1745,10 @@ function PowerChess() {
     load(st);
     var check = attacked(ksq[side], side ^ 1);
     if (st.end) return { over: true, result: st.end.result, reason: st.end.reason === 'time' ? 'time' : 'resign', check: check };
+    // King of the hill: a king on it has won for its side (it got there by its own action), before anything else
+    if (hill && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) {
+      return { over: true, result: HILLD[ksq[0]] === 0 ? '1-0' : '0-1', reason: 'hill', check: check };
+    }
     if (!hasLegal()) {
       // the side to move loses: checkmate, or stalemate (a win for the side that delivered it since v2)
       return { over: true, result: side ? '1-0' : '0-1', reason: check ? 'checkmate' : 'stalemate', check: check };
@@ -1727,12 +1805,14 @@ function PowerChess() {
   }
 
   // flag(state, side): side's clock ran out (MODES.md E). It loses, unless the other side has only its king: then a draw.
+  // In a King of the hill game a lone king can still win, so it loses then too.
   function flag(st, s) {
     var who = s === undefined || s === null ? st.turn : (s === 'b' || s === 1 ? 'b' : 'w');
     var other = who === 'w' ? /[pnbrq]/ : /[PNBRQ]/;
     var n = cloneState(st);
     n.ply = st.ply + 1;
-    n.end = { result: !other.test(st.b) ? '1/2-1/2' : who === 'w' ? '0-1' : '1-0', reason: 'time' };
+    var lone = !other.test(st.b) && !(st.opt && st.opt.hill);
+    n.end = { result: lone ? '1/2-1/2' : who === 'w' ? '0-1' : '1-0', reason: 'time' };
     return n;
   }
 
@@ -1822,11 +1902,11 @@ function PowerChess() {
     } else if (!isInt(a.target, 0, 63)) return false;
     return true;
   }
-  // state.opt: booleans surge / shuffle, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b} of 6 A/B letters each;
-  // nothing else
+  // state.opt: booleans surge / shuffle / hill, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b} of 6 A/B letters
+  // each; nothing else
   function validOpt(o) {
     if (typeof o !== 'object' || Array.isArray(o)) return false;
-    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'pw'].indexOf(k) < 0) return false;
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'hill', 'pw'].indexOf(k) < 0) return false;
     if (o.pw !== undefined && o.pw !== null) {
       if (typeof o.pw !== 'object' || Array.isArray(o.pw)) return false;
       for (k in o.pw) if (Object.prototype.hasOwnProperty.call(o.pw, k) && k !== 'w' && k !== 'b') return false;
@@ -1834,6 +1914,7 @@ function PowerChess() {
     }
     if (o.surge !== undefined && typeof o.surge !== 'boolean') return false;
     if (o.shuffle !== undefined && typeof o.shuffle !== 'boolean') return false;
+    if (o.hill !== undefined && typeof o.hill !== 'boolean') return false;
     if (o.clock !== undefined && o.clock !== null &&
       (typeof o.clock !== 'object' || !isInt(o.clock.base, 1, 36000) || !isInt(o.clock.inc, 0, 600))) return false;
     return true;
