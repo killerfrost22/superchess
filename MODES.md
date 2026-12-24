@@ -130,12 +130,16 @@ Built as (SPEC.md §4 has every rule):
    had plus the increment, so a slow network costs the receiver, not the sender.
 4. Claim the win shows once the opponent is out of the live room and its clock has been at 0 here for more than 5 s. A
    claim counts on the claimed page only if its own clock agrees; a page that comes back after a claim too early for its
-   clock plays on, and its next action crosses the claim, which gives way. A time-out of the side to move beats the other
-   side's resignation when they cross.
+   clock plays on, and its next update crosses the claim, which gives way. A claim that comes right after an action this
+   page hasn't seen: a page that has been open takes the action alone and starts its own clock then (so a friend can't
+   idle on their own turn and then claim), and only a page reopened from its save judges it from the saved clocks, never
+   on the game's first action. A time-out of the side to move beats the other side's resignation when they cross, and
+   only a page's own last update gives way in a crossing. Online, only the preset clocks are taken from peers.
 5. Draft: the host's build at `g + 1` is taken only with exactly both players' published picks. The saved game holds one
    seat's picks at a time, and a ready page writes its picks back until the game is built, so a draft works without the
    live room too. A finished game of a drafted code also offers **Re-draft**; when a Rematch and a Re-draft cross, the
-   host's stands.
+   host's stands, and a Rematch starts with the picks of the last game actually played. A draft is accepted only in a
+   code known to be drafted.
 6. The seat ring keeps each code's options (`o`) and `draft`, so a host coming back can check the friend's game.
 
 ## G. Puzzles (separate mode)

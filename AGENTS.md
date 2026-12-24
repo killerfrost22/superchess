@@ -104,7 +104,7 @@ npx playwright install webkit     # optional: Safari's engine, for PW_BROWSER=we
 |---|---|
 | `npm run build` | Rebuild index.html from engine.js and ui.html. |
 | `npm run test:engine` | Engine-only suites: fast, no browser. |
-| `npm test` | Rebuild, then run every suite (about 8–10 minutes). Logs go to `test-results/`. Needs bash; on Windows use Git Bash or WSL. |
+| `npm test` | Rebuild, then run every suite (about 17–20 minutes). Logs go to `test-results/`. Needs bash; on Windows use Git Bash or WSL. |
 | `node tests/<suite>.js` | Run one suite. |
 
 The suites that `npm test` runs:
@@ -130,7 +130,7 @@ The suites that `npm test` runs:
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
-| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings). |
+| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), and a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition). |
 | `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped and silent connections, a network that reaches no broker, invite links, including a host opening their own, and a host coming back to its game with the code). |
 
 How the browser tests work:
@@ -236,8 +236,12 @@ partner site; keep its paths, launch options, achievements and commands in step 
   Nothing has run on a Steam Deck, with a real controller or against the real Steam.
 - **Online clocks** (SPEC.md §4 Clocks): each page trusts the other side's published time, capped at what it had plus the
   increment, so a slow network costs the receiver. A page that comes back after a claim of the win that was too early for
-  its own clock plays on, and the two pages differ until its next action crosses the claim (which gives way). A seat ring
-  saved before v:5 has no `o`, so a host coming back with it checks the friend's game against a standard start.
+  its own clock plays on, and the two pages differ until its next update crosses the claim (which gives way). A seat taken
+  back through the ring still takes both clocks from its locked opponent's `clk` (the ring checks only the options). A
+  seat ring saved before v:5 has no `o`, so a host coming back with it checks the friend's game against a standard start.
+- **Online drafts and ties**: a guest first seated at game 2 or later in a game without drafted powers can't tell whether
+  the code is drafted, so it still accepts a draft later. A page reloaded right after losing a new-game tie, before it
+  rewrites the saved game, could take its own game back (the guard is in memory only).
 - **Steam store page**: `desktop/STORE.md`, its screenshots and the trailer predate the game modes and puzzles.
 - **Ties**: only a resignation counts as a finished game in the tie-break, so a mating or drawing move that crosses a
   resignation loses the tie (SPEC.md §4). Changing the rule needs a new protocol `v`.

@@ -87,7 +87,7 @@ npm install                       # Playwright, for the browser tests
 npx playwright install chromium
 npm run build                     # rebuild index.html after editing engine.js or ui.html
 npm run test:engine               # fast engine tests, no browser
-npm test                          # everything (about 8–10 minutes)
+npm test                          # everything (about 17–20 minutes)
 ```
 
 Desktop app for Steam (Electron, offline only; not code-signed yet):
