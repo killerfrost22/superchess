@@ -3029,7 +3029,8 @@ let panes = 'bot';
 function freshOnline() {
   return { code: '', role: '', side: '', g: 0, s: 0, oppName: '', oppHere: false, oppSeen: false, oppRoom: false, oppDoc: false, docJoined: false, slow: false,
     mismatch: false, vDoc: false, leftAt: 0, docAt: 0, unchecked: false, key: '', priv: null, opp: '', full: false,
-    draft: false, pre: false, dr: STD_PICKS, oppDr: STD_PICKS, ready: false, oppReady: false };
+    draft: false, draftKnown: false, pre: false, dr: STD_PICKS, oppDr: STD_PICKS, ready: false, oppReady: false,
+    play: { me: STD_PICKS, opp: STD_PICKS }, ringO: null, reopened: false, myLast: '' };
 }
 function freshDocInfo() { return { state: 'idle', err: '', t: 0, g: -1, s: -1, turn: '' }; }
 function cur() { return S[S.length - 1]; }
@@ -3099,9 +3100,10 @@ function snapshotData() {
   const c = G.clock;
   const d = {
     v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
-    clock: c ? { w: Math.round(c.w), b: Math.round(c.b), at: c.at } : null,
+    clock: c ? Object.assign({ w: Math.round(c.w), b: Math.round(c.b), at: c.at }, c.was ? { was: c.was } : {}) : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
-      key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr, ready: ON.ready, oppReady: ON.oppReady } : null
+      key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, draftKnown: ON.draftKnown, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr,
+      ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
   // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
@@ -3179,6 +3181,13 @@ function restore(d) {
           ON.oppDr = isPicks(o.oppDr) ? o.oppDr : p[other(me)];
           ON.ready = ON.pre && o.ready === true;
           ON.oppReady = ON.pre && o.oppReady === true;
+          ON.draftKnown = o.draftKnown === true;
+          // the picks of the last game played (a Rematch keeps them), whatever a draft since has chosen
+          const pl = o.play && typeof o.play === 'object' ? o.play : {};
+          ON.play = ON.pre ? { me: isPicks(pl.me) ? pl.me : STD_PICKS, opp: isPicks(pl.opp) ? pl.opp : STD_PICKS } : { me: p[me], opp: p[other(me)] };
+          ON.ringO = o.ringO && typeof o.ringO === 'object' ? ringOpts(o.ringO) : null;
+          // this page's own last update: only that gives way in a crossing
+          ON.myLast = typeof o.myLast === 'string' ? o.myLast : '';
           return;
         }
       } else {
@@ -4224,10 +4233,10 @@ function commit(a) {
   let after;
   try { after = E.apply(before, a); } catch (x) { return; }
   pushState(after);
-  if (G.clock) clockAfter(before.turn, before.opt.clock.inc);
+  if (G.clock) { clockKeep(); clockAfter(before.turn, before.opt.clock.inc); }
   ui.sel = -1; ui.tgt = null;
   closePromo();
-  if (G.mode === 'online') { ON.s += 1; shareState(); }
+  if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   const flipLater = G.mode === 'local' && G.settings.flipEach;
   render({ action: a, keepOrient: flipLater });
@@ -4505,6 +4514,7 @@ function maybeBuild() {
   if (openDlg === D.dlgDraft && drf.mode === 'online') closeDialog();
   ON.g += 1; ON.s = 0;
   ON.pre = ON.ready = ON.oppReady = false;
+  ON.play = { me: ON.dr, opp: ON.oppDr };
   setHistory([s0]);
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   shareState();
@@ -4546,10 +4556,11 @@ function doResign() {
   closePromo(true);
   let r;
   try { r = E.resign(cur(), side); } catch (x) { return; }
+  clockKeep();
   clockSpend();
   pushState(r);
   ui.sel = -1; ui.tgt = null;
-  if (G.mode === 'online') { ON.s += 1; shareState(); }
+  if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   render({ keepOrient: true });
 }
@@ -4570,7 +4581,8 @@ function makeClock(saved) {
   const now = Date.now();
   const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 864e5;
   if (saved && typeof saved === 'object' && ok(saved.w) && ok(saved.b) && typeof saved.at === 'number' && Number.isFinite(saved.at) && saved.at > 0) {
-    return { w: saved.w, b: saved.b, at: Math.min(saved.at, now), run: !st().over };
+    const was = saved.was && typeof saved.was === 'object' && ok(saved.was.w) && ok(saved.was.b) ? { w: saved.was.w, b: saved.was.b } : null;
+    return Object.assign({ w: saved.w, b: saved.b, at: Math.min(saved.at, now), run: !st().over }, was ? { was } : {});
   }
   return { w: c.base * 1000, b: c.base * 1000, at: now, run: false };
 }
@@ -4601,6 +4613,9 @@ function clockAfter(mover, inc) {
   c[mover] += inc * 1000;
   c.at = now;
 }
+/* online, before this page's own update (an action, a resignation, a time-out or a claim): both clocks as they stood, so an
+   update of the other page's that crosses it is held to them (clocksFrom) */
+function clockKeep() { const c = G.clock; if (c && G.mode === 'online') c.was = { w: c.w, b: c.b }; }
 /* the game ends (a resignation, a time-out): the running side's time is spent up to now, and its clock stops there */
 function clockSpend() {
   const c = G.clock;
@@ -4663,11 +4678,12 @@ function timeUp(side) {
   try { f = E.flag(cur(), side); } catch (x) { return; }
   cancelBot();
   closePromo(true);
+  clockKeep();
   clockSpend();
   G.clock[side] = 0;
   pushState(f);
   ui.sel = -1; ui.tgt = null;
-  if (G.mode === 'online') { ON.s += 1; shareState(); }
+  if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   render({ keepOrient: true });
 }
@@ -5498,8 +5514,9 @@ function keepSeat() {
   const was = r[ON.code];
   // the game's options too (every game of the code keeps them): a host coming back checks the friend's game against them
   const o = ON.side ? optsOf(cur()) : was && was.o;
-  const draft = ON.side ? ON.draft : !!(was && was.draft);
-  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && !!was.draft === draft) return;
+  // whether the code's games are drafted, once this seat knows it
+  const draft = ON.side ? (ON.draftKnown ? ON.draft : undefined) : was && was.draft;
+  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && was.draft === draft) return;
   // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
   if (was && was.key !== ON.key && !was.left) return;
   r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, t: Date.now() };
@@ -5517,10 +5534,17 @@ async function ringSeat(code) {
   const s = seatRing()[code];
   const priv = s && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
   if (!priv || (s.left !== true && !(await seatFree(code, s.key)))) return null;
-  let o = {};
-  try { o = optsOf(E.decode(E.encode(E.newGame(s.o)))); } catch (x) { o = {}; } // checked like a state; an older page's ring: none
-  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '', o, draft: s.draft === true };
+  // an older page's ring has no options or draft mark: then nothing is checked against them
+  return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '', o: ringOpts(s.o), draft: s.draft === true, draftKnown: typeof s.draft === 'boolean' };
 }
+/* the game options a ring entry (or a save) kept, checked like a state's: newGame's surge, shuffle and a preset clock; null if
+   there are none */
+function ringOpts(x) {
+  if (!x || typeof x !== 'object') return null;
+  try { const o = optsOf(E.decode(E.encode(E.newGame(x)))); return !o.clock || presetClock(o.clock) ? o : null; } catch (e) { return null; }
+}
+/* online a timed game uses one of the page's presets (3+2, 5+3, 10+5): no other clock comes from a peer or a saved game */
+function presetClock(c) { return Object.values(CLOCKS).some((p) => p.base === c.base && p.inc === c.inc); }
 /* the tab playing a seat holds a shared Web Lock named after it, which the browser lets go of when the tab closes or dies */
 const seatLock = (code, key) => 'powerchess.seat.' + code + '.' + key;
 let seatHeld = null; // { name, free }: the lock this tab holds (or has asked for)
@@ -6078,16 +6102,21 @@ function adopt(stNew, animate, clock) {
   render({ action: act });
 }
 /* The clocks of a game taken from another page (MODES.md E). Each page measures its own side's time, so the opponent's
-   update gives only its own side's (in this game at most what it had plus the increment), and this page keeps its own: as
-   its clock reads now, full in a new game, 0 when it takes a claim against itself. Another tab of this seat, or the game
-   a page is seated in, gives both. */
-function clocksFrom(c, both, newGame, claim) {
-  const tc = c.clk && cur().opt && cur().opt.clock;
-  if (both || !G.clock || !tc) return { w: c.clk.w, b: c.clk.b };
-  const me = other(c.side), them = c.side, inc = tc.inc * 1000, o = {};
-  if (newGame) { o[me] = tc.base * 1000; o[them] = Math.min(c.clk[them], tc.base * 1000 + inc); }
-  else { o[me] = claim ? 0 : clockLeft(me); o[them] = c.s > ON.s ? Math.min(c.clk[them], G.clock[them] + inc) : c.clk[them]; }
-  return o;
+   update gives only its own side's, at most what it had plus the increment, and this page keeps its own: as its clock
+   reads now, full in a new game, 0 when it takes a claim against itself. Against an update of its own that the other's
+   replaces (a crossing), both are held to the clocks as they stood before it (clockKeep). Only another tab of this seat,
+   or a seat taken back with its opponent locked, takes both as given. A page seated fresh (a new guest, a host coming back
+   to a game it never saw a friend in) times its own side itself: the start, plus the increment if its own first action
+   (which takes no time) is in the game. o: { both, newGame, claim, replaced, seated, ownActed } */
+function clocksFrom(c, sNew, o) {
+  const tc = sNew.opt.clock, base = tc.base * 1000, inc = tc.inc * 1000, me = other(c.side), them = c.side, r = {};
+  if (o.both) return { w: c.clk.w, b: c.clk.b };
+  if (o.seated) { r[me] = base + (o.ownActed ? inc : 0); r[them] = Math.min(c.clk[them], base + inc); return r; }
+  if (!G.clock || o.newGame) { r[me] = base; r[them] = Math.min(c.clk[them], base + inc); return r; }
+  const ref = o.replaced && G.clock.was ? G.clock.was : G.clock;
+  r[me] = o.claim ? 0 : o.replaced ? ref[me] : clockLeft(me);
+  r[them] = Math.min(c.clk[them], ref[them] + inc);
+  return r;
 }
 /* The one adopt rule for both channels; c = a seat's publication (pubOf) whose signature has been checked.
    - A page without a seat takes the game of its locked opponent or of another tab of its own seat; a new guest (no lock
@@ -6103,6 +6132,7 @@ function clocksFrom(c, both, newGame, claim) {
    - In a draft, the picks a seat has published (ready) are noted from either, whatever else the update holds.
    Everything else is ignored. Returns true if the game was taken. */
 let refused = '';
+let lostTie = { g: -1, k: '' }; // this seat's game that the host's new game or draft replaced at the same g
 function takeCandidate(c, via) {
   if (G.mode !== 'online' || !ON.code || !c || !c.seated) return false;
   const twin = c.role === ON.role && c.key === ON.key;
@@ -6114,9 +6144,16 @@ function takeCandidate(c, via) {
   const sNew = safeDecode(c.st);
   if (!sNew) return false;
   const timed = !!(sNew.opt && sNew.opt.clock);
-  if (timed && !c.clk) return false; // a timed game comes with its clocks
+  if (timed && (!c.clk || !presetClock(sNew.opt.clock))) return false; // a timed game: a preset clock, and its clocks with it
   // a draft is a game's start before anything is played, with no powers chosen yet
   if (c.pre && (c.s !== 0 || !E.isStart(sNew) || (sNew.opt && sNew.opt.pw))) return false;
+  if (!twin) {
+    // a drafted code (as this page knows it: it made game 1, or its ring or game 1 said so) starts with a draft, and only
+    // a drafted code has drafts
+    if (ON.draftKnown && (c.g === 1 ? c.pre !== ON.draft : c.pre && !ON.draft)) return false;
+    // a seat taken back through the ring: the game has the options the ring kept
+    if (seating && ON.ringO && JSON.stringify(optsOf(sNew)) !== JSON.stringify(ON.ringO)) return false;
+  }
   if (!seating && ON.pre && c.pre && c.g === ON.g && (c.side === ON.side) === twin) notePicks(c, twin);
   const k = E.encode(sNew);
   if (!seating && k === curKey() && c.pre === ON.pre) return false;
@@ -6124,15 +6161,27 @@ function takeCandidate(c, via) {
   if (id === refused) return false; // judged already (the live room repeats every peer on each change)
   const same = !seating && c.g === ON.g && c.s === ON.s;
   let ok = seating && (!away || awayGame(c, k));
-  let take = sNew, cross = null, claim = false, built = false, crossNew = false;
+  let take = sNew, cross = null, claim = false, built = false, crossNew = false, gave = null, step = null;
   if (!seating) {
-    if (twin) ok = c.g > ON.g || (c.g === ON.g && c.s > ON.s);
+    // (not this seat's own game that lost a new-game tie to the host's, which its saved game may still hold)
+    if (twin) ok = (c.g > ON.g || (c.g === ON.g && c.s > ON.s)) && !(lostTie.g === c.g && lostTie.k === k);
     else if (c.g === ON.g && c.side === ON.side) ok = false; // in this game the opponent plays the other side
     // a new game and a draft started at once (Rematch and Re-draft): the host's stands, also once a move was made in the
     // other (a draft is never left at its own g: it is built at g + 1)
     else if (c.g === ON.g && (c.pre || ON.pre)) ok = crossNew = c.role === 'host' && fresh(c, k);
-    else if (c.g === ON.g && c.s > ON.s) ok = follows(cur(), k, c.side, c.s - ON.s) || (claim = claimDue(k, c.clk, c.s - ON.s));
-    else if (same) {
+    else if (c.g === ON.g && c.s > ON.s) {
+      const n = c.s - ON.s;
+      ok = follows(cur(), k, c.side, n);
+      // this page's claim or resignation on their turn, and their action from that state with one more update of theirs
+      // after it: this page's update gives way to the action, and the update after it is judged next (gaveWay)
+      if (!ok && n === 1 && (gave = gaveWay(k, c.side))) { ok = true; take = gave.r; }
+      else if (!ok && n === 1) ok = claim = claimDue(k);
+      // their action and a claim on this page's time at once: the claim is judged from the action, which takes it alone
+      else if (!ok && n === 2 && (step = claimStep(k))) {
+        if (ON.reopened && cur().ply > 0 && dueAfter(step, c.clk)) ok = claim = true;
+        else { ok = true; take = step; }
+      }
+    } else if (same) {
       const draw = resignedToo(k, c.side);
       if (draw) { take = draw; ok = true; } // both resigned at once: the game is a draw on both pages
       else ok = !!(cross = crossing(k, c.side)) || (crossNew = c.s === 0 && S.length === 1 && c.role === 'host' && fresh(c, k));
@@ -6140,19 +6189,26 @@ function takeCandidate(c, via) {
     else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(c, k);
   }
   if (!ok) { refused = id; return false; }
+  if (crossNew) lostTie = { g: c.g, k: curKey() };
   const rematchSeen = !seating && (c.g > ON.g || crossNew);
   const draftWas = ON.pre && ON.g;
-  const clock = timed ? clocksFrom(c, twin || seating, rematchSeen, claim) : null;
+  // a fresh seat: a new guest, or a host coming back to a game it never saw a friend in (its own first action, if any)
+  const freshSeat = seating && !twin && (away || !ON.opp);
+  const clock = timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !fresh(c, k),
+    newGame: rematchSeen, claim, replaced: !!cross || !!gave }) : null;
   let lost = ''; // this page's last update, if one of theirs that crossed it replaces it
-  if (same && S.length > 1) {
-    if (cross) {
-      const what = cross.mine === 'act' ? moveText(S.length - 1) : cross.mine === 'claim' ? 'claim of the win' : 'resignation';
+  if ((same || gave) && S.length > 1) {
+    if (cross || gave) {
+      const mine = cross ? cross.mine : gave.mine, theirs = cross ? cross.theirs : 'act';
+      const what = mine === 'act' ? moveText(S.length - 1) : mine === 'claim' ? 'claim of the win' : 'resignation';
       lost = 'Your ' + what + ' wasn\'t played — it crossed with ' + oppLabel() + '\'s ' +
-        (cross.theirs === 'act' ? 'move' : cross.theirs === 'flag' ? 'clock running out' : 'resignation');
+        (theirs === 'act' ? 'move' : theirs === 'flag' ? 'clock running out' : 'resignation');
     }
     S.pop(); G.history.pop();
   }
-  ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = c.s;
+  // an action taken alone from an update that held more (gaveWay, claimStep) stands one before the update's counter
+  const back = (gave && take === gave.r) || (step && take === step);
+  ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = back ? c.s - 1 : c.s;
   // the draft: a new one starts with nobody ready, but what the other page published; a game teaches each player's picks
   if (c.pre) {
     if (draftWas !== c.g) { ON.ready = false; ON.oppReady = false; }
@@ -6163,8 +6219,13 @@ function takeCandidate(c, via) {
     const p = pwOf(take);
     ON.pre = ON.ready = ON.oppReady = false;
     ON.dr = p[ON.side]; ON.oppDr = p[other(ON.side)];
+    ON.play = { me: ON.dr, opp: ON.oppDr };
     if (built || take.opt?.pw) ON.draft = true;
   }
+  // what kind of code this is, learned from the first game a page is seated in: a draft or drafted powers say drafted,
+  // game 1 without a draft says not (a later game without powers drafted can be either)
+  if (!ON.draftKnown && (c.pre || take.opt?.pw || c.g === 1)) { ON.draftKnown = true; ON.draft = c.pre || !!take.opt?.pw; }
+  ON.reopened = false;
   if (seating) {
     if (!twin && !ON.opp) ON.opp = c.key;
     // a friend has been seen, unless this is a seat of this page's own coming back to a game nobody had joined yet
@@ -6254,32 +6315,65 @@ function follows(from, k, side, n) {
   } catch (x) { /* a state the engine can't take: nothing follows it */ }
   return false;
 }
-/* The opponent claims the win on this page's time (MODES.md E): k is this page's side's time-out, after nothing (n = 1) or
-   after an action of theirs this page hasn't seen (n = 2). Taken only if this page's own clock for its side has run out
-   by its own measure; after that unseen action its time counts from when the action was made: when their turn began
-   here, plus their thinking time as their clock gives it (none for the game's first action, which no clock times). */
-function claimDue(k, clk, n) {
+/* The opponent claims the win on this page's time (MODES.md E): k is this page's side's time-out, right after the state this
+   page holds. Taken only if this page's own clock for its side has run out by its own measure. */
+function claimDue(k) {
   const s = cur(), c = G.clock, me = ON.side;
-  if (!c || !clk || !s.opt || !s.opt.clock) return false;
+  if (!c || !s.opt || !s.opt.clock) return false;
+  try { return s.turn === me && clockLeft(me) <= 0 && E.encode(E.flag(s, me)) === k; } catch (x) { return false; }
+}
+/* k is an action of the opponent's from the state this page holds and then a claim on this page's time: the state after
+   the action, else null. A page that has been open since that action's turn began (live) takes the action alone: its own
+   clock starts as it gets it, so the claim isn't due (its next update crosses the claim, which gives way, or its own
+   time-out comes to the same state). */
+function claimStep(k) {
+  const s = cur(), me = ON.side;
+  if (!G.clock || !s.opt || !s.opt.clock || s.turn === me) return null;
   try {
-    if (n === 1) return s.turn === me && clockLeft(me) <= 0 && E.encode(E.flag(s, me)) === k;
-    if (n !== 2 || s.turn === me || E.status(s).over) return false;
-    const them = other(me), inc = s.opt.clock.inc * 1000;
+    if (E.status(s).over) return null;
     for (const a of E.legalActions(s)) {
       const r = E.apply(s, a);
-      if (E.status(r).over || E.encode(E.flag(r, me)) !== k) continue;
-      const think = s.ply === 0 ? 0 : Math.min(c[them], Math.max(0, c[them] + inc - clk[them]));
-      return Date.now() - (c.at + think) >= c[me];
+      if (!E.status(r).over && E.encode(E.flag(r, me)) === k) return r;
     }
   } catch (x) { /* a state the engine can't take: no claim */ }
-  return false;
+  return null;
+}
+/* A page reopened from its save (closed during the opponent's turn) that finds the action and the claim at once: the claim
+   is due if its own time ran out counting from when the action was made: when the opponent's turn began here, plus the
+   opponent's thinking time as its clock gives it. Never after the game's first action, which no clock times. */
+function dueAfter(r, clk) {
+  const s = cur(), c = G.clock, me = ON.side, them = other(me), inc = s.opt.clock.inc * 1000;
+  const think = Math.min(c[them], Math.max(0, c[them] + inc - clk[them]));
+  return Date.now() - (c.at + think) >= c[me];
+}
+/* This page's last update was its claim or its resignation, made on the opponent's turn, and the opponent's update k is an
+   action from that same state followed by one more update of theirs (a resignation, or a claim on this page's time): the
+   two crossed while the pages couldn't see each other. This page's update gives way to the action (so both pages hold it),
+   and the opponent's next update is judged from there. Returns { r: the state after the action, mine: 'claim' | 'resign' }
+   or null. */
+function gaveWay(k, side) {
+  if (S.length < 2 || curKey() !== ON.myLast) return null;
+  const prev = S[S.length - 2], e = cur().end, me = ON.side;
+  if (!e || prev.turn !== side) return null;
+  const mine = e.reason === 'time' ? 'claim' : e.reason === 'resign' && e.result === (me === 'w' ? '0-1' : '1-0') ? 'resign' : '';
+  if (!mine) return null;
+  try {
+    if (E.status(prev).over) return null;
+    const timed = !!(prev.opt && prev.opt.clock);
+    for (const a of E.legalActions(prev)) {
+      const r = E.apply(prev, a);
+      if (E.status(r).over) continue;
+      if (E.encode(E.resign(r, side)) === k || (timed && E.encode(E.flag(r, me)) === k)) return { r, mine };
+    }
+  } catch (x) { /* a state the engine can't take: no crossing */ }
+  return null;
 }
 /* The same g and s with another state: this page's last update crossed one of `side`'s, both made from the state before.
    A resignation beats a move, the side to move's own time-out beats the other side's resignation, and a claim gives way to
    anything of the side it was made against (two resignations: see resignedToo). Returns { mine, theirs } (see stepKind)
    when theirs stands, else null. */
 function crossing(k, side) {
-  if (S.length < 2) return null;
+  if (S.length < 2 || curKey() !== ON.myLast) return null; // only an update of this page's own gives way
   const prev = S[S.length - 2], e = cur().end, me = ON.side;
   const mine = !e ? (prev.turn === me ? 'act' : '') : e.reason === 'time' ? (prev.turn === me ? 'flag' : 'claim')
     : e.result === (me === 'w' ? '0-1' : '1-0') ? 'resign' : '';
@@ -6316,7 +6410,7 @@ function fresh(c, k) {
    every game of the code keeps (surge, shuffle, clock), a shuffle of its own from the code and g (so two pages that start
    the same new game at once agree), and each player's last picks on the side they play in it. */
 function startOf(g, side) {
-  return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g, pw: { [other(side)]: ON.dr, [side]: ON.oppDr } }));
+  return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g, pw: { [other(side)]: ON.play.me, [side]: ON.play.opp } }));
 }
 /* the draft before game g: its start with the code's options and no powers chosen */
 function draftOf(g) { return E.newGame(Object.assign(optsOf(cur()), { seed: ON.code + '/' + g })); }
@@ -6378,6 +6472,8 @@ function onPeers(ch) {
   for (const c of twins) if (signedBy(c) && (!twin || ahead(c, twin))) twin = c;
   for (const c of theirs) {
     if (c.seated && !signedBy(c)) continue;
+    // once the opponent is locked, only its signed game says it is here (its key alone is public: anyone can copy it)
+    if (ON.opp && !c.seated) continue;
     if (ON.role === 'guest' && c.seated && c.opp && c.opp !== ON.key) { full = true; continue; } // took another guest
     if (!opp || ahead(c, opp)) opp = c;
   }
@@ -6517,14 +6613,21 @@ function onDocSnap(sub, snap) {
   const took = signed && !full && !(cached && !ON.side) && takeCandidate(c, 'doc');
   // the doc is behind this page (a write raced, or the other page can't write), holds the state that lost a tie to ours,
   // or isn't the work of this game's seats (unsigned, or written by someone else): write what we have
-  const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey()) ||
+  const tie = signed && ((d.g === ON.g && d.s === ON.s && E.encode(sNew) !== curKey()) ||
     // a draft: the saved game holds one seat's picks at a time; this page's, once chosen, go back in after the other's
-    (d.g === ON.g && ON.pre && ON.ready && !(ON.role === 'host' && ON.oppReady) && !(c.role === ON.role && c.ready && c.dr === ON.dr));
+    (d.g === ON.g && ON.pre && ON.ready && !(ON.role === 'host' && ON.oppReady) && !(c.role === ON.role && c.ready && c.dr === ON.dr)));
+  // at the same g, the other page's state that this page didn't take is written over once, not each time it comes back (two
+  // pages that disagree there would otherwise write over each other for good)
+  const tieId = tie ? [d.g, d.s, d.by, d.st, c.dr, curKey(), ON.pre, ON.dr].join('|') : '';
+  const lostHere = c.role === ON.role && c.key === ON.key && lostTie.g === d.g && lostTie.k === E.encode(sNew); // see takeCandidate
+  const behind = !signed || d.g < ON.g || (d.g === ON.g && d.s < ON.s) || (tie && tieId !== tieDone) || lostHere;
+  if (tie && behind && !took && !cached) tieDone = tieId;
   if (signed && !cached && ON.side && d.g === ON.g && d.s === ON.s && E.encode(sNew) === curKey()) docSaved = ON.code; // it holds this game
   if (!took && !cached && ON.side && dbCanSend() && (behind || (ON.role === 'guest' && gKey !== ON.key))) saveDoc();
   if (known && !wasKnown && ON.role === 'host' && ON.side && openDlg === D.dlgMode) closeDialog();
   refreshAll();
 }
+let tieDone = ''; // the last same-g saved game this page wrote over (see onDocSnap)
 /* move this host's game to a fresh code (the old one belongs to another game); the board is kept */
 async function recode() {
   const old = ON.code;
@@ -6788,16 +6891,18 @@ function startOnline(role, code, side, unchecked, seat, opts, draft) {
   G.mode = 'online';
   ON = freshOnline();
   ON.code = code; ON.role = role;
-  ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || ''; ON.draft = !!seat.draft;
+  ON.key = seat.key; ON.priv = seat.priv; ON.opp = seat.opp || '';
+  // a seat taken back through the ring: the game must have the options and draft mark the ring kept
+  ON.ringO = seat.o || null; ON.draft = !!seat.draft; ON.draftKnown = !!seat.draftKnown;
   readFirst = false; // a new game, or a seat taken back unseated: nothing of its own to save yet
   // the host's first game, or with the power draft (MODES.md F) its draft
-  if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; ON.draft = ON.pre = !!draft; }
+  if (side) { ON.side = side; ON.g = 1; ON.s = 0; ON.unchecked = !!unchecked; ON.draft = ON.pre = !!draft; ON.draftKnown = true; ON.ringO = null; }
   resetWrites();
   if (dbWrite !== 'denied') dbErr = '';
   docSaved = '';
   // the host's first game, shuffled from its code like every later one (startOf); until a seat finds its game, a start with
   // the options its ring kept
-  setHistory([E.newGame(Object.assign({}, side ? opts : seat.o, { seed: code + '/1' }))]);
+  setHistory([E.newGame(Object.assign({}, side ? opts : seat.o || {}, { seed: code + '/1' }))]);
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   save();
   render({});
@@ -7401,6 +7506,7 @@ function start(data) {
   if (G.mode === 'online') {
     keepSeat(); // this tab holds the seat again (a reload, or a tab that took the last save)
     readFirst = true; // its position may be behind the saved game (see readDone)
+    ON.reopened = true; // until it takes its first update (see claimDue)
     ensureSeatKey();
     connectAll();
     if (!ON.side) armJoinTimer();

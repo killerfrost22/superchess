@@ -478,13 +478,17 @@ neither, the online pane says why and how to get access.
   options, the clocks, the draft and the picks.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
-  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
+  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored. A key is public,
+  so once the opponent is locked only its signed, seated publications say it is in the live room (and give its name): an
+  unseated presence with its key counts for nothing.
 - A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
   own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
-  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) for this check,
-  and `draft: true` for a drafted code.
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) and whether the
+  code is drafted (`draft: true | false`, once the seat knows). A seat taken back through the ring (coming back, or with its
+  opponent locked) takes only a game with those options, and in a drafted code only the draft as game 1 (see Power
+  draft). Such a host times its own side itself (Clocks).
   Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
@@ -557,20 +561,21 @@ neither, the online pane says why and how to get access.
   - the opponent only by its own updates from the state this page holds, playing the side this page doesn't: `s + 1`
     for one action of its side (a move or a power), its resignation or its own time-out (`flag` of its side as the side
     to move), `s + 2` for an action and then its resignation (a channel may skip to the latest);
-  - a claim of the win on this page's time (`flag` of this page's side, published by the opponent) at `s + 1`, or at
-    `s + 2` after an action of the opponent's, only as Clocks below allows;
+  - a claim of the win on this page's time (`flag` of this page's side, published by the opponent) at `s + 1` only as
+    Clocks below allows; at `s + 2`, after an action of the opponent's, the action alone (Clocks);
   - a new game from the opponent (`g + 1` or `+ 2`): exactly game `g'` as both pages start it (Creating: the same options,
     the shuffle of `CODE/g'`, each player's last picks on their new side) at `s = 0`, or at most an action and a
     resignation of the opponent's side after it; or a new draft (`pre`), exactly that start with no powers, at `s = 0`.
-    A timed game without `clk` is never taken;
+    A timed game without `clk` is never taken, nor one whose clock isn't one of the page's presets (3+2, 5+3, 10+5: the
+    only ones the page offers, so every `clk` stays within a day);
   - in a draft (Power draft below): the opponent's picks (`dr`, `ready`) at the same `g`, and from the host only, the
     game it builds at `g + 1`.
   Anything else is ignored: a board its actions don't reach, a move or resignation for this page's side (whatever side
   the update claims), two moves at once, a counter that jumps, a newer game that isn't that start (other options, another
   shuffle, not a start). To animate and log an action, find the legal action from the current state whose result matches
   (board, turn, power); an update that is an action and then the end of the game logs the action, then the end.
-- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last update with one
-  update of the opponent's from the state before it.
+- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last update (an update
+  this page made, not one it took) with one update of the opponent's from the state before it.
   - A move and a resignation crossed: the resignation stands on both pages. The page whose move was replaced says so under
     the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's resignation". So a mating or
     drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew the game).
@@ -584,10 +589,20 @@ neither, the online pane says why and how to get access.
     time-out are the same state.
   - A new game and a new draft started at once (Rematch and Re-draft, the same `g`), or two new games that differ: the
     host's stands, also after a first action in the guest's; the guest takes it ("A new draft started — you play White
-    now"), the host ignores the guest's. (A draft is never followed by another state at its own `g`.)
+    now"), the host ignores the guest's, and the guest doesn't take its own replaced game back from another tab or its saved
+    game (it writes the saved game over). (A draft is never followed by another state at its own `g`.) A Rematch's start
+    uses the picks of the last game played, not picks chosen since in a draft, so both pages make the same one.
+  - This page's claim or resignation, made on the opponent's turn, and the opponent's action from that same state with
+    one more update of its own after it (a claim on this page's time, or its resignation: `s + 2` against this page's
+    `s + 1`, the two pages out of touch meanwhile): this page's update gives way to the action ("Your claim of the win
+    wasn't played — it crossed with Bo's move"), and the opponent's second update is judged from there as usual (a
+    resignation stands; a claim, as Clocks allows). Without the second update (both at `s + 1`) the rules above apply, so a
+    resignation still beats a move.
   Both pages must apply the same rule, so changing it needs a new `v`.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
+  A saved game at this page's `g` (and `s`) with a state this page didn't take is written over once, not again each time
+  that same saved game comes back, so two pages that disagree there never write over each other for good.
 - **Rematch**: `g+1`, `s=0`, game `g+1` as both pages start it (the same options, a fresh shuffle from `CODE/g+1`, each
   player's picks kept on their new side); the sender swaps sides, and the receiver, on seeing the higher `g`, takes the
   side opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped
@@ -600,16 +615,22 @@ neither, the online pane says why and how to get access.
 
 ### Clocks (a timed game, `st.opt.clock`)
 - `clk: {w, b}` (whole milliseconds, at most a day each) is each side's time left when the game reached `st`: at `s = 0`
-  both `base × 1000`. It goes with every publication of a timed game (presence and saved game) and is signed with it.
+  both `base × 1000`. It goes with every publication of a timed game (presence and saved game) and is signed with it. Only
+  the preset clocks (3+2, 5+3, 10+5) are played online.
 - Each page measures its own side's time. No clock runs before the game's first action (White's first move takes no time,
   and gets the increment like every action) or, on the host's page, before the friend has turned up; then the side to
   move's clock runs. Nothing pauses online (no dialog stops it). The turn begins on a page when it makes its own action
   or takes the opponent's, so the waiting page shows the opponent's clock running down from its own action.
 - The mover publishes, with its action, its time left minus its thinking time plus the increment, and the other side's
   as it was. A resignation, a time-out or a claim stops the running clock where it is (no increment).
-- Taking the opponent's update, a page takes the opponent's side's time from `clk` (in the same game at most what that
-  side had plus the increment) and keeps its own side's from its own clock: as it reads now, full in a new game, 0 when it
-  takes a claim against itself. Another tab of this seat, and a page being seated, take both from `clk`.
+- Taking the opponent's update, a page takes the opponent's side's time from `clk`, at most what that side had plus the
+  increment (in a new game, at most the start plus the increment), and keeps its own side's from its own clock: as it
+  reads now, full in a new game, 0 when it takes a claim against itself. When the opponent's update replaces one of this
+  page's own (a crossing), both are held to the clocks as they stood before this page's update (the save keeps them as
+  `clock.was`). Another tab of this seat, and a seat taken back with its opponent locked, take both from `clk`. A page
+  seated fresh (a new guest, or a host coming back to a game it never saw a friend in) times its own side itself: the
+  start, plus the increment if its own first action (which takes no time) is in the game; the opponent's side from
+  `clk`, at most the start plus the increment.
 - **Time-out**: only the page of the side to move calls its own (`E.flag(state, side)`, at once when its clock reads 0,
   also when an action or a resignation comes too late), and sends it as the next update (`s + 1`). The opponent takes it
   like a resignation: "You ran out of time — Bo wins" / "Ada ran out of time — you win" (a draw if the other side has only
@@ -617,18 +638,25 @@ neither, the online pane says why and how to get access.
 - **Claim the win**: when the opponent's clock has been at 0 on this page for more than 5 s and the opponent isn't in the
   live room (it left, or there is no live room), the status reads "Bo's time ran out" / "Claim the win, or wait for Bo to
   come back", with a **Claim the win** button next to it. Pressing it sends `E.flag(state, opponent's side)` as the next
-  update. A page takes a claim against its own side only if its own clock for that side has run out by its own measure:
-  right after the state it holds (`s + 1`), its own running clock; after an action of the opponent's it hasn't seen
-  (`s + 2`), counting from when that action was made: when the opponent's turn began on this page, plus the opponent's
-  thinking time as its `clk` gives it (what it had plus the increment, minus what it has now; none for the game's first
-  action). Any other claim is ignored. A page that comes back to its game after a claim that came too early for its own
-  clock plays on; its next action crosses the claim, which gives way (Ties).
+  update. A page takes a claim against its own side only if its own clock for that side has run out by its own measure,
+  right after the state it holds (`s + 1`). An action of the opponent's and a claim at once (`s + 2`): the page takes the
+  action alone (`s + 1`), and its own clock starts as it gets it; the claim then counts only once that clock runs out (it
+  is then the page's own time-out, the same state), and the page's next action crosses it, and it gives way (Ties). So a
+  friend who sits on their own turn can't make it look as if this page's time ran. Only a page reopened from its save
+  (closed during the opponent's turn) that finds the action and the claim as its first update judges the claim at
+  `s + 2`: counting from when that action was made (when the opponent's turn began on this page, plus the opponent's
+  thinking time as its `clk` gives it: what it had plus the increment, minus what it has now), and never after the game's
+  first action, which takes no time. Any other claim is ignored.
 - **Reload**: the save keeps the clocks (`clock: {w, b, at}`, as in §3), so a reloaded page goes on from where its clocks
   were, the time it was closed included; a page whose own clock ran out meanwhile calls its time-out when it opens.
 
 ### Power draft (a code created with the Power draft switch on)
 - **The draft**: game `g` with `pre: true`: its `st` is the start of the code's game `g` with no `pw` (the options and the
   shuffled setup, `s = 0`). An update with `pre` whose state isn't such a start (`E.isStart`, no `pw`, `s = 0`) is ignored.
+  Only a drafted code has drafts, and a drafted code's game 1 is always its draft: a page that knows which kind of code it
+  plays (the host from Create, a seat from its ring's `draft`, a guest from the first game it is seated in: a draft or
+  drafted powers say drafted, a game 1 without a draft says not) ignores a draft in a code without the draft, and a game
+  1 that isn't the draft in a drafted one.
   Nobody can act, resign or start a new game in a draft; the clocks don't run.
 - **Picking**: each player picks on their own screen in the draft panel ("Choose your powers", "Bo picks on their own
   screen; the game starts once you have both chosen.", **Ready**; Cancel or Esc closes it, and the status line's **Choose
@@ -647,9 +675,10 @@ neither, the online pane says why and how to get access.
 - **Saved games** hold one seat's `dr` at a time: a page that is ready in a draft writes the saved game again whenever it
   holds the draft without its own picks (unless it is the host and has the guest's: it builds instead), so both picks
   meet there even without the live room.
-- **Rematch** keeps each player's picks on their new side (game `g + 1` as both pages start it); **Re-draft** starts a
-  new draft. A save keeps the draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`), so a reload in a draft
-  carries on.
+- **Rematch** keeps each player's picks of the last game played on their new side (game `g + 1` as both pages start it;
+  the page keeps them as `online.play: {me, opp}`, apart from a draft's picks since); **Re-draft** starts a new draft. A
+  save keeps the draft (`online.draft`, `draftKnown`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, `play`), so a reload in a
+  draft carries on.
 
 ### Connection trouble
 - `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.
