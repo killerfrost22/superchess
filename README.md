@@ -3,7 +3,7 @@
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
 (Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
-(Power Surge, Shuffle start, a power draft, clocks), or solve puzzles.
+(Power Surge, Shuffle start, a power draft, King of the hill, clocks), or solve puzzles.
 
 ## Play
 
@@ -48,8 +48,12 @@ They combine freely.
 - **Shuffle start**: the back-rank pieces start in a random order, the same for both sides. No castling.
 - **Power draft**: before the game each player picks, for each piece type, its standard power or a draft one. The bot
   drafts at random; on one device White picks, then passes to Black; online each player picks on their own screen.
+- **King of the hill**: a king that reaches a centre square (d4, e4, d5 or e5, framed on the board) wins at once, by a
+  legal step or a Blink. A lone king can still win this way, so bare kings are no draw, and running out of time loses
+  even against a lone king.
 - **Clocks**: 3+2, 5+3 or 10+5 (minutes each, plus seconds added after every action). Run out of time and you lose,
-  unless your opponent has only its king. Online, if your friend leaves with their time run out, you can claim the win.
+  unless your opponent has only its king (outside King of the hill). Online, if your friend leaves with their time run
+  out, you can claim the win.
 
 | Piece  | Draft power | Cost | Effect |
 |--------|-------------|------|--------|

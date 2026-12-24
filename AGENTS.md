@@ -3,7 +3,7 @@
 Power Chess is an original chess variant: standard chess, plus every piece type has one power that
 costs energy from a 0–10 meter. It is a single self-contained web page. You can play the bot
 (Easy/Medium/Hard), two players on one device, or online with a friend, with game options (Power Surge, Shuffle start,
-a power draft, clocks), or solve puzzles. Online play works on the claude.ai
+a power draft, King of the hill, clocks), or solve puzzles. Online play works on the claude.ai
 artifact (its live room and saved games) and on any http(s) copy of the page, such as GitHub Pages, through a relay
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
@@ -37,9 +37,13 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   castling, en passant, clocks, `ply`, `last` and `end`. Callers never mutate it.
 - Actions are plain objects, either moves or powers. Examples: `{t:'convert', from, target}`,
   `{t:'pierce', from, over, to, cap:true}` and `{t:'revive', from, to, piece}`.
-- Game options live in `state.opt` (`surge`, `shuffle`, `clock`, `pw` for the draft), present only when one is on, so a
-  standard game's state and encoding are exactly rules version 3's. Each piece type has ONE power per side
-  (`powersOf(state, side)`); the move int's kind is 4 bits (`kindOf`/`flagOf`), with 13 kinds.
+- Game options live in `state.opt` (`surge`, `shuffle`, `clock`, `hill`, `pw` for the draft), present only when one is
+  on, so a standard game's state and encoding are exactly rules version 3's (`hill` and `pw` only when on, too). Each
+  piece type has ONE power per side (`powersOf(state, side)`); the move int's kind is 4 bits (`kindOf`/`flagOf`), with 13
+  kinds.
+- King of the hill (`opt.hill`, MODES.md I): a king on d4, e4, d5 or e5 has won for its side (`status()` reason `hill`,
+  before every other end but `end`'s), and there is no material draw. Every hill path in the engine is behind the `hill`
+  flag that `load()` sets, so the other games search exactly as before.
 - Puzzles: `forcedWin(state, n)`, `defence(state, n)` and `makePuzzle(opts)`; the 30 curated puzzles are data in ui.html
   between `/*puzzles:start*/` and `/*puzzles:end*/`, written and checked by `node tests/gen-puzzles.js` (`--check`).
 - The bot is negamax alpha-beta with iterative deepening, quiescence and an endgame mop-up term. The
@@ -113,24 +117,24 @@ The suites that `npm test` runs:
 |---|---|
 | `test-engine.js` | Engine API and rules, including perft counts for standard positions. |
 | `tests/edge-engine.js` | Hand-made edge cases for every power and end condition. |
-| `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`, the power draft (`opt.pw`, `newGame`'s `pw`, `powersOf`, each side using only its own set, costs and gains) and `isStart`. |
+| `tests/modes-engine.js` | Game options (MODES.md): `state.opt`, Power Surge, Shuffle start, `flag`, the power draft (`opt.pw`, `newGame`'s `pw`, `powersOf`, each side using only its own set, costs and gains), `isStart`, and King of the hill (the win by a step, a capture or a Blink, never into check, before a stalemate and the fifty-move rule, no material draw, time-outs, decoding, `forcedWin`, and every preset taking the hill and keeping the other king off it). |
 | `tests/puzzles-engine.js` | `forcedWin` and `defence` on hand-made positions and against a plain reference search on about 1,800 positions from bot games, `makePuzzle` for fixed seeds, and every shipped puzzle (a forced win in exactly n, one first move, a power in the line, a sound position). |
 | `tests/playtest-engine.js` | The games from the playtest report, replayed move by move: every action it reported, both power meters after each ply and each Revive's piece. |
-| `tests/fuzz-engine.js` | Random games, standard and with random draft sets for both sides, checked against an independent reference implementation of the rules. |
-| `tests/bot-engine.js` | Bot strength and speed per preset, in standard and drafted games. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
+| `tests/fuzz-engine.js` | Random games, standard, with random draft sets for both sides and King of the hill, checked against an independent reference implementation of the rules. |
+| `tests/bot-engine.js` | Bot strength and speed per preset, in standard, drafted and King of the hill games. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
 | `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark. Writes `shots/`. |
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
 | `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
-| `tests/modes-page.js` | Game options through the page: the options group, the header's summary, a shuffled start, Surge meters, clocks (display, increment, time-outs and the draw against a lone king, the bot's thinking counted, no Undo, pauses in dialogs, a reload with time passed, on Playwright's fake clock), the power draft (the panel, the bot's picks, passing the device, Their power, the draft powers' labels, effects and Solve) and none of it online. |
+| `tests/modes-page.js` | Game options through the page: the options group, the header's summary, a shuffled start, Surge meters, clocks (display, increment, time-outs and the draw against a lone king, the bot's thinking counted, no Undo, pauses in dialogs, a reload with time passed, on Playwright's fake clock), the power draft (the panel, the bot's picks, passing the device, Their power, the draft powers' labels, effects and Solve), King of the hill (the switch, the frame, square names, the win, the bot taking the hill, Solve's reasons, no material draw, time-outs against a lone king, forced colours, phones) and none of it online. |
 | `tests/puzzles-page.js` | The puzzles mode: the pane, starting a puzzle, a wrong move taken back, a winning line through the defence, Hint and Show solution, Retry and Next, reloads, Fresh puzzle (its real search, and giving up), 360 px in both themes. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
-| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), and a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition). |
+| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition), and King of the hill (the guest taking it, a win on the hill on both pages, Rematch keeping it, a new game without it refused). |
 | `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped and silent connections, a network that reaches no broker, invite links, including a host opening their own, and a host coming back to its game with the code). |
 
 How the browser tests work:
