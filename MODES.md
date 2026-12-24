@@ -1,14 +1,15 @@
 # Power Chess — game modes (rules version 4)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
-timed games (E), online play with options on protocol `v:5` (F), puzzles (G), and the mode dialog and header (H). The
-engine suites are `tests/modes-engine.js` (options, draft, `isStart`), `tests/edge-engine.js` (each draft power),
-`tests/fuzz-engine.js` (random draft sets against a reference) and `tests/puzzles-engine.js`; the page suites
-`tests/modes-page.js` (options, clocks, draft), `tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks,
-claims and the draft online). SPEC.md §1–4 describe what was built; the notes under each section below record the choices
-this file left open.
+timed games (E), online play with options on protocol `v:5` (F), puzzles (G), the mode dialog and header (H), and King of
+the hill (I). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the hill),
+`tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets and hill games against a reference),
+`tests/bot-engine.js` (the bot in drafted and hill games) and `tests/puzzles-engine.js`; the page suites
+`tests/modes-page.js` (options, clocks, draft, the hill), `tests/puzzles-page.js` and `tests/online-modes.js` (options,
+clocks, claims, the draft and the hill online). SPEC.md §1–4 describe what was built; the notes under each section below
+record the choices this file left open.
 
-Adds five options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
+Adds six options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
 
 ## A. Options carried in the game state
@@ -176,5 +177,37 @@ after Show solution isn't ticked. Hint names the piece first (with the puzzle's 
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
 
 Built as: the options sit in the bot and two-player panes and the online Create a game box. The summary keeps the order
-Surge · Shuffle · Draft · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on phones, where the
-full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
+Surge · Shuffle · Draft · Hill · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on phones, where
+the full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
+
+## I. King of the hill
+A switch under Game options, after Power draft: "King of the hill" ("A king that reaches a centre square (d4, e4, d5 or
+e5) wins at once."). It combines freely with the other options, in all three ways to play; puzzles never use it.
+- **The hill** is the four centre squares d4, e4, d5 and e5. A king that reaches one by its own side's action wins the game
+  at once: `status()` → `{over: true, result: that side's win, reason: 'hill'}`.
+- Only a legal action takes a king there: a step (onto an empty hill square, or taking an enemy piece on it that nothing
+  defends), or with the draft a Blink onto an empty hill square; never into check, like any king move. Castling never ends
+  on the hill, and no other action moves a king.
+- The hill comes first: a king that reaches it wins even if the same action checkmates, stalemates or reaches the 50-move
+  count (reason `hill`).
+- **No draw by insufficient material**: a lone king can still win by reaching the hill, so K v K, K+B v K and K+N v K play
+  on. The 50-move rule stays.
+- **Time-outs**: running out of time loses, even against a lone king (it could still reach the hill).
+- Engine: `newGame({hill: true})`; `state.opt.hill: true`, present only when on (`{surge, shuffle, clock, hill, pw?}`), so
+  every other game's state and encoding stay as they were. The bot knows the hill: a king on it ends a search line as a
+  win, a side that can put its king on it at a quiescence node has won, and the evaluation rewards a king near the hill
+  and, more, one that could reach it on its next turn.
+- Page: " · Hill" in the header summary, a brass frame round the four squares, square names with ", hill square", the
+  result "King of the hill — White wins" with "White’s king reached e4" under it (unless the line under it names the move
+  that got there), and Solve's reasons for the hill. The guide's "Game modes" block has an item on it.
+- Online: `opt.hill` travels in `st` like the other options (protocol `v:5`), and every game of a code keeps it.
+
+Built as:
+1. A state with a king on the hill is over, whichever side is to move: only a hand-made state has the side to move's king
+   there. Two kings never both stand on it, since its four squares all touch.
+2. As after a 50-move or material draw, `legalActions` still lists actions once a king has reached the hill; the page goes
+   by `status()` and locks the board.
+3. Solve says "Your king reaches the hill, so this wins" for the winning action, "keeps the black king off the hill" for an
+   action after which the other king can no longer reach it on its next turn (when it could have, had this side passed),
+   and, as a quiet action's reason, "threatens to reach the hill" for one after which this side's king could reach it on
+   its next turn.
