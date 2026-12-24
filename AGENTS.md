@@ -130,7 +130,9 @@ How the browser tests work:
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
 - Every context opens its tabs as ones that have shown the opening titles (`SEEN_INTRO` from `tests/browser.js`), so each
   test meets the board at once. Only `intro-page.js` plays them; the desktop tests launch the app with `--no-intro`, except
-  their opening-titles check.
+  their opening-titles check. `SEEN_INTRO` answers the page's read of the mark rather than writing sessionStorage: an init
+  script that writes sessionStorage made Chromium on CI's Linux runners drop some of a tab's later writes, so reloads in the
+  online and release suites restored older games.
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
   the same change.
 

@@ -566,9 +566,10 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 /* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved light theme never flashes dark. */
 { try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer's theme, else dark */ } }
 /* The opening titles (SPEC §3) play once in each new tab, from its first paint: the mark in sessionStorage sends a reload
-   straight to the board. Where the mark can't be kept they would play at every reload, so they don't play at all; nor with
-   the query intro=off (the desktop app's --no-intro). */
-{ try { if (new URLSearchParams(location.search).get('intro') !== 'off' && !sessionStorage.getItem('powerchess.intro')) { sessionStorage.setItem('powerchess.intro', '1'); document.documentElement.dataset.intro = ''; } } catch (e) { /* storage unavailable: no titles */ } }
+   straight to the board. It is only read here and set as they start: written this early in a load (by a test's init script,
+   on CI's Linux runners), it made Chromium drop the tab's later sessionStorage writes. Without sessionStorage, or with the
+   query intro=off (the desktop app's --no-intro), they don't play. */
+{ try { if (new URLSearchParams(location.search).get('intro') !== 'off' && !sessionStorage.getItem('powerchess.intro')) document.documentElement.dataset.intro = ''; } catch (e) { /* storage unavailable: no titles */ } }
 </script>
 </head>
 <body>
@@ -4360,7 +4361,13 @@ const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';
 fonts.href = 'https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@700&display=swap';
 document.head.appendChild(fonts);
-if (document.documentElement.hasAttribute('data-intro')) playIntro();
+// A new tab's titles, shown by the script in <head>: the tab is marked now (see there). Where the mark can't be kept they
+// would play at every reload, so they don't play.
+if (document.documentElement.hasAttribute('data-intro')) {
+  let kept = true;
+  try { sessionStorage.setItem('powerchess.intro', '1'); } catch (e) { kept = false; }
+  if (kept) playIntro(); else delete document.documentElement.dataset.intro;
+}
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }
 </script>
