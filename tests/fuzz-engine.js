@@ -12,12 +12,15 @@
 // (state.opt.pw: per side and piece type P N B R Q K, A = the standard power, B = Sidestep / Step / Phase / Vault /
 // Rampage / Blink). After the standard games it plays games with random draft sets for both sides (some with Surge
 // and Shuffle too), and Phase 2 gives half of its random positions random draft sets.
+// King of the hill (MODES.md I, state.opt.hill): a king on d4, e4, d5 or e5 has won for its side, before anything else in
+// status(), and there is no material draw. After the draft games come King of the hill games (some with Surge, Shuffle
+// and draft sets), and Phase 2 plays a third of its random positions as King of the hill.
 //
 // Phase 0 checks the reference itself against the standard perft numbers (powers off) and cross-checks
 // the engine's perft (powers off and on) with it.
 // Phase 2 checks the same things on random (non-game) positions with random power, castling rights,
 // en passant squares and seeded Convert / Pierce set-ups (RANDOM_POSITIONS=4000 by default).
-// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160]   (ENGINE_PATH=... to test another engine file)
+// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160] [hillGames=80]   (ENGINE_PATH=... to test another engine file)
 // Exits non-zero on any failure and prints the first failures with a reproducible encoded state.
 // require()-ing this file does not run anything; it exports the reference rules (module.exports.ref).
 'use strict';
@@ -50,6 +53,7 @@ const opp = s => (s === 'w' ? 'b' : 'w');
 const cheb = (a, b) => Math.max(Math.abs(FILE(a) - FILE(b)), Math.abs(RANK(a) - RANK(b)));
 const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
 const sqName = sq => 'abcdefgh'[FILE(sq)] + (RANK(sq) + 1);
+const HILL_SQ = ['d4', 'e4', 'd5', 'e5'].map(n => (n.charCodeAt(1) - 49) * 8 + n.charCodeAt(0) - 97);
 const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const KINGD = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -388,16 +392,20 @@ function refInsufficient(b) {
   return others.length === 1 && 'NBnb'.includes(others[0]);
 }
 
-// status per SPEC. No legal action is checked first (checkmate, and in v2 stalemate, are wins for the side
-// NOT to move), then the fifty-move rule, then insufficient material.
+// status per SPEC. In a King of the hill game a king on the hill wins for its side first; then no legal action
+// (checkmate, and in v2 stalemate, are wins for the side NOT to move), then the fifty-move rule, then insufficient
+// material (never with the hill: a lone king can still win there).
 function refStatus(st, legal) {
-  const s = st.turn;
+  const s = st.turn, hill = !!(st.opt && st.opt.hill);
   const check = refAttacked(st.b, kingSq(st.b, s), opp(s));
   if (st.end) return { over: true, result: st.end.result, reason: 'resign', check };
+  if (hill) {
+    for (const k of ['w', 'b']) if (HILL_SQ.includes(kingSq(st.b, k))) return { over: true, result: k === 'w' ? '1-0' : '0-1', reason: 'hill', check };
+  }
   if (!legal) legal = refLegal(st);
   if (legal.length === 0) return { over: true, result: s === 'w' ? '0-1' : '1-0', reason: check ? 'checkmate' : 'stalemate', check };
   if (st.half >= 100) return { over: true, result: '1/2-1/2', reason: 'fifty', check };
-  if (refInsufficient(st.b)) return { over: true, result: '1/2-1/2', reason: 'material', check };
+  if (!hill && refInsufficient(st.b)) return { over: true, result: '1/2-1/2', reason: 'material', check };
   return { over: false, result: null, reason: null, check };
 }
 
@@ -432,7 +440,7 @@ function aKey(a) {
 
 module.exports = {
   ref: {
-    COST, MAXP, POWER_TYPES, DRAFT_TYPES, ACTION_TYPES, refAttacked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
+    COST, MAXP, POWER_TYPES, DRAFT_TYPES, ACTION_TYPES, HILL_SQ, refAttacked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
     refRevivePool, refRevivePiece, refDraft,
     refPerft, refFromFEN, aKey, kingSq, between, sqName
   }
@@ -820,6 +828,15 @@ function main() {
       'status ' + JSON.stringify({ over: stt.over, result: stt.result, reason: stt.reason }) + ', expected ' + JSON.stringify({ over: rs.over, result: rs.result, reason: rs.reason }), st);
     if (rs.reason === 'stalemate') cv('stalemate (win for the side that delivered it)');
     if (rs.reason === 'checkmate') cv('checkmate');
+    if (rs.reason === 'hill') cv('a king on the hill');
+    if (st.opt && st.opt.hill && !rs.over && refInsufficient(st.b)) cv('bare kings play on with the hill');
+    if (st.opt && st.opt.hill && !rs.over) {
+      for (const a of acts) {
+        if (!HILL_SQ.includes(a.to) || typeOf(st.b[a.from]) !== 'K') continue;
+        cv('a king can reach the hill' + (a.t === 'blink' ? ' by Blink' : a.cap ? ' by a capture' : ''));
+        if (!a.cap && refAttacked(st.b, kingSq(st.b, s), opp(s))) cv('a king in check escapes onto the hill');
+      }
+    }
     // none of legalActions / apply / isLegal / notation / actionsFrom / status / inCheck may mutate the input state
     check(JSON.stringify(st) === snapshot, 'API calls left the input state unchanged', st);
     return acts;
@@ -834,10 +851,18 @@ function main() {
   const randomSet = () => {
     for (;;) { let x = ''; for (let i = 0; i < 6; i++) x += drng() < 0.5 ? 'B' : 'A'; if (x.includes('B')) return x; }
   };
-  for (let g = 0; g < GAMES + DRAFT_GAMES; g++) {
+  // then King of the hill games, from a generator of their own (so the games before them stay as they were): half of them
+  // with draft sets (each draft power for a side half the time, so Blink comes often), some with Surge and Shuffle
+  const HILL_GAMES = +(process.argv[5] || 80);
+  const hrng = makeRng(SEED * 53 + 11);
+  const hillSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += hrng() < 0.5 ? 'B' : 'A'; return x; };
+  for (let g = 0; g < GAMES + DRAFT_GAMES + HILL_GAMES; g++) {
     stats.games++;
     let st = api.newGame();
-    if (g >= GAMES) {
+    if (g >= GAMES + DRAFT_GAMES) {
+      st = api.newGame({ hill: true, pw: hrng() < 0.5 ? { w: hillSet(), b: hillSet() } : null, surge: hrng() < 0.3, shuffle: hrng() < 0.3, seed: g });
+      stats.hillGames = (stats.hillGames || 0) + 1;
+    } else if (g >= GAMES) {
       st = api.newGame({ pw: { w: randomSet(), b: randomSet() }, surge: drng() < 0.3, shuffle: drng() < 0.3, seed: g });
       stats.draftGames = (stats.draftGames || 0) + 1;
     }
@@ -997,7 +1022,7 @@ function main() {
     return null;
   }
   {
-      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5);
+      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5), r4 = makeRng(SEED * 7 + 3);
     const tp = Date.now();
     for (let i = 0; i < RP && failMsgs.length < 25; i++) {
       const st = randomPosition(r2);
@@ -1007,6 +1032,13 @@ function main() {
         const set = () => { let x = ''; for (let k = 0; k < 6; k++) x += r3() < 0.5 ? 'B' : 'A'; return x.includes('B') ? x : 'BBBBBB'; };
         st.opt = { surge: false, shuffle: false, clock: null, pw: { w: set(), b: set() } };
         rcv('draft sets');
+      }
+      // a third of them are King of the hill positions (a king may already stand on the hill)
+      if (r4() < 0.33) {
+        st.opt = Object.assign(st.opt || { surge: false, shuffle: false, clock: null }, { hill: true });
+        rcv('hill');
+        if (HILL_SQ.includes(kingSq(st.b, 'w')) || HILL_SQ.includes(kingSq(st.b, 'b'))) rcv('a king on the hill');
+        else if (refLegal(st).some(a => HILL_SQ.includes(a.to) && typeOf(st.b[a.from]) === 'K')) rcv('a king can reach the hill');
       }
       rpDone++;
       const ks = kingSq(st.b, st.turn);
@@ -1060,6 +1092,11 @@ function main() {
     check(stats.chosen[t] > 0, 'coverage: no ' + t + ' was ever played in a game');
     check(rpCov[t + ' available'] > 0, 'coverage: no random position with a ' + t);
   }
+  // and King of the hill, in its corners
+  check(stats.results.hill > 0, 'coverage: no game ended on the hill');
+  for (const k of ['a king on the hill', 'a king can reach the hill', 'a king can reach the hill by a capture', 'a king can reach the hill by Blink',
+    'a king in check escapes onto the hill', 'bare kings play on with the hill']) check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  check(rpCov['a king on the hill'] > 0 && rpCov['a king can reach the hill'] > 0, 'coverage: no random hill position with a king on or next to the hill');
 
   // COST table and power list (v3, and the draft powers of v4)
   guard('COST', () => {
@@ -1072,7 +1109,7 @@ function main() {
   });
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets), ' + stats.plies + ' plies, ' + stats.actionsChecked +
+  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets, ' + (stats.hillGames || 0) + ' King of the hill), ' + stats.plies + ' plies, ' + stats.actionsChecked +
     ' actions cross-checked against the reference, ' + checks + ' checks, ' + secs + 's');
   console.log('  game endings: ' + JSON.stringify(stats.results));
   console.log('  actions chosen: ' + JSON.stringify(stats.chosen));

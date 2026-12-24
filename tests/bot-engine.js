@@ -5,6 +5,8 @@
 //  5. The bot plans without knowing which piece a Revive will bring back (SPEC §2).
 //  6. Power draft (MODES.md D): Hard vs Easy with random draft sets for both sides (legal, within timeMs, Hard ahead), and
 //     the worst-case branching positions with every draft power.
+//  7. King of the hill (MODES.md I): Hard vs Easy, alone and with Surge, Blink or a shuffled start (legal, within timeMs,
+//     Hard ahead).
 // Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
 // Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
 'use strict';
@@ -212,6 +214,28 @@ for (const [name, fen] of stress) {
     if (!ok) problems.push('Hard returned an illegal action in ' + name + ' with the draft powers');
     if (ms > budget + 150) problems.push('Hard exceeded timeMs on ' + name + ' with the draft powers: ' + ms + 'ms');
   }
+}
+
+/* ---------- 7: King of the hill ---------- */
+{
+  const OPTS = [{ hill: true }, { hill: true, surge: true }, { hill: true, pw: { w: 'AAAAAB', b: 'AAAAAB' } }, { hill: true, shuffle: true, seed: 7 }];
+  const t7 = Date.now(), log = [];
+  let hard = 0, easy = 0, slowest = 0, hills = 0;
+  for (let g = 0; g < OPTS.length; g++) {
+    const hardIsWhite = g % 2 === 0;
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 200 + g, log, OPTS[g], 80);
+    slowest = Math.max(slowest, r.maxMs);
+    if (r.reason === 'hill') hills++;
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  hill ' + JSON.stringify(OPTS[g]) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies + ' plies');
+  }
+  console.log('\nKing of the hill, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + hills + ' won on the hill, slowest move ' +
+    slowest + 'ms, ' + ((Date.now() - t7) / 1000).toFixed(1) + 's');
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the King of the hill games (' + hard + ' - ' + easy + ')');
 }
 
 if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }

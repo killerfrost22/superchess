@@ -1,5 +1,5 @@
-// Game options in the engine (MODES.md A, B, C, D and E's flag): state.opt, Power Surge, Shuffle start, the power draft
-// (opt.pw, powersOf), the time-out, and isStart.
+// Game options in the engine (MODES.md A, B, C, D, I and E's flag): state.opt, Power Surge, Shuffle start, the power draft
+// (opt.pw, powersOf), the time-out, isStart, and King of the hill (opt.hill).
 // Every expectation is worked out by hand from MODES.md and SPEC.md.
 // Usage: node tests/modes-engine.js   (exits non-zero on any failure)
 'use strict';
@@ -391,6 +391,154 @@ test('isStart: rejects mid-game states, wrong meters, wrong castling rights and 
   no(mod(g, { b: g.b.slice(0, 8) + 'PPPPPPP.P' + g.b.slice(17) }), 'a pawn moved');
   no('garbage', 'not a state');
   no(null, 'null');
+});
+
+/* ---------------- King of the hill (MODES.md I) ---------------- */
+// a hand-made position with King of the hill on, and any other options in o
+const onHill = (fen, pw, o) => withOpt(api.fromFEN(fen, pw || { w: 0, b: 0 }), Object.assign({ surge: false, shuffle: false, clock: null, hill: true }, o || {}));
+const HILL = ['d4', 'e4', 'd5', 'e5'].map(S);
+// can the side to move put its king on the hill now?
+const reachesHill = (st) => api.legalActions(st).some((a) => (a.t === 'move' || a.t === 'blink') && 'Kk'.includes(st.b[a.from]) && HILL.includes(a.to));
+const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 10 } };
+
+test('Hill: newGame({hill: true}) is the standard start with opt.hill; other games carry no hill key', () => {
+  const g = api.newGame({ hill: true });
+  assert.deepStrictEqual(g.opt, { surge: false, shuffle: false, clock: null, hill: true });
+  assert.strictEqual(g.b, api.newGame().b);
+  assert.deepStrictEqual([g.pw, g.cs], [{ w: 1, b: 1 }, 'KQkq']);
+  assert.strictEqual(api.isStart(g), true);
+  assert.strictEqual(api.legalActions(g).length, 20);
+  assert.strictEqual(api.encode(api.newGame({ hill: false })), V3_START);
+  assert.ok(!('hill' in api.newGame({ surge: true }).opt));
+  const all = api.newGame({ surge: true, shuffle: true, seed: 4, clock: { base: 300, inc: 3 }, hill: true, pw: { w: 'BAAAAB', b: 'AAAAAA' } });
+  assert.deepStrictEqual(Object.keys(all.opt), ['surge', 'shuffle', 'clock', 'hill', 'pw'], 'key order');
+  assert.strictEqual(all.b, api.newGame({ shuffle: true, seed: 4 }).b, 'the hill does not change the shuffle');
+  assert.strictEqual(api.isStart(all), true);
+});
+
+test('Hill: a king that steps onto a centre square wins at once, for either side', () => {
+  let st = onHill('4k3/8/8/8/8/4K3/8/8 w - - 0 1');
+  assert.strictEqual(api.status(st).over, false);
+  for (const to of ['d4', 'e4']) {
+    const after = api.apply(st, find(st, { t: 'move', from: S('e3'), to: S(to) }));
+    assert.deepStrictEqual(api.status(after), { over: true, result: '1-0', reason: 'hill', check: false }, to);
+    assert.strictEqual(after.opt.hill, true);
+  }
+  assert.strictEqual(api.status(api.apply(st, find(st, { t: 'move', from: S('e3'), to: S('f4') }))).over, false, 'f4 is no hill square');
+  st = onHill('8/8/3k4/8/8/8/8/4K3 b - - 0 1');
+  for (const to of ['d5', 'e5']) {
+    assert.deepStrictEqual(api.status(api.apply(st, find(st, { t: 'move', from: S('d6'), to: S(to) }))), { over: true, result: '0-1', reason: 'hill', check: false }, to);
+  }
+  // the same step in a game without the option wins nothing
+  const plain = api.fromFEN('4k3/8/8/2r5/8/4K3/8/8 w - - 0 1', { w: 0, b: 0 });
+  assert.strictEqual(api.status(api.apply(plain, find(plain, { t: 'move', from: S('e3'), to: S('e4') }))).over, false);
+});
+
+test('Hill: only a legal action gets a king there: never into check, a defended piece stays, a free one is taken', () => {
+  // a black rook on a4 covers d4 and e4, and d5 / e5 are two steps away
+  let st = onHill('4k3/8/8/8/r7/4K3/8/8 w - - 0 1');
+  assert.strictEqual(reachesHill(st), false);
+  // a black knight on e4 that the f5 pawn defends can't be taken; one that nothing defends can, and that wins (+2 power)
+  assert.strictEqual(api.isLegal(onHill('4k3/8/8/5p2/4n3/4K3/8/8 w - - 0 1'), { t: 'move', from: S('e3'), to: S('e4') }), false);
+  st = onHill('4k3/8/8/8/4n3/4K3/8/8 w - - 0 1', { w: 3, b: 0 });
+  const after = api.apply(st, find(st, { t: 'move', from: S('e3'), to: S('e4'), cap: true }));
+  assert.deepStrictEqual(api.status(after), { over: true, result: '1-0', reason: 'hill', check: false });
+  assert.deepStrictEqual([after.pw.w, after.caps.w], [5, 'n']);
+});
+
+test('Hill: a Blink onto an empty hill square wins', () => {
+  const st = onHill('4k3/8/8/8/8/8/4K3/8 w - - 0 1', { w: 2, b: 0 }, { pw: { w: 'AAAAAB', b: 'AAAAAA' } });
+  for (const to of ['d4', 'e4']) {
+    const after = api.apply(st, find(st, { t: 'blink', from: S('e2'), to: S(to) }));
+    assert.deepStrictEqual(api.status(after), { over: true, result: '1-0', reason: 'hill', check: false }, to);
+    assert.strictEqual(after.pw.w, 0);
+  }
+  assert.strictEqual(reachesHill(Object.assign({}, st, { pw: { w: 1, b: 0 } })), false, 'not without the power for it');
+});
+
+test('Hill: the hill comes before a stalemate and the fifty-move rule', () => {
+  // Kd3-d4 also leaves Black's king on h8 with no legal action
+  const st = onHill('7k/5Q2/8/8/8/3K4/8/8 w - - 0 1');
+  const a = find(st, { t: 'move', from: S('d3'), to: S('d4') });
+  assert.deepStrictEqual(api.status(api.apply(st, a)), { over: true, result: '1-0', reason: 'hill', check: false });
+  assert.strictEqual(api.status(api.apply(api.fromFEN('7k/5Q2/8/8/8/3K4/8/8 w - - 0 1'), a)).reason, 'stalemate');
+  // the 100th ply without a capture or a pawn move ends on the hill: a win, not a draw
+  const late = onHill('7k/8/8/8/8/3K4/8/R7 w - - 99 80');
+  const after = api.apply(late, find(late, { t: 'move', from: S('d3'), to: S('d4') }));
+  assert.strictEqual(after.half, 100);
+  assert.deepStrictEqual(api.status(after), { over: true, result: '1-0', reason: 'hill', check: false });
+  assert.strictEqual(api.status(Object.assign({}, after, { opt: undefined })).reason, 'fifty');
+});
+
+test('Hill: a king on the hill has won for its side, whoever is to move; a resignation still counts as one', () => {
+  for (const turn of ['w', 'b']) {
+    assert.deepStrictEqual(api.status(onHill('4k3/8/8/8/4K3/8/8/8 ' + turn + ' - - 0 1')), { over: true, result: '1-0', reason: 'hill', check: false }, turn);
+    assert.deepStrictEqual(api.status(onHill('8/8/8/3k4/8/8/8/4K3 ' + turn + ' - - 0 1')).result, '0-1', turn);
+  }
+  assert.strictEqual(api.status(api.resign(onHill('4k3/8/8/8/4K3/8/8/8 b - - 0 1'))).reason, 'resign');
+});
+
+test('Hill: no draw by insufficient material; a time-out loses even against a lone king', () => {
+  for (const fen of ['4k3/8/8/8/8/8/8/4K3 w - - 0 1', '4k3/8/8/8/8/8/8/2B1K3 w - - 0 1', '4k3/8/8/8/8/8/8/1N2K3 b - - 0 1']) {
+    assert.strictEqual(api.status(api.fromFEN(fen, { w: 0, b: 0 })).reason, 'material', fen);
+    assert.deepStrictEqual(api.status(onHill(fen)), { over: false, result: null, reason: null, check: false }, fen);
+  }
+  const st = onHill('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { clock: { base: 180, inc: 2 } });
+  assert.deepStrictEqual(api.flag(st, 'w').end, { result: '0-1', reason: 'time' }, 'White runs out against a lone king: Black wins');
+  assert.deepStrictEqual(api.flag(st, 'b').end, { result: '1-0', reason: 'time' });
+  assert.deepStrictEqual(api.flag(Object.assign({}, st, { opt: { surge: false, shuffle: false, clock: { base: 180, inc: 2 } } }), 'w').end,
+    { result: '1/2-1/2', reason: 'time' }, 'without the hill: a draw');
+});
+
+test('Hill: decode takes hill: true, drops hill: false, rejects anything else', () => {
+  const base = JSON.parse(V3_START);
+  const on = api.decode(Object.assign({}, base, { opt: { hill: true } }));
+  assert.deepStrictEqual(on.opt, { surge: false, shuffle: false, clock: null, hill: true });
+  assert.strictEqual(api.encode(api.decode(api.encode(on))), api.encode(on));
+  assert.strictEqual(api.encode(api.decode(Object.assign({}, base, { opt: { surge: false, shuffle: false, clock: null, hill: false } }))), V3_START);
+  for (const hill of [1, 'yes', null, {}, []]) {
+    assert.throws(() => api.decode(JSON.stringify(Object.assign({}, base, { opt: { hill } }))), /invalid state/, JSON.stringify(hill));
+  }
+  // carried through apply, resign and flag, a fresh copy each time
+  let st = api.apply(on, find(on, { t: 'move', from: S('e2'), to: S('e4') }));
+  assert.strictEqual(st.opt.hill, true);
+  assert.strictEqual(api.resign(st).opt.hill, true);
+  assert.strictEqual(api.flag(st).opt.hill, true);
+  const n = api.apply(st, api.legalActions(st)[0]);
+  delete n.opt.hill;
+  assert.strictEqual(st.opt.hill, true);
+});
+
+test('Hill: every preset takes the hill, and keeps the other king off it', () => {
+  // White's king on e3 can step onto d4 or e4
+  const win = onHill('r3k3/pp6/8/8/8/4K3/8/7R w - - 0 1', { w: 3, b: 3 });
+  // Black to move against the same king: only Ra4 covers both squares
+  const def = onHill('r6k/8/8/8/8/4K3/8/8 b - - 0 1');
+  for (const [name, p] of Object.entries(PRESETS)) {
+    for (const seed of [1, 2]) {
+      const a = api.bestAction(win, Object.assign({ seed }, p));
+      assert.strictEqual(api.status(api.apply(win, a)).reason, 'hill', name + ' played ' + api.notation(win, a));
+      const d = api.bestAction(def, Object.assign({ seed }, p));
+      assert.strictEqual(reachesHill(api.apply(def, d)), false, name + ' played ' + api.notation(def, d));
+    }
+  }
+});
+
+test('Hill: forcedWin and defence know the hill; the bot plays legal hill games', () => {
+  const st = onHill('k7/8/8/8/8/8/4K3/8 w - - 0 1');
+  assert.strictEqual(api.forcedWin(st, 1).win, false);
+  assert.deepStrictEqual(api.forcedWin(st, 2).moves.map((a) => api.name(a.to)).sort(), ['d3', 'e3', 'f3']);
+  // with the hill taken, the game is over: no win to find, no defence to make
+  const over = onHill('k7/8/8/8/4K3/8/8/8 b - - 0 1');
+  assert.deepStrictEqual(api.forcedWin(over, 2), { win: false, moves: [] });
+  assert.strictEqual(api.defence(over, 1), null);
+  let g = api.newGame({ hill: true, surge: true });
+  for (let i = 0; i < 8 && !api.status(g).over; i++) {
+    const a = api.bestAction(g, { depth: 2, timeMs: 300, noise: 0, seed: i });
+    assert.ok(api.isLegal(g, a), 'illegal bot action ' + JSON.stringify(a));
+    g = api.apply(g, a);
+    assert.strictEqual(g.opt.hill, true);
+  }
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

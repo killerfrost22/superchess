@@ -4,7 +4,8 @@
    late; the page it was made against agrees, also when it left while waiting), a false claim refused, crossings with
    time-outs and claims, and New game keeping the options with a fresh shuffle while an invalid new game is refused; the
    power draft over the wire (pre-game drafts, signed picks, the host's build and the guest's checks of it, Rematch keeping
-   the picks, Re-draft, crossings, a reload, saved games alone).
+   the picks, Re-draft, crossings, a reload, saved games alone); King of the hill over the wire (the guest taking it, a king
+   reaching the hill on both pages, Rematch keeping it, a new game without it refused).
    Two pages share one browser context (tests/mock-claude.js: the live room and saved games over BroadcastChannel) and
    Playwright's clock, so minutes pass in a moment; a scripted seat (tests/seats.js) stands in for a friend where a test
    needs one that never answers by itself.
@@ -88,12 +89,12 @@ async function openOnline(page) {
   if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await page.click('#btn-mode');
   await page.click('#mo-online');
 }
-/* Create with the given options in the Create box (o: { surge, shuffle, draft, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
+/* Create with the given options in the Create box (o: { surge, shuffle, draft, hill, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
 async function create(page, name, o) {
   await openOnline(page);
   await until(page, () => !/connecting/.test(document.getElementById('on-conn').textContent), null, 4000);
   await page.fill('#opt-name', name);
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft]]) if ((await page.isChecked(id)) !== on) await page.click(id);
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill]]) if ((await page.isChecked(id)) !== on) await page.click(id);
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
   await page.click('#on-create');
   const ok = await until(page, () => !document.getElementById('on-live').hidden, null, 8000);
@@ -819,6 +820,56 @@ async function redraftCross() {
   await closeAll();
 }
 
+/* ======================================================================
+   King of the hill between two pages: the switch in the Create box, the guest taking the option, a king reaching the hill
+   ending the game on both pages, Rematch keeping it, and a new game without it refused
+   ====================================================================== */
+async function hill() {
+  const L = 'hill';
+  const errs = [];
+  const ctx = await context();
+  const A = await page(ctx, 'A', errs), B = await page(ctx, 'B', errs);
+  await openOnline(A);
+  check(L + ': the King of the hill switch is in the Create a game box', await A.isVisible('#opt-hill') &&
+    await A.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-hill'))));
+  await A.keyboard.press('Escape');
+  const code = await create(A, 'Ada', { hill: true });
+  const s1 = startOf(code, 1, { hill: true });
+  const pa = await mine(A);
+  check(L + ': the host publishes game 1 with the hill, signed', pa.st === E.encode(s1) && s1.opt.hill === true && await verifies(code, pa), pa.st && pa.st.slice(-90));
+  check(L + ': header "Online · ' + code + ' · Hill"', (await modeLabel(A)) === 'Online · ' + code + ' · Hill', await modeLabel(A));
+  await join(B, 'Bo', code);
+  check(L + ': guest seated', await seated(B, 'Ada'), await status(B));
+  check(L + ': the guest holds the host\'s game with the hill, its header and frame show it', E.encode(await last(B)) === E.encode(s1) &&
+    (await modeLabel(B)) === 'Online · ' + code + ' · Hill' && await B.evaluate(() => !document.getElementById('hill').hidden), await modeLabel(B));
+  // 1. e3 e6 2. Ke2 Ke7 3. Kd3 Kd6 4. Kd4
+  let exp = s1;
+  for (const [P, Q, from, to] of [[A, B, 'e2', 'e3'], [B, A, 'e7', 'e6'], [A, B, 'e1', 'e2'], [B, A, 'e8', 'e7'], [A, B, 'e2', 'd3'], [B, A, 'e7', 'd6'],
+    [A, B, 'd3', 'd4']]) exp = await mv(P, Q, exp, from, to, L);
+  check(L + ': Ada\'s king reaches d4: "King of the hill — you win" / "— Ada wins"', E.status(exp).reason === 'hill' &&
+    await until(A, () => document.getElementById('st-msg').textContent === 'King of the hill — you win', null, 4000) &&
+    await until(B, () => document.getElementById('st-msg').textContent === 'King of the hill — Ada wins', null, 4000), [await status(A), await status(B)]);
+  check(L + ': both pages hold that state', E.encode(await last(A)) === E.encode(exp) && E.encode(await last(B)) === E.encode(exp));
+  // Rematch: game 2, sides swapped, still King of the hill
+  await B.click('#btn-again');
+  const s2 = startOf(code, 2, { hill: true });
+  check(L + ': Rematch: game 2 with the hill on both pages', await onG(A, 2) && await onG(B, 2) && E.encode(await last(A)) === E.encode(s2) &&
+    E.encode(await last(B)) === E.encode(s2) && (await bottomSide(A)) === 'b', (await last(A)).opt);
+  // a new game without the hill, signed with the friend's own key, is refused; the one both pages would start is taken
+  // (after a move: an unshuffled game's start is the same state in every game, which a page holding it takes as nothing new)
+  await mv(B, A, s2, 'e2', 'e4', L + ' g2');
+  const bk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
+  const g3 = async (st) => signedPc(bk, { code, role: 'guest', side: 'b', name: 'Bo', g: 3, s: 0, st: E.encode(st), opp: ak });
+  await A.evaluate((p) => window.__mock.injectHere('forger', p), await g3(startOf(code, 3, {})));
+  await wait(500);
+  check(L + ': a new game without the hill is refused', (await pageSeat(A)).g === 2 && (await pageSeat(A)).s === 1, (await pageSeat(A)).g);
+  await A.evaluate((p) => window.__mock.injectHere('forger', p), await g3(startOf(code, 3, { hill: true })));
+  check(L + ': game 3 with the hill is taken', await onG(A, 3) && E.encode(await last(A)) === E.encode(startOf(code, 3, { hill: true })), (await pageSeat(A)).g);
+  await A.evaluate(() => window.__mock.removeHere('forger'));
+  await noErrors(errs, [A, B], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
@@ -826,7 +877,7 @@ async function redraftCross() {
   const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim],
     ['draft', 'The power draft online', draft], ['draftdoc', 'The power draft through saved games only', draftDoc],
     ['draftcross', 'Draft crossings with a scripted host', draftCross], ['security', 'A cheating friend', security],
-    ['redraftcross', 'Re-draft crossing a Rematch', redraftCross]];
+    ['redraftcross', 'Re-draft crossing a Rematch', redraftCross], ['hill', 'King of the hill online', hill]];
   for (const [id, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(id)) continue;
     scen = name;
