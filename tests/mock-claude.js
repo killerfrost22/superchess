@@ -65,6 +65,9 @@ function mockClaude() {
     M.mine = () => clone(mine);
     M.inject = (id, presence) => { ch.postMessage({ type: 'state', from: id, presence, at: Date.now() }); upsert(id, presence, Date.now()); };
     M.remove = (id) => { ch.postMessage({ type: 'bye', from: id }); drop(id); };
+    // a peer only this page sees (a forger aimed at one page: another tab of the seat it forges must not take it as its own)
+    M.injectHere = (id, presence) => upsert(id, presence, Date.now());
+    M.removeHere = (id) => drop(id);
     M.setConnected = (v) => { conn = !!v; for (const f of connCbs.slice()) safely(f, conn, 'onConnection'); };
     return {
       presence(patch) {

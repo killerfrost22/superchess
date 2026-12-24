@@ -210,9 +210,9 @@ async function scenario1() {
   check('create: code is 4 letters from ABCDEFGHJKMNPQRSTUVWXYZ', /^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/.test(code), code);
   check('create: dialog says "Share code XXXX — waiting for your friend"', msg === 'Share code ' + code + ' — waiting for your friend', msg);
   const hostPc = (await A.evaluate(() => window.__mock.mine())).pc || {};
-  check('create: host presence pc {v:4, code, role:host, side:w, name:Ada, g:1, s:0, key, sig}',
+  check('create: host presence pc {v:5, code, role:host, side:w, name:Ada, g:1, s:0, key, sig} (no clk: an untimed game)',
     hostPc.v === PROTO && hostPc.code === code && hostPc.role === 'host' && hostPc.side === 'w' && hostPc.name === 'Ada' && hostPc.g === 1 && hostPc.s === 0 &&
-    typeof hostPc.key === 'string' && typeof hostPc.sig === 'string' && hostPc.opp === '', hostPc);
+    typeof hostPc.key === 'string' && typeof hostPc.sig === 'string' && hostPc.opp === '' && !('clk' in hostPc), hostPc);
   let hostSt = null; try { hostSt = E.decode(hostPc.st); } catch (e) { /* */ }
   check('create: host presence st decodes to a new game', hostSt && hostSt.b === E.newGame().b && hostSt.ply === 0, hostPc.st && hostPc.st.slice(0, 80));
   check('create: status line shows the share code', /Share code\s*[A-Z]{4}\s*— waiting for your friend/.test(await statusLine(A)), await statusLine(A));
@@ -223,7 +223,7 @@ async function scenario1() {
   const joined = await until(B, () => document.getElementById('dlg-mode').hidden && /Waiting for Ada/.test(document.getElementById('st-msg').textContent), null, 5000);
   check('join: guest dialog closes and status says "Waiting for Ada"', joined, await statusLine(B));
   const guestFirst = (await A.evaluate(() => window.__mock.seen.map((x) => x.presence && x.presence.pc).filter(Boolean)))[0] || {};
-  check('join: guest first presence is {v:4, code, role:guest, name:Bo, g:0, s:0, key} (no side/st)',
+  check('join: guest first presence is {v:5, code, role:guest, name:Bo, g:0, s:0, key} (no side/st)',
     guestFirst.v === PROTO && guestFirst.code === code && guestFirst.role === 'guest' && guestFirst.name === 'Bo' && guestFirst.g === 0 && guestFirst.s === 0 && typeof guestFirst.key === 'string' && !('st' in guestFirst), guestFirst);
   await until(A, () => /Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 3000);
   check('join: host status "Your move" + "Playing Bo (online)"', /^Your move \| Playing Bo \(online\)$/.test(await statusLine(A)), await statusLine(A));
@@ -760,7 +760,7 @@ async function scenario8() {
 }
 
 /* ======================================================================
-   Scenario 9: a friend on another version of the page (protocol v:1 / v:3) is never adopted (SPEC §4)
+   Scenario 9: a friend on another version of the page (protocol v:1 / v:3 / v:4) is never adopted (SPEC §4)
    ====================================================================== */
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 async function scenario9() {
@@ -793,6 +793,12 @@ async function scenario9() {
   await B.evaluate((st) => window.__mock.inject('v3-host', { pc: { v: 3, code: 'KXQM', role: 'host', side: 'b', name: 'Rules v2', g: 1, s: 0, st } }), E.encode(E.newGame()));
   check('guest + v3 host (rules v2 page): same message, not adopted', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) && !((await B.evaluate(() => window.__mock.mine())).pc || {}).side, await statusLine(B));
   await B.evaluate(() => window.__mock.remove('v3-host'));
+  // a v:4 page (the last version, without game options), its game signed as that page signs it: the same message
+  const v4 = await signedPc(await seat(), { v: 4, code: 'KXQM', role: 'host', side: 'w', name: 'Ada v4', g: 1, s: 0, st: E.encode(E.newGame()) });
+  await B.evaluate((p) => window.__mock.inject('v4-host', p), v4);
+  check('guest + signed v:4 host: same message, not seated', await until(B, (m) => document.getElementById('st-msg').textContent === m, MISMATCH, 3000) &&
+    !((await B.evaluate(() => window.__mock.mine())).pc || {}).side && (await panelNames(B)).top !== 'Ada v4', await statusLine(B));
+  await B.evaluate(() => window.__mock.remove('v4-host'));
   // a host on that code (a seat that signs, like a page) whose game just ended in stalemate: adopted, and stalemate reads as
   // a win for White
   const smB = '.'.repeat(64).split(''); smB[E.sq('h8')] = 'k'; smB[E.sq('g6')] = 'K'; smB[E.sq('f7')] = 'Q';

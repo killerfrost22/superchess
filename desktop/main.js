@@ -46,21 +46,22 @@ function allowRequest(url) {
 
 /* ---------- save file ---------- */
 // preload.js mirrors the page's localStorage into this file, which Steam Cloud syncs (STEAM.md). At launch the file wins
-// over localStorage, since Steam may have put a newer game there. Format: { v: 1, game, theme }, the two localStorage
-// strings (null: not set). Each Steam account has its own: saves/<Steam ID>/powerchess.json, or saves/powerchess.json
-// without Steam.
+// over localStorage, since Steam may have put a newer game there. Format: { v: 2, game, theme, puzzles }, the three
+// localStorage strings (null: not set): the game, the theme and the solved puzzles. A version 1 file, from before puzzles,
+// has no `puzzles`, and preload.js leaves that computer's own alone. Each Steam account has its own:
+// saves/<Steam ID>/powerchess.json, or saves/powerchess.json without Steam.
 let player = '', savePath = '';
-const pack = (s) => JSON.stringify({ v: 1, game: s.game, theme: s.theme });
-let saved = null; // the latest { game, theme }; null until the file or the page gives one
-let onDisk = pack({ game: null, theme: null }); // the file's content; no file means nothing saved
+const pack = (s) => JSON.stringify({ v: 2, game: s.game, theme: s.theme, puzzles: s.puzzles });
+let saved = null; // the latest { game, theme, puzzles }; null until the file or the page gives one
+let onDisk = pack({ game: null, theme: null, puzzles: null }); // the file's content; no file means nothing saved
 
 function readSave() {
   try {
     const text = fs.readFileSync(savePath, 'utf8');
     const d = JSON.parse(text);
     const ok = (x) => x === null || typeof x === 'string';
-    if (!d || d.v !== 1 || !ok(d.game) || !ok(d.theme)) throw new Error('not a version 1 save');
-    saved = { game: d.game, theme: d.theme };
+    if (!d || (d.v !== 1 && d.v !== 2) || !ok(d.game) || !ok(d.theme) || (d.v === 2 && !ok(d.puzzles))) throw new Error('not a version 1 or 2 save');
+    saved = d.v === 2 ? { game: d.game, theme: d.theme, puzzles: d.puzzles } : { game: d.game, theme: d.theme };
     onDisk = text;
   } catch (e) {
     if (e.code === 'ENOENT') return;

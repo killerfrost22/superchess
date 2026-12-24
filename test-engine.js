@@ -106,21 +106,22 @@ test('engine.js is one self-contained function (Web Worker via toString)', () =>
   assert.ok(api.isLegal(api.newGame(), a));
 });
 
-test('constants: COST, MAXP, POWERS (rules version 3)', () => {
-  assert.deepStrictEqual(api.COST, { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10 });
+test('constants: COST, MAXP, POWERS (rules version 3, draft powers of version 4)', () => {
+  assert.deepStrictEqual(api.COST, { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: 10,
+    sidestep: 1, step: 1, phase: 2, vault: 2, rampage: 4, blink: 2 });
   assert.strictEqual(api.MAXP, 10);
-  assert.strictEqual(api.POWERS.length, 6);
-  const pieces = api.POWERS.map(p => p.piece).sort().join('');
-  assert.strictEqual(pieces, 'BKNPQR');
-  const byPiece = {};
+  assert.strictEqual(api.POWERS.length, 12);
+  // the six standard powers first, then the six draft ones, each in the order P N B R Q K
+  assert.strictEqual(api.POWERS.map(p => p.piece).join(''), 'PNBRQKPNBRQK');
+  assert.deepStrictEqual(api.POWERS.map(p => p.std), [true, true, true, true, true, true, false, false, false, false, false, false]);
   for (const p of api.POWERS) {
-    byPiece[p.piece] = p.t + ':' + p.name;
     assert.strictEqual(p.cost, api.COST[p.t]);
     assert.ok(typeof p.name === 'string' && p.name.length > 0);
     assert.ok(typeof p.text === 'string' && p.text.length > 10 && p.text.length < 150);
   }
-  assert.deepStrictEqual(byPiece, { P: 'charge:Charge', N: 'leap:Leap', B: 'convert:Convert', R: 'cannon:Cannon', Q: 'pierce:Pierce', K: 'revive:Revive' });
-  assert.deepStrictEqual(api.POWERS.find(p => p.piece === 'K'), { t: 'revive', piece: 'K', name: 'Revive', cost: 10,
+  assert.deepStrictEqual(api.POWERS.map(p => p.t + ':' + p.name), ['charge:Charge', 'leap:Leap', 'convert:Convert', 'cannon:Cannon',
+    'pierce:Pierce', 'revive:Revive', 'sidestep:Sidestep', 'step:Step', 'phase:Phase', 'vault:Vault', 'rampage:Rampage', 'blink:Blink']);
+  assert.deepStrictEqual(api.POWERS.find(p => p.piece === 'K'), { t: 'revive', piece: 'K', name: 'Revive', cost: 10, std: true,
     text: 'Spend a full meter to bring back one of your captured knights, bishops, rooks or queens, picked at random, on an empty square next to the king.' });
   assert.ok(!/ward|freeze|swap/i.test(JSON.stringify(api.POWERS)), 'no v1 / v2 powers left');
 });

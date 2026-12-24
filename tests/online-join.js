@@ -276,9 +276,9 @@ async function fullGame(o) {
   if (o.doc) {
     await wait(300);
     const d = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
-    check(L + ': saved game doc games/' + code + ' = {v:4, code, g:2, s:1, st, by, sig, host:{Ada, b, key}, guest:{Bo, key}, t}',
+    check(L + ': saved game doc games/' + code + ' = {v:5, code, g:2, s:1, st, by, sig, host:{Ada, b, key}, guest:{Bo, key}, t} (no clk: an untimed game)',
       !!d && d.v === PROTO && d.code === code && d.g === 2 && d.s === 1 && typeof d.st === 'string' && E.decode(d.st).b === r.b && d.host && d.host.name === 'Ada' && d.host.side === 'b' && d.guest && d.guest.name === 'Bo' && typeof d.t === 'number' &&
-      typeof d.host.key === 'string' && typeof d.guest.key === 'string' && typeof d.sig === 'string' && (d.by === 'host' || d.by === 'guest'),
+      typeof d.host.key === 'string' && typeof d.guest.key === 'string' && typeof d.sig === 'string' && (d.by === 'host' || d.by === 'guest') && !('clk' in d),
       d && { v: d.v, code: d.code, g: d.g, s: d.s, host: d.host, guest: d.guest, t: d.t });
     const subs = [await A.evaluate((c) => window.__mock.listenerCount('games/' + c), code), await B.evaluate((c) => window.__mock.listenerCount('games/' + c), code)];
     check(L + ': one doc subscription per page', subs[0] === 1 && subs[1] === 1, subs);

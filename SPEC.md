@@ -1,4 +1,8 @@
-# Power Chess — spec (rules version 3)
+# Power Chess — spec (rules version 4)
+
+Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
+**power draft** with six more powers, and clocks (§1 "Game options"); with none of them a game is exactly version 3's,
+down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
 
 Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
 the start of every turn), and both sides start with 1. King Royal swap → **Revive**. Online protocol `v:4`.
@@ -9,7 +13,7 @@ that delivers it (was a draw).
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side spends **power** (an energy meter, 0–10) to use them. Play vs a bot, two players on one
-device, or online with a friend.
+device, or online with a friend, or solve puzzles.
 
 ## 1. Rules
 
@@ -19,8 +23,9 @@ White moves first. On your turn you take exactly ONE action: a normal move, OR o
 ### Power meter
 - Each side has power 0..10 (cap 10). Both sides start the game with 1.
 - A turn spent on a normal move earns +1 after the move. A turn spent on a power earns nothing.
-- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon, Pierce) gives the capturer +1, on top
-  of the +1 for a normal move. So a normal capture earns +2, a capture by a power +1 (cap 10).
+- Capturing an enemy piece by any means (normal capture, en passant, Leap, Cannon, Pierce, and the draft powers Step,
+  Phase, Vault and Rampage) gives the capturer +1, on top of the +1 for a normal move. So a normal capture earns +2, a
+  capture by a power +1 (cap 10).
 - Using a power spends its cost. You can only use a power you can afford.
 
 ### The six powers (one per piece type)
@@ -41,12 +46,34 @@ position decides, so both online pages and the bot always agree and an Undo can'
   then one mulberry32 step, as `bestAction`'s `seed` (§2);
 - the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
+### Game options (rules version 4, MODES.md)
+A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:5` (§4).
+- **Power Surge**: a turn spent on a normal move earns +2 instead of +1, and both sides start with 3. A power still earns
+  nothing; the capture bonus stays +1.
+- **Shuffle start**: the back-rank pieces start in a random order (bishops on opposite-coloured squares, the king between
+  the rooks, never the standard order), Black's mirroring White's file for file. No castling.
+- **Power draft**: before the game each side picks, for each piece type, its standard power or the draft power below.
+  Each piece type has exactly one power per side.
+- **Clock**: each side has a time budget plus an increment per action. A side whose clock reaches 0 loses (reason
+  `time`), unless the other side has only its king: then it is a draw.
+
+### The draft powers
+| Piece | Power | Cost | Effect |
+|---|---|---|---|
+| Pawn | **Sidestep** | 1 | Move one square directly left or right onto an empty square. No capture. A pawn move (it resets the 50-move clock) that sets no en passant square; a pawn sidestepping along its starting rank keeps its double step. |
+| Knight | **Step** | 1 | Move one square in any of the 8 directions, onto an empty square or capturing an enemy non-king piece there. |
+| Bishop | **Phase** | 2 | Move along one diagonal past at least one piece of either colour (kings included), landing on an empty square or capturing an enemy non-king piece on the landing square. Friends and kings are only passed over; enemies may be passed over or taken. So only squares a normal bishop move can't reach. |
+| Rook | **Vault** | 2 | Jump over the piece orthogonally next to the rook (either colour, kings included) to the square directly beyond it, which must be empty or hold an enemy non-king piece (captured). |
+| Queen | **Rampage** | 4 | Two queen moves in one turn: the first ends on an empty square, the second on an empty square or capturing an enemy non-king piece. Only final squares one normal queen move can't reach on the current board (pins and check aside), never the start square. One action per final square: its middle square is the first that works, looking up, down, right, left, up-right, up-left, down-right, down-left (towards rank 8 is up), nearer squares first. |
+| King | **Blink** | 2 | Move to an EMPTY square exactly two squares away (Chebyshev distance 2), never into check, even out of check. No capture. It ends both of that side's castling rights. Not a pawn move or capture, so the 50-move count goes on. |
+
 ### Check, mate, draws
 - Check is defined by normal attacks only (pawn diagonals, knight jumps, sliding lines, king adjacency).
   Powers never capture or target a king.
 - Any action (move or power) that leaves your own king in check is illegal.
 - **Checkmate**: side to move is in check and has no legal action, powers included. **Stalemate** (not in check, no legal action, powers included) is a **WIN for the side that delivered it** (the side NOT to move). `status()` reports `{over:true, result: winner, reason:'stalemate'}`.
-- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge), no Convert and no Revive → draw.
+- **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge and Sidestep), no Convert and no
+  Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back).
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
@@ -86,14 +113,16 @@ State (plain JSON-able object, treated as immutable by callers):
   last: Action | null,  // the action that produced this state
   end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign'|'time' } // resignation ('1/2-1/2' when both resigned at
                         // once, online) or a time-out (flag)
-  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc } }   // game options (MODES.md); only present when one is on
+  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, pw?: { w: 'AAAAAA', b: 'AAAAAA' } }
+                        // game options (MODES.md); only present when one is on, keys in this order
 }
 ```
-`opt` (MODES.md A, engine part): absent in a standard game, so its state and encoding are exactly rules version 3's.
+`opt` (MODES.md A): absent in a standard game, so its state and encoding are exactly rules version 3's.
 `surge`: a normal move earns +2 instead of +1 and both sides start with 3 (MODES.md B). `shuffle`: the game started from a
-shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base and increment in
-seconds, stored for the page, which runs the clocks (MODES.md E). The page does not offer these options yet, and it
-refuses a state that uses them or ended on time (from a peer or a save) until online `v:5`.
+shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base (1..36000) and increment
+(0..600) in seconds, stored for the page, which runs the clocks (MODES.md E). `pw`: the power draft (MODES.md D), one
+letter per piece type in the order P N B R Q K for each side, `A` for the standard power and `B` for the draft one; present
+only when some letter is `B` (an all-`A` `pw` decodes away). `decode` rejects any other key or shape.
 
 Actions (plain objects):
 ```js
@@ -104,7 +133,17 @@ Actions (plain objects):
 { t:'cannon', from /*rook*/,   target }
 { t:'pierce', from /*queen*/,  over /*screen square*/, to, cap:true }
 { t:'revive', from /*king*/,   to /*empty square next to it*/, piece:'N'|'B'|'R'|'Q' }
+// the draft powers (opt.pw)
+{ t:'sidestep', from, to }
+{ t:'step',    from, to, cap?:true }
+{ t:'phase',   from, to, cap?:true }
+{ t:'vault',   from /*rook*/,  over /*the jumped square*/, to, cap?:true }
+{ t:'rampage', from /*queen*/, mid /*the first move's square*/, to, cap?:true }
+{ t:'blink',   from, to }
 ```
+A Vault's `over` and a Rampage's `mid` follow from the board, like a Pierce's `over`: `isLegal` matches them when the
+query gives them and ignores them when it leaves them out; `apply` and `notation` work them out. A Leap's `mid` is part of
+the action (each path is its own action).
 Promotion: `legalActions` returns one action per promotion piece (Q, R, B, N).
 Revive: `piece` is the uppercase type letter for both colours (like `promo`). `apply` and `notation` take the piece from
 the position (§1), whatever the action says; `isLegal` matches by t/from/to.
@@ -112,10 +151,18 @@ A saved state's `last` may still be a v2 `{ t:'swap', from, target }` (or v1 `wa
 `notation` names it ("Swap Ke1↔g1"), but it is never generated or applied.
 
 Functions on `api`:
-- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10}`; `MAXP` = 10
-- `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, text}` — display names/rules text (short, plain).
-- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, clock }`, each optional; no opts → the standard game.
-  `shuffle` with a `seed` (number or string) is deterministic; without one it is random.
+- `COST` = `{charge:1, leap:2, convert:4, cannon:4, pierce:3, revive:10, sidestep:1, step:1, phase:2, vault:2, rampage:4,
+  blink:2}`; `MAXP` = 10
+- `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, std, text}` — display names/rules text (short,
+  plain): the six standard powers (`std: true`), then the six draft ones (`std: false`), each in the order P N B R Q K.
+- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, clock }`, each optional; no opts → the standard game.
+  `shuffle` with a `seed` (number or string) is deterministic; without one it is random. `pw = {w, b}`: each side a
+  6-letter `A`/`B` string (P N B R Q K) or a map such as `{P:'sidestep', Q:'rampage'}`; a missing piece or side gets the
+  standard power. Anything else (other letters, unknown keys, a power of another piece) throws.
+- `powersOf(state, side?)` → `{P, N, B, R, Q, K}`: the `POWERS` entries of that side ('w' | 'b', default the side to move).
+- `isStart(state)` → whether the state is the starting position of a game with its own `opt`: the standard back rank, or
+  with `shuffle` a valid shuffled one; pawns; both meters 1 (3 with Surge); castling `KQkq` (none when shuffled); no en
+  passant square, captures, `last` or `end`; ply and the 50-move count 0; White to move.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
 - `apply(state, action)` → new state (does not mutate input). Assumes legality.
@@ -127,6 +174,8 @@ Functions on `api`:
   `'time'`, unless the other side has only its king, then `'1/2-1/2'`.
 - `notation(stateBefore, action)` → short text. Normal moves in SAN-like form ("e4", "Nxf7", "O-O", "exd6", "e8=Q", "+"/"#" suffix).
   Powers: "Charge e4–e6", "Leap Nb1–c3–e4", "Leap Nb1–c3×e4", "Convert Bc4→d5", "Cannon Ra1×a5", "Pierce Qd1×d7", "Revive Ke1→Nd2" (+ "+"/"#" suffix when it gives check/mate).
+  Draft powers: "Sidestep e4–d4", "Step Nf3–g4" / "Step Nf3×g4", "Phase Bc1–g5" / "Phase Bc1×g5", "Vault Ra1–a3" /
+  "Vault Ra1×a3", "Rampage Qd1–d4–h8" / "Rampage Qd1–d4×h8", "Blink Ke1–g1".
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
@@ -137,9 +186,10 @@ Functions on `api`:
 - `bestAction(state, { depth, timeMs, noise, seed, near, nearMs })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
-  (normal, en passant, Leap, Cannon, Pierce; Leap ones only in its first two plies, since a capturing Leap costs only 1
-  net and chains of them run long), Convert, Revive (only in its first two plies, onto the first square next to the king
-  the enemy doesn't attack) and queen promotions (Charge ones too), move ordering (MVV-LVA, promotions, Revive after the
+  (normal, en passant, Leap, Cannon, Pierce, Step, Phase, Vault, Rampage; Leap and Rampage ones only in its first two
+  plies, one per target square, since chains of them run long), Convert, Revive (only in its first two plies, onto the
+  first square next to the king the enemy doesn't attack) and queen promotions (Charge ones too), never a Sidestep or a
+  Blink, which take nothing; move ordering (MVV-LVA, promotions, Revive after the
   captures, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. `near` (centipawns): afterwards each other action gets a search of its own at the
   last depth that finished, with the window open above the best score less `near`; those that score that much or more go
@@ -159,6 +209,25 @@ Functions on `api`:
 
 Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
 Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0, near:30, nearMs:750` (§3).
+
+Puzzles (MODES.md G):
+- `forcedWin(state, n)` → `{ win, moves }`: every first action of the side to move that forces checkmate or a
+  stalemate-win within n of its own actions (n ≥ 1) against any defence. After each action, a side to move with no legal
+  action has lost; otherwise the 50-move rule or insufficient material is a draw, which is no win. A Revive brings back
+  the real piece (§1). Two Leap paths to one square are two actions. A finished state gives `{ win:false, moves:[] }`.
+  It takes milliseconds for n ≤ 2 and tens of milliseconds for n = 3 on positions from games.
+- `defence(state, n)` → Action | null: the side to move's reply to an attacker with n actions left: the one after which
+  the attacker needs the most actions to force the win (winning outright beats a draw, which beats lasting past n, which
+  beats losing sooner), ties broken by the defender's quiescence evaluation, then by generation order. `null` when the
+  game is over.
+- `makePuzzle({ seed, timeMs = 8000, n })` → `{ n, st, sol, title, hint } | null`: the bot plays itself from the standard
+  start (depth 2, noise 40, seeded), and after each turn the positions the side to move's actions would leave (all of
+  them for n = 1, a seeded sample of 6 for n = 2) are tried. The first with a forced win in exactly n (no faster one), a
+  single first move (by the position it leaves) and a power among the attacker's moves in the line is the puzzle: `st`
+  its encoded state, `sol` the notations of the attacker's moves against `defence()`, `title` "Mate in n: …" (or "Win
+  in n: …" for a stalemate-win) after the line's power, `hint` "Start with your knight." Deterministic for a seed; `null`
+  once `timeMs` passes. It calls `bestAction`, so it resets that instance's remembered game line: run it in an engine of
+  its own.
 
 ## 3. Page (`index.html`, one file)
 
@@ -205,6 +274,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Convert = cyan ring pulses from the bishop to the pawn and the pawn cross-fades from enemy colours to yours; Cannon = beam from rook to target and a burst;
   Pierce = cyan lance from the queen through the screen piece to the target, then the queen slides onto the target with a burst;
   Revive = a cyan ring travels from the king to the target square and the revived piece fades in there.
+  Draft powers: Sidestep and Step slide with a streak; Phase runs a lance; Vault hops over the jumped piece in an arc with
+  that square framed; Rampage travels by way of its middle square, marked with a node; Blink fades the king out and back
+  in with rings; a capture bursts.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
@@ -213,7 +285,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 ### Layout
 - Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
   moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
-  switcher, Flip, Undo (bot/local only), Resign.
+  switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
+  "Medium bot · Surge · Shuffle · Draft · 5+3", "Two players · 3+2" (options in that order, from the state's `opt`); on
+  phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -279,15 +353,84 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     hints"); in the desktop version a win against the bot adds why no achievement comes ("Result 1–0 · with hints, so the
     win earns no achievement").
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
-  cost pips, name and rule — plus a short "Power meter" and "Winning" explainer. Full width, as finished as the top.
+  cost pips, name and rule — then "Draft powers", the six draft powers' cards with a line on how the draft works, plus a
+  short "Power meter", "Winning" and "Game modes" explainer (one item per mode). Full width, as finished as the top. The
+  meter explainer's capture sentence names the draft powers that capture (Step, Phase, Vault, Rampage) and those that
+  take nothing (Sidestep, Blink).
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
   power or moving; no picker carries over to a new game.
 - Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
-  which skips buttons, stays inside): three choices
+  which skips buttons, stays inside): four choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
-  3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
+  3. **Online with a friend** — your name (saved), Create game (with the game options) → shows a 4-letter code to share;
+     or Join with a code.
+  4. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below).
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
+- **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
+  host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and
+  both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
+  castling.") and "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one."), and
+  "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every action."). The switches are
+  checkboxes with `role="switch"`. The choices are remembered and take effect when a game starts from the dialog; New game
+  and Play again keep the game's options, with a fresh shuffle (and draft) each time. A Surge game's first-turn hint and
+  not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
+- **Clocks**: in a timed game each player panel shows that side's time left after its meter: `m:ss`, with tenths under
+  10 s ("0:09.7"); the running clock has a brass frame, and under 20 s its digits (and its frame, while running) turn red.
+  It is a `role="timer"` with no live region: screen readers read a hidden line ("White’s clock: 3 minutes, running").
+  The side to move's clock runs from the start of the game, the bot's thinking included, and the mover gets the increment
+  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open or the opening titles
+  play (never online, §4 Clocks), and once the game is over. A clock reaching 0 ends the game with `E.flag`: "You ran
+  out of time — Medium bot wins", "Medium bot ran out of time — you win", "Black ran out of time — White wins", or a draw
+  against a lone king
+  ("White ran out of time — a draw, as Black has only its king", "You ran out of time — a draw, as the bot has only its
+  king"). An action that arrives after the time ran out flags instead. A page coming back into view brings its clocks up
+  to date at once. When stacked, the card of a selected piece takes your panel's place, so it shows your time too ("2:41
+  left", read as "White’s clock: 2 minutes 41 seconds"), except while it shows the other side's power.
+- **Power draft** (online, each player picks on their own screen and presses **Ready**: §4 Power draft): with the switch
+  on, every new game opens the draft panel (a focus-trapped modal) before it starts: for each piece type a radio row of
+  its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or stacked on phones, with
+  "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
+  ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
+  same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
+  who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**). The
+  second click of a double click on Pass to Black is ignored, so it can't start the game before Black picks.
+  Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
+  ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
+  powers"); on phones up to 440px wide, where that line would push the board and a selected piece's action down, the idle
+  Powers card says the other side's instead ("Black drafted Step and Vault.", "Medium bot kept the standard powers.").
+  The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
+  its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
+  black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
+  empty, Vault target, jumping over a2") and a Rampage's middle square ("…, Rampage target, by way of d4"), which the
+  board also marks under the pointer or focus. Solve bends a Rampage's arrow at its middle square, like a Leap's, and its
+  reasons name them ("jumps over a2 and takes the …", "takes the … by way of d4", "passes over pieces and takes the …").
+- **Puzzles** (MODES.md G), always with the standard powers and no other option. The pane shows "12 of 30 solved", then
+  numbered tiles under "Win in 1", "Win in 2", "Harder" (by the id prefixes `w1-`, `w2-`, `h-`) and "Your puzzles"
+  (`u-`, generated), each named like "Win in 1, puzzle 3: Mate in 1: the cannon’s reach, solved" (a solved one also has a
+  tick, the current one `aria-current`), and a **Fresh puzzle** button. Choosing a tile over a game in progress asks first
+  ("Start puzzle"). The 30 curated puzzles ship inline in ui.html (`PUZZLES`, between `/*puzzles:start*/` and
+  `/*puzzles:end*/`, written by `tests/gen-puzzles.js`): `{id, n, title, hint, st, sol}`.
+  - The board is seen from the puzzle's side; the panels read "You" and "Defender". The header reads "Puzzle 6 · Win in 2"
+    (or "Your puzzle 2"); New game becomes **Retry** ("Retry the puzzle"); Undo, Resign and Play again are hidden. A row
+    under the status holds **Hint**, **Show solution**, **Retry** and **Next puzzle**.
+  - The status says "White to move and win in 2" over the puzzle's title. An action counts only if it is in
+    `forcedWin(state, moves left).moves`, so any winning move does, not only the stored line. A wrong one shows "Not the
+    winning move — try again" and is taken back after 800 ms. After a right one the defender ("Black is replying…") plays
+    `defence(state, moves left)`. Both run in a Web Worker of their own, ahead of the player's turn.
+  - Hint first says "Try the queen on h4" with the puzzle's hint and selects the piece, then "Use its power, Pierce" or
+    "Make a normal move with it"; Show solution draws and sets up the move like Solve. Both follow the stored line while
+    the game does.
+  - The end: "Solved — checkmate" (or "Solved — Black has no legal action left") with "13 of 30 solved". A puzzle finished
+    after Show solution reads "Done with the solution shown — …" and "Not ticked: retry it without the solution to tick
+    it"; it isn't ticked. Next puzzle goes to the next unsolved one.
+  - Fresh puzzle runs `makePuzzle` (8 s, win in 1 and win in 2 in turn) in a Worker of its own ("Looking for a win in 1 in
+    the bot’s games… this can take a few seconds."), adds the result to Your puzzles (the newest 20 are kept) and starts
+    it; when it gives up: "No puzzle turned up this time. Try again: each search plays new games."
+  - Saves: `powerchess.v1` holds mode `'puzzle'` and `puzzle: { id, shown, done, data }` (`data`: the whole puzzle, only for
+    a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
+    pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
+    `{ v: 1, solved: [id…], mine: [{id, n, title, hint, st, sol}…] }`, checked on every read.
 - Behind the opening titles of a new tab (below), the page opens mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
@@ -301,9 +444,19 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
-- Undo: vs bot takes back to your previous turn; local takes back one action. Keep a history array of encoded states.
+  The same handler answers puzzles' messages, told apart by `op`: `{id, op:'win', st, n}` (the winning moves),
+  `{id, op:'defence', st, n}` and `{id, op:'puzzle', opts}` (`makePuzzle`); with no `op` it is the bot's `bestAction`.
+- Undo: vs bot takes back to your previous turn; local takes back one action; none in a timed game. Keep a history array of
+  encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
+  The settings hold the game options: `surge`, `shuffle`, `draft` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
+  `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
+  side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
+  moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
+  side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
+  An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
+  each seat in `powerchess.seats` its code's options (`o`) and `draft`.
 
 ### Opening titles
 - A new tab opens on full-screen titles over the page, which loads behind them: the studio (Two Turtles Studio's pixel
@@ -327,9 +480,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:4` (rules version 3, signed seats; `v:3` was the same protocol under rules version 2). A peer or
-saved game with the same code but a different `v` is
-never adopted; the page shows "Your friend is on a different version of the page — both of you reload it" instead.
+Protocol version is `v:5` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks,
+and a drafted game is drafted over the wire; `v:4` was rules version 3 with signed seats, `v:3` the same protocol under
+rules version 2). A peer or saved game with the same code but a different `v` is never adopted; the page shows "Your
+friend is on a different version of the page — both of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
 Either transport may be missing: `claude.use('room')` / `claude.use('db')` can resolve `null` (signed out, not granted) or
@@ -342,32 +496,42 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 4, code, role, side, g, s, opp, st].join('|')`, where `role`/`side` are the writer's and `opp` is the key it
-  has locked ('' before).
+  `['pc', 5, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
+  key it has locked ('' before), `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed
+  game, `pre` is `'pre'` in a draft ('' otherwise) and `dr` the writer's picks once it is ready in a draft (`'BBAAAA'`,
+  '' otherwise). So everything that says where the game stands is signed: which game and update, the state with its
+  options, the clocks, the draft and the picks.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
-  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored.
+  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored. A key is public,
+  so once the opponent is locked only its signed, seated publications say it is in the live room (and give its name): an
+  unseated presence with its key counts for nothing.
 - A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
-  key. Only with a game the host's absence allows: at most the host's own first action (in any game it plays White in,
-  since a waiting host can press New game too), then an action and a resignation of the guest's. Until then the host is a
-  host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
+  key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
+  own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?}`) and whether the
+  code is drafted (`draft: true | false`, once the seat knows). A seat taken back through the ring (coming back, or with its
+  opponent locked) takes only a game with those options, and in a drafted code only the draft as game 1 (see Power
+  draft). Such a host times its own side itself (Clocks).
+  Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
 - A seat saved by an older page has no keys: it gets new ones, and each side locks the other on first sight.
 
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:4, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', opp, sig } });
+  room.presence({ pc: { v:5, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
-  `side`, `st`, `opp` and `sig` are sent once the page has a seat. Peers on this code are the opponent (other role,
-  locked key), other tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or
-  watchers.
+  `side`, `st`, `opp` and `sig` are sent once the page has a seat, `clk` with them when `st` has `opt.clock` (see
+  Clocks), `pre: true` during a draft and `dr` with `ready: true` once this seat has chosen in it (see Power draft); each
+  is left out otherwise (never `null` or `false`). Peers on this code are the opponent (other role, locked key), other
+  tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:4, code, g, s, st, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`: `by` is the seat that
-  wrote it last (its key is `host.key` or `guest.key`), `opp` and `sig` that seat's, as in its presence (`t` = the
-  writer's `Date.now()`, display only). Any signed-in viewer can read it; writing needs Contributor ("interact") access or
-  above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
+  `{ v:5, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
+  `by` is the seat that wrote it last (its key is `host.key` or `guest.key`), `clk`, `pre`, `dr`, `ready`, `opp` and
+  `sig` that seat's, as in its presence (`t` = the writer's `Date.now()`, display only). Any signed-in viewer can read it;
+  writing needs Contributor ("interact") access or above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
   ("Ada's last move was 3 min ago"). The page keeps one `onSnapshot` subscription per game code: its first answer is
   time-limited to 10 s (a late answer still counts), and after an error it subscribes again 5 s later unless the error
   is permanent. A page that opens its game again (a reload, or a new tab taking the last save) reads the saved game before
@@ -380,9 +544,17 @@ neither, the online pane says why and how to get access.
   version) and whose saved game doesn't exist yet (read first; up to 5 codes). Create waits up to 3 s for saved games to
   connect and 2 s for the room's first list of peers. If saved games answer only later, the code is checked on their first
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
-  ABCD"). The host picks a side (default White); `g=1, s=0`, st = a new game; it publishes and saves the game.
+  ABCD"). The host picks a side (default White) and the game options in the Create a game box (Power Surge, Shuffle start,
+  Power draft, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the code (with the
+  power draft, its draft); it publishes and saves it. The friend's page takes the options with the game (the header shows
+  them: "Online · KXQM · Surge · Shuffle · Draft · 5+3", Draft from the first draft on).
+- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, seed: CODE + '/' + g,
+  pw})` with the code's options (every game of a code keeps them) and each player's last picks on the side they play in
+  it (none before a draft; a draft is that start with no `pw`). So a shuffled start is fresh in each game, and two pages
+  that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again
+  under the new code if nobody has acted in it yet.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:4, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  L, O or numbers — check the code"), publishes `{pc:{v:5, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check
@@ -399,9 +571,10 @@ neither, the online pane says why and how to get access.
   can't come back (it has no key), whatever name it uses.
 
 ### Playing
-- Only the side to move may act ("Waiting for Ada" otherwise). After every local action (move, power, resign, rematch) the
-  page publishes its presence AND, if it may write, `set`s the whole saved game: one write in flight at a time, and if the
-  game changed meanwhile the latest is written when it finishes. A write that hasn't answered in 10 s counts as failed.
+- Only the side to move may act ("Waiting for Ada" otherwise). After every local update (move, power, resign, its own
+  time-out, a claim, rematch) the page publishes its presence AND, if it may write, `set`s the whole saved game: one write
+  in flight at a time, and if the game changed meanwhile the latest is written when it finishes. A write that hasn't
+  answered in 10 s counts as failed.
   Passing failures are retried (presence after 4 s; writes after 5 s, or at once after a time-out). A permanent refusal
   (`not_permitted`, `permission_denied`, `revoked`, `unauthenticated`) is shown in plain words with its code in brackets;
   for saved games it makes them read-only for this viewer.
@@ -410,32 +583,127 @@ neither, the online pane says why and how to get access.
     from the first host that hasn't locked another guest;
   - another tab of the same seat moves the game on as it likes (it is this player): `g` higher, or the same `g` and `s`
     higher;
-  - the opponent only by its own actions from the state this page holds, playing the side this page doesn't: `s + 1`
-    for one action of its side (a move or a power) or its resignation, `s + 2` for an action and then its resignation (a
-    channel may skip to the latest);
-  - a new game from the opponent (`g + 1` or `+ 2`): the start position at `s = 0`, or at most an action and a
-    resignation of the opponent's side after it.
+  - the opponent only by its own updates from the state this page holds, playing the side this page doesn't: `s + 1`
+    for one action of its side (a move or a power), its resignation or its own time-out (`flag` of its side as the side
+    to move), `s + 2` for an action and then its resignation (a channel may skip to the latest);
+  - a claim of the win on this page's time (`flag` of this page's side, published by the opponent) at `s + 1` only as
+    Clocks below allows; at `s + 2`, after an action of the opponent's, the action alone (Clocks);
+  - a new game from the opponent (`g + 1` or `+ 2`): exactly game `g'` as both pages start it (Creating: the same options,
+    the shuffle of `CODE/g'`, each player's last picks on their new side) at `s = 0`, or at most an action and a
+    resignation of the opponent's side after it; or a new draft (`pre`), exactly that start with no powers, at `s = 0`.
+    A timed game without `clk` is never taken, nor one whose clock isn't one of the page's presets (3+2, 5+3, 10+5: the
+    only ones the page offers, so every `clk` stays within a day);
+  - in a draft (Power draft below): the opponent's picks (`dr`, `ready`) at the same `g`, and from the host only, the
+    game it builds at `g + 1`.
   Anything else is ignored: a board its actions don't reach, a move or resignation for this page's side (whatever side
-  the update claims), two moves at once, a counter that jumps, a newer game that isn't fresh. To animate and log an
-  action, find the legal action from the current state whose result matches (board, turn, power).
-- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last action with one
-  action of the opponent's from the state before it.
+  the update claims), two moves at once, a counter that jumps, a newer game that isn't that start (other options, another
+  shuffle, not a start). To animate and log an action, find the legal action from the current state whose result matches
+  (board, turn, power); an update that is an action and then the end of the game logs the action, then the end.
+- **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last update (an update
+  this page made, not one it took) with one update of the opponent's from the state before it.
   - A move and a resignation crossed: the resignation stands on both pages. The page whose move was replaced says so under
     the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's resignation". So a mating or
     drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew the game).
   - Two resignations crossed: the game is a draw. Each page replaces its resignation with the same drawn state (the
     resignation with `end.result` '1/2-1/2'), takes that state from the other page too, and saves and publishes it; the
     status reads "You both resigned — a draw · Result ½–½". A page that holds the draw keeps it.
+  - The side to move's own time-out and the other side's resignation crossed: the time-out stands ("Your resignation
+    wasn't played — it crossed with Bo's clock running out").
+  - A claim crossed with a move or the resignation of the side it was made against: the claim gives way ("Your claim of
+    the win wasn't played — it crossed with Bo's move", "… with Bo's resignation"). A claim and the claimed page's own
+    time-out are the same state.
+  - A new game and a new draft started at once (Rematch and Re-draft, the same `g`), or two new games that differ: the
+    host's stands, also after a first action in the guest's; the guest takes it ("A new draft started — you play White
+    now"), the host ignores the guest's, and the guest doesn't take its own replaced game back from another tab or its saved
+    game (it writes the saved game over). (A draft is never followed by another state at its own `g`.) A Rematch's start
+    uses the picks of the last game played, not picks chosen since in a draft, so both pages make the same one.
+  - This page's claim or resignation, made on the opponent's turn, and the opponent's action from that same state with
+    one more update of its own after it (a claim on this page's time, or its resignation: `s + 2` against this page's
+    `s + 1`, the two pages out of touch meanwhile): this page's update gives way to the action ("Your claim of the win
+    wasn't played — it crossed with Bo's move"), and the opponent's second update is judged from there as usual (a
+    resignation stands; a claim, as Clocks allows). Without the second update (both at `s + 1`) the rules above apply, so a
+    resignation still beats a move.
   Both pages must apply the same rule, so changing it needs a new `v`.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
-- **Rematch**: `g+1`, `s=0`, a new game; the sender swaps sides, and the receiver, on seeing the higher `g`, takes the side
-  opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped once, so
-  they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game) and notes
-  "A new game started — you play Black now".
+  A saved game at this page's `g` (and `s`) with a state this page didn't take is written over once, not again each time
+  that same saved game comes back, so two pages that disagree there never write over each other for good.
+- **Rematch**: `g+1`, `s=0`, game `g+1` as both pages start it (the same options, a fresh shuffle from `CODE/g+1`, each
+  player's picks kept on their new side); the sender swaps sides, and the receiver, on seeing the higher `g`, takes the
+  side opposite the sender's. If both press Rematch at once, both pages hold the same new game with each side swapped
+  once, so they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game)
+  and notes "A new game started — you play Black now". In a drafted code a finished game also offers **Re-draft**: a new
+  draft at `g+1` instead (sides swapped the same way; "A new draft started — you play Black now").
 - **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written,
   and the seat is marked left in the ring. The warning says the seat can be taken back from this browser with the code,
   while the friend or the saved game still has the game.
+
+### Clocks (a timed game, `st.opt.clock`)
+- `clk: {w, b}` (whole milliseconds, at most a day each) is each side's time left when the game reached `st`: at `s = 0`
+  both `base × 1000`. It goes with every publication of a timed game (presence and saved game) and is signed with it. Only
+  the preset clocks (3+2, 5+3, 10+5) are played online.
+- Each page measures its own side's time. No clock runs before the game's first action (White's first move takes no time,
+  and gets the increment like every action) or, on the host's page, before the friend has turned up; then the side to
+  move's clock runs. Nothing pauses online (no dialog stops it). The turn begins on a page when it makes its own action
+  or takes the opponent's, so the waiting page shows the opponent's clock running down from its own action.
+- The mover publishes, with its action, its time left minus its thinking time plus the increment, and the other side's
+  as it was. A resignation, a time-out or a claim stops the running clock where it is (no increment).
+- Taking the opponent's update, a page takes the opponent's side's time from `clk`, at most what that side had plus the
+  increment (in a new game, at most the start plus the increment), and keeps its own side's from its own clock: as it
+  reads now, full in a new game, 0 when it takes a claim against itself. When the opponent's update replaces one of this
+  page's own (a crossing), both are held to the clocks as they stood before this page's update (the save keeps them as
+  `clock.was`). Another tab of this seat, and a seat taken back with its opponent locked, take both from `clk`. A page
+  seated fresh (a new guest, or a host coming back to a game it never saw a friend in) times its own side itself: the
+  start, plus the increment if its own first action (which takes no time) is in the game; the opponent's side from
+  `clk`, at most the start plus the increment.
+- **Time-out**: only the page of the side to move calls its own (`E.flag(state, side)`, at once when its clock reads 0,
+  also when an action or a resignation comes too late), and sends it as the next update (`s + 1`). The opponent takes it
+  like a resignation: "You ran out of time — Bo wins" / "Ada ran out of time — you win" (a draw if the other side has only
+  its king).
+- **Claim the win**: when the opponent's clock has been at 0 on this page for more than 5 s and the opponent isn't in the
+  live room (it left, or there is no live room), the status reads "Bo's time ran out" / "Claim the win, or wait for Bo to
+  come back", with a **Claim the win** button next to it. Pressing it sends `E.flag(state, opponent's side)` as the next
+  update. A page takes a claim against its own side only if its own clock for that side has run out by its own measure,
+  right after the state it holds (`s + 1`). An action of the opponent's and a claim at once (`s + 2`): the page takes the
+  action alone (`s + 1`), and its own clock starts as it gets it; the claim then counts only once that clock runs out (it
+  is then the page's own time-out, the same state), and the page's next action crosses it, and it gives way (Ties). So a
+  friend who sits on their own turn can't make it look as if this page's time ran. Only a page reopened from its save
+  (closed during the opponent's turn) that finds the action and the claim as its first update judges the claim at
+  `s + 2`: counting from when that action was made (when the opponent's turn began on this page, plus the opponent's
+  thinking time as its `clk` gives it: what it had plus the increment, minus what it has now), and never after the game's
+  first action, which takes no time. Any other claim is ignored.
+- **Reload**: the save keeps the clocks (`clock: {w, b, at}`, as in §3), so a reloaded page goes on from where its clocks
+  were, the time it was closed included; a page whose own clock ran out meanwhile calls its time-out when it opens.
+
+### Power draft (a code created with the Power draft switch on)
+- **The draft**: game `g` with `pre: true`: its `st` is the start of the code's game `g` with no `pw` (the options and the
+  shuffled setup, `s = 0`). An update with `pre` whose state isn't such a start (`E.isStart`, no `pw`, `s = 0`) is ignored.
+  Only a drafted code has drafts, and a drafted code's game 1 is always its draft: a page that knows which kind of code it
+  plays (the host from Create, a seat from its ring's `draft`, a guest from the first game it is seated in: a draft or
+  drafted powers say drafted, a game 1 without a draft says not) ignores a draft in a code without the draft, and a game
+  1 that isn't the draft in a drafted one.
+  Nobody can act, resign or start a new game in a draft; the clocks don't run.
+- **Picking**: each player picks on their own screen in the draft panel ("Choose your powers", "Bo picks on their own
+  screen; the game starts once you have both chosen.", **Ready**; Cancel or Esc closes it, and the status line's **Choose
+  your powers** button opens it again). The player's last picks are preselected (`settings.picks.you`, which Ready
+  updates). A guest seated into a draft gets the panel at once; so does a player who presses Re-draft. Ready publishes
+  `dr` (one letter per P N B R Q K, `A` standard, `B` draft) with `ready: true`, signed with the rest; a choice is final for
+  that draft. The status reads "Choose your powers" / "Waiting for Bo to choose" / "Waiting for Ada to start the game",
+  under it "Bo is choosing their powers" or "Bo has chosen"; a host still waiting for a friend: "You can choose your powers
+  meanwhile" / "Your powers are chosen". A tap on the board: "Choose your powers first" / "Waiting for Bo to choose".
+- **The game**: once the host's page has both players ready (its own and the guest's published `dr`), it builds game
+  `g + 1`: the draft's start with `opt.pw = {host's side: host's dr, guest's side: guest's dr}` (no `pw` if both are all
+  `A`), `s = 0`, and publishes and saves it; both pages note "You have both chosen — the game starts". The guest takes a
+  game at `g + 1` from the host only while it is ready itself, and only if it is exactly the draft's start with the
+  guest's own picks on its side and the host's on the host's (as the host published them, when the guest saw them), with
+  at most an action and a resignation of the host's after it. Another tab of a seat takes its picks and the game as its own.
+- **Saved games** hold one seat's `dr` at a time: a page that is ready in a draft writes the saved game again whenever it
+  holds the draft without its own picks (unless it is the host and has the guest's: it builds instead), so both picks
+  meet there even without the live room.
+- **Rematch** keeps each player's picks of the last game played on their new side (game `g + 1` as both pages start it;
+  the page keeps them as `online.play: {me, opp}`, apart from a draft's picks since); **Re-draft** starts a new draft. A
+  save keeps the draft (`online.draft`, `draftKnown`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, `play`), so a reload in a
+  draft carries on.
 
 ### Connection trouble
 - `room.connected()` false for more than 2 s: "Reconnecting…". Share the latest position when the connection returns.

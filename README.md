@@ -2,7 +2,8 @@
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
-(Easy, Medium or Hard), two players on one device, or online with a friend.
+(Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
+(Power Surge, Shuffle start, a power draft, clocks), or solve puzzles.
 
 ## Play
 
@@ -41,6 +42,31 @@ earns +1 power, a turn spent on a power earns none, and every capture earns +1 m
 Powers never capture a king. Stalemating your opponent wins the game. The full rules,
 including exact edge cases, are in [SPEC.md](SPEC.md).
 
+## Game modes
+
+Turn these on under **Game options** in the mode menu, against the bot, on one device or when you create an online game.
+They combine freely.
+
+- **Power Surge**: each normal move earns 2 power instead of 1, and both sides start with 3.
+- **Shuffle start**: the back-rank pieces start in a random order, the same for both sides. No castling.
+- **Power draft**: before the game each player picks, for each piece type, its standard power or a draft one. The bot
+  drafts at random; on one device White picks, then passes to Black; online each player picks on their own screen.
+- **Clocks**: 3+2, 5+3 or 10+5 (minutes each, plus seconds added after every action). Run out of time and you lose,
+  unless your opponent has only its king. Online, if your friend leaves with their time run out, you can claim the win.
+
+| Piece  | Draft power | Cost | Effect |
+|--------|-------------|------|--------|
+| Pawn   | Sidestep    | 1 | Move one square left or right onto an empty square. |
+| Knight | Step        | 1 | Move one square in any direction, onto an empty square or capturing. |
+| Bishop | Phase       | 2 | Move along a diagonal past at least one piece, landing on an empty square or capturing. |
+| Rook   | Vault       | 2 | Jump over the piece right next to it to the square beyond, empty or an enemy to capture. |
+| Queen  | Rampage     | 4 | Make two queen moves in one turn, ending where one move can't reach; the second may capture. |
+| King   | Blink       | 2 | Jump to an empty square exactly two squares away, even out of check. Ends castling. |
+
+**Puzzles** is a mode of its own: 30 positions to win in 1, 2 or 3 moves, each with a power in its solution. Only a
+winning move counts, the other side defends as well as it can, and **Fresh puzzle** finds a new one in the bot's own
+games. Solved puzzles are remembered.
+
 ## Project layout
 
 | File | What it is |
@@ -64,7 +90,7 @@ npm install                       # Playwright, for the browser tests
 npx playwright install chromium
 npm run build                     # rebuild index.html after editing engine.js or ui.html
 npm run test:engine               # fast engine tests, no browser
-npm test                          # everything (about 8–10 minutes)
+npm test                          # everything (about 17–20 minutes)
 ```
 
 Desktop app for Steam (Electron, offline only; not code-signed yet):

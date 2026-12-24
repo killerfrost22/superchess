@@ -1,0 +1,715 @@
+// Game options through the real page (MODES.md E, H): the "Game options" group of the mode dialog (its switches, the clock,
+// keyboard, focus, phones, both themes), that the options are remembered and applied to the new game (a standard game has
+// no `opt`), the header's summary, a shuffled start, Power Surge's meters, and the clocks: their display, highlight and red
+// under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
+// while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
+// with options (protocol v:5).
+// Time is Playwright's fake clock (page.clock), so the clock checks are exact.
+// Run: node tests/modes-page.js   (exits non-zero on any failure)
+'use strict';
+const { launch, NAME, SEEN_INTRO } = require('./browser');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const E = require('../engine.js')();
+
+const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const SHOTS = path.resolve(__dirname, '../shots', NAME === 'chromium' ? '' : NAME);
+fs.mkdirSync(SHOTS, { recursive: true });
+const KEY = 'powerchess.v1';
+const STUB = () => { window.claude = { use: async () => null }; };
+const T0 = Date.UTC(2026, 0, 1, 12);
+const STD_BACK = 'RNBQKBNR';
+
+let failures = 0, passes = 0;
+function check(name, cond, detail) {
+  if (cond) { passes++; console.log('  ok   ' + name); }
+  else { failures++; console.log('  FAIL ' + name + (detail !== undefined ? '  -> ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : '')); }
+}
+async function step(name, fn) {
+  console.log('\n# ' + name);
+  try { await fn(); } catch (e) { failures++; console.log('  FAIL (exception) ' + name + ': ' + (e && e.stack || e)); }
+}
+
+/* ---------- page helpers ---------- */
+const errors = [];
+function saveData(mode, states, extra) {
+  return JSON.stringify(Object.assign({ v: 2, mode, settings: { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, flipped: false },
+    history: states.map((s) => E.encode(s)), online: null }, extra || {}));
+}
+// o: { mode, states, extra (more save fields), viewport, theme, fake (pause the page's clock at T0 + 10 s after loading) }
+async function open(browser, o) {
+  const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(SEEN_INTRO);
+  await ctx.addInitScript(STUB);
+  if (o.theme) await ctx.addInitScript((t) => {
+    const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
+    if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
+  }, o.theme);
+  const page = await ctx.newPage();
+  const tag = o.tag || 'page';
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
+  page.on('pageerror', (e) => errors.push(tag + ' pageerror: ' + e.message));
+  // the bot's search runs in a Worker in real time, outside the fake clock: hold() keeps its requests (also through a
+  // reload) until release(), so that fake time can pass while the bot thinks (the page falls back to the main thread
+  // only after timeMs + 6 s)
+  await ctx.addInitScript(() => {
+    if (typeof Worker !== 'function') return;
+    const send = Worker.prototype.postMessage, held = [];
+    Worker.prototype.postMessage = function (m) { if (sessionStorage.getItem('test.hold')) held.push([this, m]); else send.call(this, m); };
+    window.__release = () => { sessionStorage.removeItem('test.hold'); for (const [w, m] of held.splice(0)) send.call(w, m); };
+  });
+  if (o.fake) await page.clock.install({ time: T0 });
+  await page.goto(URL);
+  await page.waitForSelector('#sq-e2');
+  if (o.fake) await page.clock.pauseAt(T0 + 10000);
+  if (o.states) await seed(page, saveData(o.mode || 'bot', o.states, o.extra));
+  return { ctx, page };
+}
+async function seed(page, json) {
+  await page.evaluate(([k, v]) => { sessionStorage.removeItem(k); localStorage.setItem(k, v); }, [KEY, json]);
+  await page.reload();
+  await page.waitForSelector('#sq-e2');
+}
+const now = (page) => page.evaluate(() => Date.now());
+const txt = (page, sel) => page.evaluate((s) => document.querySelector(s).textContent, sel);
+const status = (page) => page.evaluate(() => document.getElementById('st-msg').textContent + ' | ' + document.getElementById('st-sub').textContent);
+// this tab's save (a tab keeps its own game in sessionStorage)
+const saved = (page) => page.evaluate((k) => JSON.parse(sessionStorage.getItem(k)), KEY);
+// the clock's text for ms left, as the page shows it
+const shown = (ms) => ms < 10000 ? '0:0' + (Math.floor(ms / 100) / 10).toFixed(1) : Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+const states = async (page) => (await saved(page)).history.map((x) => E.decode(x));
+const modeLabel = (page) => txt(page, '#mode-label');
+// a side's clock as shown: its text, what a screen reader reads, running / red, hidden
+const clockOf = (page, side) => page.evaluate((sd) => {
+  const P = document.querySelector('.panel[data-side=' + sd + ']'), c = P.querySelector('.clock');
+  return { t: c.querySelector('.ct').textContent, say: c.querySelector('.vh').textContent, run: c.classList.contains('run'), low: c.classList.contains('low'),
+    hidden: c.hidden || getComputedStyle(c).display === 'none', role: c.getAttribute('role'), live: c.getAttribute('aria-live') };
+}, side);
+async function startFromDialog(page, mode, o) {
+  await page.click('#btn-mode');
+  await page.click(mode === 'local' ? '#mo-local' : '#mo-bot');
+  if (o.side) await page.click('#pane-bot label:has(input[name=side][value="' + o.side + '"])');
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft]]) {
+    if ((await page.isChecked(id)) !== on) await page.click(id);
+  }
+  await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
+  await page.click(mode === 'local' ? '#start-local' : '#start-bot');
+  if (await page.isVisible('#dlg-confirm')) await page.click('#dc-ok');
+}
+const move = async (page, a, b) => { await page.click('#sq-' + a); await page.click('#sq-' + b); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hold = (page) => page.evaluate(() => sessionStorage.setItem('test.hold', '1'));
+const timed = (fen, clock, pw) => Object.assign(E.fromFEN(fen, pw || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock } });
+// a drafted position: each side's picks as 'AABAAB' (P N B R Q K; B = the draft power)
+const drafted = (fen, meters, w, b) => E.decode(E.encode(Object.assign(E.fromFEN(fen, meters || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock: null, pw: { w, b } } })));
+const DRAFT_NAMES = E.POWERS.filter((p) => !p.std).map((p) => p.name);
+const STD_NAMES = E.POWERS.filter((p) => p.std).map((p) => p.name);
+// the draft panel's choice per piece type, as letters
+const panelPicks = (page) => page.evaluate(() => 'PNBRQK'.split('').map((P) => document.querySelector('input[name=dr-' + P + ']:checked').value).join(''));
+const label = (page, sq) => page.getAttribute('#sq-' + sq, 'aria-label');
+const listNames = (page) => page.$$eval('#pc-list .nm', (els) => els.map((e) => e.textContent));
+const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const e = document.querySelector('.panel[data-side=' + sd + '] .picks'); return e.hidden ? '' : e.textContent; }));
+
+(async () => {
+  const t0 = Date.now();
+  const browser = await launch();
+
+  await step('The mode dialog\'s game options: names, roles, keyboard, focus trap, shown for the bot and two players only', async () => {
+    const { ctx, page } = await open(browser, { tag: 'dialog' });
+    check('a fresh page plays a standard game: no options in its state', !(await states(page))[0].opt);
+    check('…and the header says just the bot', (await modeLabel(page)) === 'Medium bot', await modeLabel(page));
+    await page.click('#btn-mode');
+    const snap = await page.locator('#dlg-mode').ariaSnapshot();
+    check('a "Game options" group', /group "Game options"/.test(snap), snap);
+    check('Power Surge and Shuffle start are switches, off', /switch "Power Surge"(?! \[checked)/.test(snap) && /switch "Shuffle start"(?! \[checked)/.test(snap), snap);
+    check('the clock is a radio group: Off, 3+2, 5+3, 10+5, Off chosen', /group "Clock"/.test(snap) && /radio "Off" \[checked\]/.test(snap) && /radio "3\+2"/.test(snap) && /radio "5\+3"/.test(snap) && /radio "10\+5"/.test(snap), snap);
+    const desc = await page.evaluate(() => ['opt-surge', 'opt-shuffle'].map((id) => document.getElementById(document.getElementById(id).getAttribute('aria-describedby')).textContent));
+    check('each switch is described', desc[0] === 'Each normal move earns 2 power instead of 1, and both sides start with 3.' &&
+      desc[1] === 'The back-rank pieces start in a random order, the same for both sides. No castling.', desc);
+    check('shown under Play the bot', await page.isVisible('#game-opts') && await page.evaluate(() => document.getElementById('pane-bot').contains(document.getElementById('game-opts'))));
+    await page.click('#mo-local');
+    check('shown under Two players, before its Start game', await page.isVisible('#game-opts') && await page.evaluate(() => {
+      const o = document.getElementById('game-opts'), s = document.getElementById('start-local');
+      return document.getElementById('pane-local').contains(o) && !!(o.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }));
+    await page.click('#mo-online');
+    check('under Online, in the Create a game box, before Create game', await page.evaluate(() => {
+      const o = document.getElementById('game-opts'), c = document.getElementById('on-create');
+      return c.parentNode.contains(o) && !!(o.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }));
+    await page.click('#mo-bot');
+    // keyboard: Tab reaches the switches, Space turns one on, Tab keeps going round inside the dialog
+    await page.focus('#opt-surge');
+    await page.keyboard.press('Space');
+    check('Space turns the Power Surge switch on', await page.isChecked('#opt-surge'));
+    await page.keyboard.press('Tab');
+    check('Tab goes on to Shuffle start', (await page.evaluate(() => document.activeElement.id)) === 'opt-shuffle');
+    const seen = new Set();
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press('Tab');
+      seen.add(await page.evaluate(() => (document.getElementById('dlg-mode').contains(document.activeElement) ? 'in:' : 'out:') + (document.activeElement.id || document.activeElement.value || document.activeElement.tagName)));
+    }
+    check('focus stays inside the dialog and comes round to the options again', [...seen].every((x) => x.startsWith('in:')) && seen.has('in:opt-surge') && seen.has('in:start-bot'), [...seen]);
+    await page.keyboard.press('Escape');
+    await page.click('#btn-mode');
+    check('options not started are not kept: closing the dialog forgets the switch', !(await page.isChecked('#opt-surge')));
+    await page.keyboard.press('Escape');
+    await ctx.close();
+  });
+
+  await step('Options are remembered, applied to the new game and summed up in the header; New game and Play again keep them', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'apply' });
+    await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
+    let s = (await states(page))[0];
+    check('the new game\'s state has the options', JSON.stringify(s.opt) === JSON.stringify({ surge: true, shuffle: true, clock: { base: 300, inc: 3 } }), s.opt);
+    const set = (await saved(page)).settings;
+    check('the settings remember them', set.surge === true && set.shuffle === true && set.clock === '5+3', set);
+    check('the header sums them up', (await modeLabel(page)) === 'Medium bot · Surge · Shuffle · 5+3', await modeLabel(page));
+    check('…and its button still says what it does', (await page.getAttribute('#btn-mode', 'aria-label')) === 'Game mode: Medium bot · Surge · Shuffle · 5+3. Change');
+    await page.reload(); await page.waitForSelector('#sq-e2');
+    await page.click('#btn-mode');
+    check('after a reload the dialog shows them', await page.isChecked('#opt-surge') && await page.isChecked('#opt-shuffle') && await page.isChecked('#game-opts input[value="5+3"]'));
+    await page.keyboard.press('Escape');
+    const backs = new Set([s.b.slice(0, 8)]);
+    for (let i = 0; i < 3; i++) {
+      await page.click('#btn-new');
+      if (await page.isVisible('#dlg-confirm')) await page.click('#dc-ok');
+      s = (await states(page))[0];
+      backs.add(s.b.slice(0, 8));
+      if (!s.opt || !s.opt.surge || !s.opt.shuffle || !s.opt.clock || s.opt.clock.base !== 300 || s.opt.clock.inc !== 3) break;
+    }
+    check('New game keeps the mode and the options', JSON.stringify(s.opt) === JSON.stringify({ surge: true, shuffle: true, clock: { base: 300, inc: 3 } }) && (await modeLabel(page)) === 'Medium bot · Surge · Shuffle · 5+3', [s.opt, await modeLabel(page)]);
+    check('…with a fresh shuffle each time', backs.size > 1, [...backs]);
+    await startFromDialog(page, 'local', { clock: '3+2' });
+    check('two players with a clock: "Two players · 3+2"', (await modeLabel(page)) === 'Two players · 3+2', await modeLabel(page));
+    s = (await states(page))[0];
+    check('…and only the clock in its state', JSON.stringify(s.opt) === JSON.stringify({ surge: false, shuffle: false, clock: { base: 180, inc: 2 } }), s.opt);
+    await page.click('#btn-resign'); await page.click('#dc-ok');
+    await page.click('#btn-again');
+    s = (await states(page));
+    check('Play again keeps the options and starts the clocks full', s.length === 1 && s[0].opt && s[0].opt.clock.base === 180 && (await clockOf(page, 'w')).t === '3:00', [s.length, (await clockOf(page, 'w')).t]);
+    await startFromDialog(page, 'bot', {});
+    s = (await states(page))[0];
+    check('everything off again: a standard game, no opt, and the header just names the bot', !('opt' in s) && (await modeLabel(page)) === 'Medium bot' && (await clockOf(page, 'w')).hidden, [s.opt, await modeLabel(page)]);
+    check('…its state is exactly the standard start', E.encode(s) === E.encode(E.newGame()));
+    await ctx.close();
+  });
+
+  await step('Phones: the dialog\'s options and a timed game fit 360 px in both themes, text at least 13 px; the header truncates', async () => {
+    for (const theme of ['dark', 'light']) {
+      const { ctx, page } = await open(browser, { viewport: { width: 360, height: 740 }, theme, tag: 'phone-' + theme });
+      await page.click('#btn-mode');
+      await page.locator('#game-opts').scrollIntoViewIfNeeded();
+      const m = await page.evaluate(() => {
+        const small = [];
+        for (const e of document.querySelectorAll('#game-opts *')) {
+          if (!e.offsetParent || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (parseFloat(getComputedStyle(e).fontSize) < 13) small.push(e.textContent.trim().slice(0, 20));
+        }
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        return { sw: document.documentElement.scrollWidth, small, sw1: r('opt-surge').height, row: document.querySelector('#game-opts .switch').getBoundingClientRect().height,
+          seg: [...document.querySelectorAll('#game-opts .seg-row span')].map((s) => s.getBoundingClientRect().height) };
+      });
+      check(theme + ': no sideways scroll with the dialog open', m.sw <= 360, m.sw);
+      check(theme + ': no option text under 13 px', m.small.length === 0, m.small);
+      check(theme + ': 44 px targets (switch rows, clock choices)', m.row >= 44 && m.seg.every((h) => h >= 44), m);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-dialog-360-' + theme + '.png') });
+      await page.keyboard.press('Escape');
+      await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
+      const h = await page.evaluate(() => {
+        const l = document.getElementById('mode-label'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
+        return { sw: document.documentElement.scrollWidth, cut: l.scrollWidth > l.clientWidth, ell: getComputedStyle(l).textOverflow, right: c.right, fs: parseFloat(getComputedStyle(document.querySelector('#panel-bottom .clock')).fontSize) };
+      });
+      check(theme + ': a timed game has no sideways scroll, its clock inside the screen and at least 13 px', h.sw <= 360 && h.right <= 360 && h.fs >= 13, h);
+      check(theme + ': the long header label is cut with an ellipsis', h.cut && h.ell === 'ellipsis', h);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-game-360-' + theme + '.png') });
+      await ctx.close();
+    }
+  });
+
+  await step('Shuffle start through the page: a shuffled back rank, mirrored, and no castling', async () => {
+    const { ctx, page } = await open(browser, { tag: 'shuffle' });
+    await startFromDialog(page, 'local', { shuffle: true });
+    const s = (await states(page))[0];
+    const back = s.b.slice(0, 8);
+    check('not the standard setup, Black mirrors White, no castling rights', back !== STD_BACK && s.b.slice(56) === back.toLowerCase() && s.cs === '', [back, s.cs]);
+    check('the board shows it: a1 holds that piece', new RegExp('^a1, white ' + { R: 'rook', N: 'knight', B: 'bishop', Q: 'queen', K: 'king' }[back[0]]).test(await page.getAttribute('#sq-a1', 'aria-label')), await page.getAttribute('#sq-a1', 'aria-label'));
+    check('the header says Shuffle', (await modeLabel(page)) === 'Two players · Shuffle', await modeLabel(page));
+    // the same game with White's knights, bishops, queen and pawns gone: the king may only step, never castle
+    const bare = Object.assign({}, s, { b: s.b.split('').map((c, i) => ((i < 8 && 'NBQ'.includes(c)) || (i < 16 && c === 'P') ? '.' : c)).join('') });
+    await seed(page, saveData('local', [bare]));
+    const k = back.indexOf('K');
+    await page.click('#sq-' + 'abcdefgh'[k] + '1');
+    const moves = await page.$$eval('#hit .sq', (els) => els.filter((e) => /legal move/.test(e.getAttribute('aria-label'))).map((e) => e.id.slice(3)));
+    check('with an open back rank the king\'s moves are single steps: no castling', moves.length > 0 && moves.every((m) => Math.abs('abcdefgh'.indexOf(m[0]) - k) <= 1), moves);
+    await ctx.close();
+  });
+
+  await step('Power Surge through the page: both meters start at 3, a normal move earns 2, the card says so', async () => {
+    const { ctx, page } = await open(browser, { tag: 'surge' });
+    await startFromDialog(page, 'local', { surge: true });
+    const pv = () => page.evaluate(() => ['w', 'b'].map((sd) => document.querySelector('.panel[data-side=' + sd + '] .pv').textContent));
+    check('both meters start at 3', (await pv()).join() === '3,3', await pv());
+    check('the meters say so to screen readers', (await page.getAttribute('.panel[data-side=w] .meter', 'aria-label')) === 'White power: 3 of 10');
+    check('the first turn\'s hint: a normal move earns 2', (await txt(page, '#pc-hint')) === 'White: select a piece to play. Each normal move earns 2 power, a capture 1 more.', await txt(page, '#pc-hint'));
+    await move(page, 'e2', 'e4');
+    check('White\'s normal move earns 2: 5', (await pv()).join() === '5,3', await pv());
+    await move(page, 'd7', 'd5');
+    await move(page, 'e4', 'd5');
+    check('a capture adds 1 more: White 8', (await pv()).join() === '8,5', await pv());
+    await ctx.close();
+  });
+
+  await step('Clocks: m:ss, the running one highlighted, tenths under 10 s and red under 20 s, the increment', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'clock' });
+    check('no clocks in an untimed game', (await clockOf(page, 'w')).hidden && (await clockOf(page, 'b')).hidden);
+    await startFromDialog(page, 'local', { clock: '3+2' });
+    let w = await clockOf(page, 'w'), b = await clockOf(page, 'b');
+    check('both show 3:00; White\'s runs from the start', w.t === '3:00' && b.t === '3:00' && w.run && !b.run, [w, b]);
+    check('a timer for screen readers, not a live region', w.role === 'timer' && !w.live && w.say === 'White’s clock: 3 minutes, running' && b.say === 'Black’s clock: 3 minutes', [w.say, b.say]);
+    await page.clock.runFor(1500);
+    w = await clockOf(page, 'w');
+    check('1.5 s later White has 2:58', w.t === '2:58' && (await clockOf(page, 'b')).t === '3:00', w.t);
+    await page.clock.runFor(8500); // 10 s gone
+    await move(page, 'e2', 'e4');
+    w = await clockOf(page, 'w'); b = await clockOf(page, 'b');
+    check('after White\'s move: 2:50 + 2 s increment = 2:52, and Black\'s clock runs', w.t === '2:52' && !w.run && b.run, [w, b]);
+    check('…the save keeps both times and when Black\'s turn began', JSON.stringify((await saved(page)).clock) === JSON.stringify({ w: 172000, b: 180000, at: await now(page) }), (await saved(page)).clock);
+    await page.clock.runFor(160500); // Black: 19.5 s left
+    b = await clockOf(page, 'b');
+    check('under 20 s: red', b.t === '0:19' && b.low && b.run, b);
+    await page.clock.runFor(10000); // 9.5 s
+    b = await clockOf(page, 'b');
+    check('under 10 s: tenths', b.t === '0:09.5' && b.say === 'Black’s clock: 9 seconds, running', b);
+    await page.screenshot({ path: path.join(SHOTS, 'modes-clock-low.png') });
+    await move(page, 'e7', 'e5');
+    b = await clockOf(page, 'b');
+    check('Black\'s increment: 11.5 s, back to seconds, still red, no longer highlighted', b.t === '0:11' && b.low && !b.run, b);
+    check('Undo is disabled in a timed game', await page.isDisabled('#btn-undo'));
+    await ctx.close();
+  });
+
+  await step('A time-out ends the game: the result and the log say so; Play again; the bot\'s own time-out', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'flag' });
+    await startFromDialog(page, 'local', { clock: '3+2' });
+    await move(page, 'e2', 'e4');
+    await page.clock.runFor(180000);
+    check('at 0:00.0 the game is not over yet', (await clockOf(page, 'b')).t === '0:00.0' && /^Black to move/.test(await status(page)), await status(page));
+    await page.clock.runFor(1); // the time-out comes as soon as the clock passes 0
+    check('Black ran out: White wins', (await status(page)) === 'Black ran out of time — White wins | Result 1–0', await status(page));
+    check('the log ends with it', (await txt(page, '#moves li.res')) === '1–0 · Black ran out of time — White wins', await txt(page, '#moves li.res'));
+    const h = await states(page);
+    check('the last state ended on time', h[h.length - 1].end && h[h.length - 1].end.reason === 'time' && h[h.length - 1].end.result === '1-0', h[h.length - 1].end);
+    const b = await clockOf(page, 'b');
+    check('Black\'s clock stopped at 0:00.0', b.t === '0:00.0' && !b.run, b);
+    check('the board is locked', (await page.$$eval('#hit .sq.own', (e) => e.length)) === 0);
+    const wStop = (await clockOf(page, 'w')).t;
+    await page.clock.runFor(5000);
+    check('time stops once the game is over', (await clockOf(page, 'w')).t === wStop && (await clockOf(page, 'b')).t === '0:00.0', [wStop, (await clockOf(page, 'w')).t]);
+    await page.click('#btn-again');
+    check('Play again: full clocks again', (await clockOf(page, 'w')).t === '3:00' && (await clockOf(page, 'b')).t === '3:00' && (await states(page)).length === 1);
+    // the bot runs out while it thinks: you play Black, and the bot (White) has 1 s left
+    await hold(page);
+    await seed(page, saveData('bot', [E.newGame({ clock: { base: 180, inc: 2 } })], { settings: { diff: 'medium', sideChoice: 'b', human: 'b' }, clock: { w: 1000, b: 180000, at: await now(page) } }));
+    check('the bot is thinking with 1 s left', /thinking/.test(await status(page)) && (await clockOf(page, 'w')).t === '0:01.0', await status(page));
+    await page.clock.runFor(1001);
+    check('the bot ran out of time while thinking: you win', (await status(page)) === 'Medium bot ran out of time — you win | Result 0–1', await status(page));
+    await page.evaluate(() => window.__release());
+    await sleep(1500);
+    await page.clock.runFor(1000);
+    check('…and its search, done after all, plays nothing', (await states(page)).length === 2, (await states(page)).length);
+    await ctx.close();
+  });
+
+  await step('A time-out against a lone king is a draw', async () => {
+    const lone = timed('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { base: 180, inc: 2 });
+    const { ctx, page } = await open(browser, { fake: true, mode: 'local', states: [lone], extra: { clock: { w: 5000, b: 180000, at: T0 + 10000 } }, tag: 'lone' });
+    check('White has 5 s', (await clockOf(page, 'w')).t === '0:05.0', await clockOf(page, 'w'));
+    await page.clock.runFor(5001);
+    check('White ran out, Black has only its king: a draw', (await status(page)) === 'White ran out of time — a draw, as Black has only its king | Result ½–½', await status(page));
+    const h = await states(page);
+    check('…the engine\'s result', h[h.length - 1].end.result === '1/2-1/2' && h[h.length - 1].end.reason === 'time');
+    // against the bot, your own lone king: the bot's time-out is a draw too
+    const bot = timed('4k3/8/8/8/8/8/r7/4K3 b - - 0 1', { base: 180, inc: 2 });
+    await hold(page);
+    await seed(page, saveData('bot', [bot], { clock: { w: 180000, b: 1000, at: await now(page) } }));
+    await page.clock.runFor(1001);
+    check('the bot ran out against your lone king: a draw', (await status(page)) === 'Medium bot ran out of time — a draw, as you have only your king | Result ½–½', await status(page));
+    await ctx.close();
+  });
+
+  await step('The bot\'s thinking time counts on its clock', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'botclock' });
+    await hold(page);
+    await startFromDialog(page, 'bot', { side: 'b', clock: '3+2' });
+    const start = (await saved(page)).clock.at;
+    check('the bot (White) is thinking and its clock runs', /thinking/.test(await status(page)) && (await clockOf(page, 'w')).run, await status(page));
+    await page.clock.runFor(5000);
+    check('5 s into its thinking the bot\'s clock shows 2:55', (await clockOf(page, 'w')).t === '2:55', (await clockOf(page, 'w')).t);
+    await page.evaluate(() => window.__release());
+    // the search answers in real time; the page's own timers only move when the fake clock does
+    for (let i = 0; i < 200 && (await states(page)).length < 2; i++) { await page.clock.runFor(10); await sleep(25); }
+    const h = await states(page), c = (await saved(page)).clock;
+    check('the bot moved', h.length === 2, h.length);
+    check('all its thinking came off its clock, then the 2 s increment', c && c.at - start >= 5000 && c.w === 180000 - (c.at - start) + 2000 && c.b === 180000, [c, start]);
+    check('now your clock runs', (await clockOf(page, 'b')).run);
+    await ctx.close();
+  });
+
+  await step('The clock stops while a dialog, the opening titles or the promotion picker is open', async () => {
+    const promo = timed('8/4P2k/8/8/8/8/8/4K3 w - - 0 5', { base: 300, inc: 3 }); // move 5: a game in progress, so New game asks
+    const { ctx, page } = await open(browser, { fake: true, mode: 'local', states: [promo], extra: { clock: { w: 60000, b: 60000, at: T0 + 10000 } }, tag: 'pause' });
+    check('White has 1:00', (await clockOf(page, 'w')).t === '1:00');
+    for (const [what, openIt, ms] of [
+      ['the resign confirm', async () => { await page.click('#btn-resign'); }, 30000],
+      ['the new-game confirm', async () => { await page.click('#btn-new'); }, 30000],
+      ['the mode dialog', async () => { await page.click('#btn-mode'); }, 30000],
+      // Credits plays the opening titles again; they end by themselves after 19 s
+      ['the opening titles', async () => { await page.click('#btn-credits'); }, 15000]
+    ]) {
+      const before = await clockOf(page, 'w');
+      await openIt();
+      await page.clock.runFor(ms);
+      const during = await clockOf(page, 'w');
+      await page.keyboard.press('Escape');
+      check(what + ': ' + ms / 1000 + ' s pass with no time off White\'s clock', during.t === before.t, [before.t, during.t]);
+      await page.clock.runFor(1000);
+      check(what + ': closed, the clock runs on', (await clockOf(page, 'w')).t !== before.t, (await clockOf(page, 'w')).t);
+    }
+    const before = (await clockOf(page, 'w')).t;
+    await move(page, 'e7', 'e8');
+    check('the promotion picker is open', await page.isVisible('#promo'));
+    await page.clock.runFor(30000);
+    check('the promotion picker: no time passes', (await clockOf(page, 'w')).t === before, [(await clockOf(page, 'w')).t, before]);
+    await page.click('#promo-Q');
+    const c = (await saved(page)).clock;
+    check('promoted: White lost only the 4 s the dialogs and titles were closed, then got the 3 s increment', c.w === 59000 && c.b === 60000, c);
+    await ctx.close();
+  });
+
+  await step('A reload continues the clocks, with the time the page was closed taken off', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'reload' });
+    await startFromDialog(page, 'local', { clock: '5+3' });
+    await page.clock.runFor(4000);
+    await move(page, 'e2', 'e4'); // White: 296 + 3 = 299 s
+    await page.clock.runFor(20000); // Black: 280 s
+    await page.reload(); await page.waitForSelector('#sq-e2');
+    check('after a reload White 4:59, Black 4:40 and still running', (await clockOf(page, 'w')).t === '4:59' && (await clockOf(page, 'b')).t === '4:40' && (await clockOf(page, 'b')).run,
+      [(await clockOf(page, 'w')).t, (await clockOf(page, 'b')).t]);
+    // the page closed for a minute: the save's `at` is when Black's turn began, 20 s before
+    const d = await saved(page);
+    const p2 = page;
+    await p2.goto('about:blank');
+    await p2.clock.pauseAt(d.clock.at + 80000);
+    await p2.goto(URL); await p2.waitForSelector('#sq-e2');
+    check('opened a minute later: Black has 3:40', (await clockOf(p2, 'b')).t === '3:40', (await clockOf(p2, 'b')).t);
+    // closed for longer than Black had: the game ended on time when it is opened again
+    await seed(p2, JSON.stringify(Object.assign({}, d, { clock: Object.assign({}, d.clock, { at: d.clock.at - 300000 }) })));
+    await p2.clock.runFor(100);
+    check('opened after Black\'s time ran out: White wins on time', (await status(p2)) === 'Black ran out of time — White wins | Result 1–0', await status(p2));
+    // a background tab: its timers stop, but the clock is right as soon as it shows again
+    await seed(p2, JSON.stringify(d));
+    await p2.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); });
+    await p2.clock.fastForward(30000); // jumps time; the page's timers fire at most once
+    await p2.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+    const want = shown(300000 - ((await now(p2)) - d.clock.at));
+    check('a tab shown again 30 s later: Black\'s clock is right (' + want + ')', (await clockOf(p2, 'b')).t === want && /^3:/.test(want), (await clockOf(p2, 'b')).t);
+    await ctx.close();
+  });
+
+  await step('Online (protocol v:5): an online save with options or a time-out is resumed', async () => {
+    const { ctx, page } = await open(browser, { tag: 'online' });
+    // an online game in the save whose state has options: resumed, its options in the header
+    const st = E.newGame({ surge: true });
+    await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
+    check('a saved online game with options is resumed', (await modeLabel(page)) === 'Online · ABCD · Surge' && (await states(page))[0].opt.surge === true, await modeLabel(page));
+    // the same state saved as a bot game is played
+    await seed(page, saveData('bot', [st]));
+    check('the same state as a bot game is resumed', (await modeLabel(page)) === 'Medium bot · Surge' && (await states(page))[0].opt.surge === true, await modeLabel(page));
+    // a time-out in an online save shows, as in a two-player save
+    const out = E.flag(E.newGame(), 'w');
+    await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(E.newGame()), E.encode(out)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 1 } }));
+    check('a saved online game that ended on time is resumed', (await modeLabel(page)) === 'Online · ABCD' && (await txt(page, '#st-msg')) === 'You ran out of time — your friend wins',
+      [await modeLabel(page), await status(page)]);
+    await seed(page, saveData('local', [E.newGame(), out]));
+    check('a two-player game that ended on time shows its result', (await status(page)) === 'White ran out of time — Black wins | Result 0–1', await status(page));
+    await ctx.close();
+  });
+
+  await step('The guide explains the game modes', async () => {
+    const { ctx, page } = await open(browser, { tag: 'guide' });
+    const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
+    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, Clocks and Puzzles', g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|Clocks:|Puzzles:', g);
+    const d = await page.evaluate(() => ({ h: document.getElementById('draft-h').textContent, tag: document.getElementById('draft-h').tagName,
+      cards: [...document.querySelectorAll('#pgrid-draft .pcard')].map((c) => [c.querySelector('h4').textContent, c.querySelector('.pc-kind').textContent, c.querySelector('p').textContent]),
+      std: document.querySelectorAll('#pgrid .pcard').length, cap: document.getElementById('ex-capture').textContent }));
+    check('a "Draft powers" sub-section (h3) after the six standard cards', d.h === 'Draft powers' && d.tag === 'H3' && d.std === 6, d);
+    check('…with the six draft powers\' cards, names, costs and rules from the engine', JSON.stringify(d.cards) === JSON.stringify(E.POWERS.filter((p) => !p.std).map((p) => [p.name,
+      { P: 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' }[p.piece] + ' draft power · costs ' + p.cost, p.text])), d.cards);
+    check('the meter explainer counts the draft powers\' captures', d.cap === 'Capturing an enemy piece by any means (a move, en passant, Leap, Cannon or Pierce, and in a draft Step, Phase, Vault or Rampage) gives 1 more. Convert, Revive, Sidestep and Blink take no piece, so they give none.', d.cap);
+    await page.click('#rule-blink .rule-back');
+    check('a draft card\'s "Back to board" works', (await page.evaluate(() => document.activeElement.id)).startsWith('sq-'));
+    await ctx.close();
+  });
+
+  await step('Power draft against the bot: the switch, the panel, your picks and the bot\'s, remembered, Cancel changes nothing', async () => {
+    const { ctx, page } = await open(browser, { tag: 'draft-bot' });
+    await page.click('#btn-mode');
+    const snap = await page.locator('#game-opts').ariaSnapshot();
+    check('a "Power draft" switch, off, described', /switch "Power draft"/.test(snap) && !(await page.isChecked('#opt-draft')) &&
+      (await txt(page, '#opt-draft-d')) === 'Before each game, choose each piece’s power: its standard one or a draft one.', snap);
+    await page.keyboard.press('Escape');
+    // switching to two players with the draft, then cancelling it: the bot game stays as it was
+    await move(page, 'e2', 'e4');
+    await page.waitForFunction(() => /^Your move/.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    const before = (await saved(page)).history;
+    await startFromDialog(page, 'local', { draft: true });
+    check('the draft panel opens: White picks first', await page.isVisible('#dlg-draft') && (await txt(page, '#dd-title')) === 'White: choose your powers' && (await txt(page, '#dd-go')) === 'Pass to Black');
+    await page.keyboard.press('Escape');
+    const after = await saved(page);
+    check('Esc: the bot game, its mode and settings are untouched', !(await page.isVisible('#dlg-draft')) && after.mode === 'bot' && JSON.stringify(after.history) === JSON.stringify(before) &&
+      after.settings.draft === false && (await modeLabel(page)) === 'Medium bot', [after.mode, after.settings.draft]);
+    await startFromDialog(page, 'bot', { draft: true });
+    check('against the bot: "Choose your powers", Start game', (await txt(page, '#dd-title')) === 'Choose your powers' && (await txt(page, '#dd-go')) === 'Start game' &&
+      (await txt(page, '#dd-lead')) === 'For each piece, take its standard power or the draft one. The bot drafts its own at random; its picks show in its panel once the game starts.');
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#dd-list fieldset')].map((f) => [f.querySelector('legend').textContent, [...f.querySelectorAll('input')].map((i) => i.getAttribute('aria-label') + ' / ' + document.getElementById(i.getAttribute('aria-describedby')).textContent)]));
+    check('six piece types, each with its standard and draft power: name, cost and rule', rows.length === 6 && rows.every((r, i) => r[1][0] === STD_NAMES[i] + ', costs ' + E.POWERS[i].cost + ', standard / ' + E.POWERS[i].text &&
+      r[1][1] === DRAFT_NAMES[i] + ', costs ' + E.POWERS[i + 6].cost + ', draft / ' + E.POWERS[i + 6].text) && rows.map((r) => r[0]).join() === 'Pawn,Knight,Bishop,Rook,Queen,King', rows);
+    check('the standard set is chosen at first', (await panelPicks(page)) === 'AAAAAA');
+    await page.click('#dd-rand');
+    const r1 = await panelPicks(page);
+    let differs = r1 !== 'AAAAAA';
+    for (let i = 0; i < 5 && !differs; i++) { await page.click('#dd-rand'); differs = (await panelPicks(page)) !== 'AAAAAA'; }
+    check('Random picks a random set', differs && /^[AB]{6}$/.test(await panelPicks(page)));
+    await page.click('#dd-std');
+    check('Standard set picks the six standard powers', (await panelPicks(page)) === 'AAAAAA');
+    // the keyboard: arrows pick within a piece's row, Tab goes on to the next piece; focus stays in the panel
+    await page.focus('#dr-charge');
+    await page.keyboard.press('ArrowDown');
+    check('an arrow key picks Sidestep', await page.isChecked('#dr-sidestep'));
+    await page.keyboard.press('Tab');
+    check('Tab goes on to the knight\'s choice', (await page.evaluate(() => document.activeElement.id)) === 'dr-leap');
+    const seen = new Set();
+    for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); seen.add(await page.evaluate(() => document.getElementById('dlg-draft').contains(document.activeElement))); }
+    check('focus stays inside the draft panel', seen.size === 1 && seen.has(true));
+    await page.click('label:has(#dr-charge)');
+    await page.click('label:has(#dr-step)'); await page.click('label:has(#dr-vault)');
+    await page.click('#dd-go');
+    let s = (await states(page))[0];
+    check('the game starts with your picks for White, and the bot\'s random ones for Black', !(await page.isVisible('#dlg-draft')) && s.opt.pw.w === 'ABABAA' && /^[AB]{6}$/.test(s.opt.pw.b) && E.isStart(s), s.opt);
+    const bot = E.powersOf(s, 'b'), botDraft = 'PNBRQK'.split('').map((P) => bot[P]).filter((p) => !p.std).map((p) => p.name);
+    const shownPk = await picksShown(page);
+    check('both panels show the picks: yours, and the bot\'s in its panel', shownPk[0] === 'Draft: Step, Vault' && shownPk[1] === (botDraft.length ? 'Draft: ' + botDraft.join(', ') : 'Standard powers'), shownPk);
+    check('the header says Draft', (await modeLabel(page)) === 'Medium bot · Draft', await modeLabel(page));
+    check('the Powers card lists your set', (await listNames(page)).join() === 'Charge,Step,Convert,Vault,Pierce,Revive', await listNames(page));
+    const set = (await saved(page)).settings;
+    check('the settings remember the draft and your picks', set.draft === true && set.picks.you === 'ABABAA', set);
+    // New game: the draft panel again, your last picks chosen; Cancel keeps this game
+    await page.click('#btn-new');
+    check('New game opens the draft with your last picks', await page.isVisible('#dlg-draft') && (await panelPicks(page)) === 'ABABAA');
+    await page.click('#dd-cancel');
+    check('Cancel: the same game goes on', JSON.stringify((await states(page))[0]) === JSON.stringify(s) && (await states(page)).length === 1);
+    const seeds = new Set();
+    for (let i = 0; i < 4; i++) {
+      await page.click('#btn-new');
+      await page.click('#dd-go');
+      s = (await states(page))[0];
+      seeds.add(s.opt.pw.b);
+    }
+    check('each new game the bot drafts afresh', seeds.size > 1, [...seeds]);
+    await ctx.close();
+  });
+
+  await step('Power draft on one device: White picks, "Pass to Black", Black picks; clocks start with the game', async () => {
+    const { ctx, page } = await open(browser, { fake: true, tag: 'draft-local' });
+    await startFromDialog(page, 'local', { draft: true, clock: '3+2' });
+    check('White picks first', (await txt(page, '#dd-title')) === 'White: choose your powers' && (await txt(page, '#dd-lead')) === 'For each piece, take its standard power or the draft one. Then pass the device to Black, who picks next.');
+    await page.click('label:has(#dr-sidestep)');
+    await page.click('#dd-go');
+    check('"Pass to Black": Black picks, from its own last picks', (await txt(page, '#dd-title')) === 'Black: choose your powers' && (await txt(page, '#dd-go')) === 'Start game' &&
+      (await panelPicks(page)) === 'AAAAAA' && (await page.evaluate(() => document.activeElement.id)) === 'dr-charge');
+    await page.click('label:has(#dr-blink)');
+    await page.clock.runFor(30000); // half a minute choosing
+    await page.click('#dd-go');
+    const s = (await states(page))[0];
+    check('the game has both sets', s.opt.pw.w === 'BAAAAA' && s.opt.pw.b === 'AAAAAB', s.opt.pw);
+    check('both panels show them', JSON.stringify(await picksShown(page)) === JSON.stringify(['Draft: Sidestep', 'Draft: Blink']), await picksShown(page));
+    check('the clocks start full with the game', (await clockOf(page, 'w')).t === '3:00' && (await clockOf(page, 'b')).t === '3:00' && (await clockOf(page, 'w')).run);
+    check('Two players · Draft · 3+2', (await modeLabel(page)) === 'Two players · Draft · 3+2', await modeLabel(page));
+    check('White\'s turn: the card lists White\'s set', (await listNames(page)).join() === 'Sidestep,Leap,Convert,Cannon,Pierce,Revive', await listNames(page));
+    await move(page, 'e2', 'e4');
+    check('Black\'s turn: Black\'s set', (await listNames(page)).join() === 'Charge,Leap,Convert,Cannon,Pierce,Blink', await listNames(page));
+    const set = (await saved(page)).settings;
+    check('the settings remember each side\'s picks', set.picks.w === 'BAAAAA' && set.picks.b === 'AAAAAB', set.picks);
+    await page.click('#btn-resign'); await page.click('#dc-ok');
+    await page.click('#btn-again');
+    check('Play again drafts again, with each side\'s last picks', await page.isVisible('#dlg-draft') && (await panelPicks(page)) === 'BAAAAA');
+    await page.click('#dd-go');
+    check('…then Black\'s', (await panelPicks(page)) === 'AAAAAB');
+    await page.click('#dd-go');
+    check('…and the new game keeps the clock', (await states(page)).length === 1 && (await states(page))[0].opt.clock.base === 180);
+    await ctx.close();
+  });
+
+  await step('Drafted powers on the board: the card, "Their power", labels, effects, Solve', async () => {
+    // White: Sidestep, Vault, Rampage, Blink; Black: Step
+    const pos = drafted('4k3/1p3ppp/2n5/8/4P3/8/P7/RQ2K3 w - - 0 1', { w: 10, b: 2 }, 'BAABBB', 'ABAAAA');
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-board' });
+    await page.click('#sq-e4');
+    check('a pawn shows its Sidestep', (await txt(page, '#pp-name')) === 'Sidestep' && (await txt(page, '#btn-use-lbl')) === 'Use Sidestep (1)', await txt(page, '#pp-name'));
+    await page.click('#btn-use');
+    check('Sidestep targets: d4 and f4', await label(page, 'd4') === 'd4, empty, Sidestep target' && await label(page, 'f4') === 'f4, empty, Sidestep target', [await label(page, 'd4'), await label(page, 'f4')]);
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.click('#sq-a1'); await page.click('#btn-use');
+    check('a Vault target says what it jumps', (await label(page, 'a3')) === 'a3, empty, Vault target, jumping over a2', await label(page, 'a3'));
+    await page.hover('#sq-a3');
+    check('pointing at it marks the piece it jumps', await page.evaluate(() => [...document.querySelectorAll('#bg i.scr')].length === 1));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.click('#sq-b1'); await page.click('#btn-use');
+    const rl = await page.$$eval('#hit .sq', (els) => els.map((e) => e.getAttribute('aria-label')).filter((l) => /Rampage target/.test(l)));
+    check('Rampage targets say their middle square', rl.length > 0 && rl.every((l) => /, Rampage target, by way of [a-h][1-8]$/.test(l)), rl.slice(0, 3));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    // "Their power": Black's knight, read-only
+    await page.click('#sq-c6');
+    check('tapping an opponent piece shows its power, read-only', (await txt(page, '#pp-kicker')) === 'Their power · Black knight on c6' && (await txt(page, '#pp-name')) === 'Step' &&
+      !(await page.isVisible('#btn-use')) && (await txt(page, '#pp-why')) === 'Only Black can use it.', [await txt(page, '#pp-kicker'), await txt(page, '#pp-name')]);
+    check('…and its square says so', (await label(page, 'c6')) === 'c6, black knight, its power shown', await label(page, 'c6'));
+    await page.click('#sq-c6');
+    check('tapping it again puts it away', !(await page.isVisible('#pc-piece')));
+    await page.click('#sq-e8');
+    check('the king\'s: Revive (Black kept it)', (await txt(page, '#pp-name')) === 'Revive');
+    await page.keyboard.press('Escape');
+    check('Esc puts it away', !(await page.isVisible('#pc-piece')));
+    // play a Vault and see its effect
+    await page.click('#sq-a1'); await page.click('#btn-use'); await page.click('#sq-a3');
+    let h = await states(page);
+    check('the Vault is played: Ra1–a3 over a2', h[1].last.t === 'vault' && h[1].last.over === E.sq('a2') && h[1].b[E.sq('a3')] === 'R', h[1].last);
+    check('…with its arc and the jumped square marked', await page.evaluate(() => !!document.querySelector('#fx .fx-arc') && !!document.querySelector('#fx .fx-screen')));
+    check('…and the log names it', /Vault Ra1–a3/.test(await txt(page, '#moves')), await txt(page, '#moves'));
+    // Black's Step
+    await page.click('#sq-c6'); await page.click('#btn-use');
+    check('Black\'s knight has Step', (await txt(page, '#pp-name')) === 'Step' && /Step target/.test(await label(page, 'd5')), await label(page, 'd5'));
+    await page.click('#sq-d5');
+    h = await states(page);
+    check('the Step is played', h[2].last.t === 'step' && h[2].b[E.sq('d5')] === 'n', h[2].last);
+    // White's Blink: Ke1 to g1 (two squares, no castling)
+    await page.click('#sq-e1'); await page.click('#btn-use');
+    await page.click('#sq-g1');
+    h = await states(page);
+    check('the Blink is played, with its rings', h[3].last.t === 'blink' && h[3].b[E.sq('g1')] === 'K' && await page.evaluate(() => !!document.querySelector('#fx .fx-land')), h[3].last);
+    await ctx.close();
+    // reduced motion: no effects
+    const rm = await browser.newContext({ reducedMotion: 'reduce' });
+    await rm.addInitScript(SEEN_INTRO);
+    await rm.addInitScript(STUB);
+    const p2 = await rm.newPage();
+    await p2.goto(URL); await p2.waitForSelector('#sq-e2');
+    await seed(p2, saveData('local', [pos]));
+    await p2.click('#sq-a1'); await p2.click('#btn-use'); await p2.click('#sq-a3');
+    check('under reduced motion a Vault plays with no effect', (await states(p2)).length === 2 && await p2.evaluate(() => !document.querySelector('#fx g')));
+    await rm.close();
+  });
+
+  await step('Hint and Solve with a drafted set: a Rampage mate, its arrow bent at the middle square', async () => {
+    const pos = drafted('6k1/1p3ppp/8/8/8/8/8/1Q4K1 w - - 0 1', { w: 4, b: 0 }, 'AAAABA', 'AAAAAA');
+    const best = E.bestAction(pos, { depth: 5, timeMs: 1500, noise: 0 });
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-hint' });
+    await page.click('#btn-hint');
+    await page.waitForFunction(() => /^Try the /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    check('Hint: the queen, by its drafted power', (await status(page)) === 'Try the queen on b1 | Use its power, Rampage', await status(page));
+    await page.click('#btn-hint');
+    await page.waitForFunction(() => /^Play /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+    const want = 'Play ' + E.notation(pos, best) + ' | Checkmate · choose ' + E.name(best.to) + ' to play it';
+    check('Solve: the Rampage and the mate', best.t === 'rampage' && (await status(page)) === want, [await status(page), want]);
+    const pts = await page.evaluate(() => { const p = document.querySelector('#arrow g:not(.edge) path:not(.head)'); return p ? p.getAttribute('d').split(/[ML]/).filter(Boolean) : []; });
+    check('its arrow is bent at the middle square', pts.length === 3 && await page.evaluate(() => document.getElementById('arrow').classList.contains('pw')), pts);
+    check('the target says its middle square', new RegExp('Rampage target, by way of ' + E.name(best.mid) + '$').test(await label(page, E.name(best.to))), await label(page, E.name(best.to)));
+    await page.keyboard.press('Enter');
+    const h = await states(page);
+    check('choosing it plays exactly that Rampage: checkmate', h[1] && h[1].last.t === 'rampage' && h[1].last.mid === best.mid && /^Checkmate — White wins/.test(await status(page)), await status(page));
+    await ctx.close();
+  });
+
+  await step('Phones, drafted and timed: a selected piece\'s action stays on the first screen, its card shows the clock', async () => {
+    // every draft power and a clock on both sides: the most a panel could have to say
+    const pos = E.decode(E.encode(E.newGame({ pw: { w: 'BBBBBB', b: 'BBBBBB' }, clock: { base: 180, inc: 2 } })));
+    for (const [w, h] of [[320, 568], [360, 512], [375, 667], [390, 664]]) {
+      const { ctx, page } = await open(browser, { viewport: { width: w, height: h }, fake: true, mode: 'local', states: [pos], tag: 'draft-clock-' + w });
+      const idle = await page.evaluate(() => ({ picks: [...document.querySelectorAll('.panel .picks')].map((e) => e.checkVisibility()), note: document.getElementById('pc-drafts').textContent,
+        noteShown: document.getElementById('pc-drafts').checkVisibility(), top: document.getElementById('board').getBoundingClientRect().top }));
+      check(w + 'x' + h + ': no picks line in the panels; the card says the other side\'s', idle.picks.every((v) => !v) && idle.noteShown &&
+        idle.note === 'Black drafted Sidestep, Step, Phase, Vault, Rampage and Blink.', idle);
+      await page.click('#sq-b1'); // the knight's Step costs 1: White can afford it
+      const r = await page.evaluate(() => { const q = (id) => document.getElementById(id).getBoundingClientRect(), c = document.getElementById('pp-clock');
+        return { top: q('board').top, use: Math.round(q('btn-use').bottom), why: Math.round(q('pp-why').bottom), vh: innerHeight, clock: c.checkVisibility() ? c.textContent : '', name: document.getElementById('pp-name').textContent }; });
+      check(w + 'x' + h + ': the board stays put and "Use Step" and its reason are in view', r.top === idle.top && r.name === 'Step' && r.use <= r.vh && r.why <= r.vh, r);
+      check(w + 'x' + h + ': the card shows White\'s clock, which its panel took away', r.clock === '3:00 leftWhite’s clock: 3 minutes', r.clock);
+      await page.click('#sq-b8');
+      check(w + 'x' + h + ': not while it shows the other side\'s power', (await txt(page, '#pp-name')) === 'Step' && !(await page.evaluate(() => document.getElementById('pp-clock').checkVisibility())));
+      await ctx.close();
+    }
+    // the panels keep the line where there is room for it
+    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-clock-wide' });
+    check('wide: the panels show the picks, and the card has no note', JSON.stringify(await picksShown(page)) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) &&
+      !(await page.evaluate(() => document.getElementById('pc-drafts').checkVisibility())), await picksShown(page));
+    await ctx.close();
+  });
+
+  await step('A double click on "Pass to Black" leaves Black to pick, also where the whole panel fits on the screen', async () => {
+    const { ctx, page } = await open(browser, { viewport: { width: 2560, height: 1300 }, tag: 'draft-dbl' });
+    await startFromDialog(page, 'local', { draft: true });
+    await page.click('label:has(#dr-sidestep)');
+    await page.dblclick('#dd-go');
+    check('Black picks', await page.isVisible('#dlg-draft') && (await txt(page, '#dd-title')) === 'Black: choose your powers', await txt(page, '#dd-title'));
+    await page.click('#dd-go');
+    check('then Start game starts it, with both picks', !(await page.isVisible('#dlg-draft')) && (await states(page))[0].opt.pw.w === 'BAAAAA');
+    await ctx.close();
+  });
+
+  await step('Phones: the draft panel and "Their power" fit 360 px in both themes, text at least 13 px, 44 px targets', async () => {
+    for (const theme of ['dark', 'light']) {
+      const { ctx, page } = await open(browser, { viewport: { width: 360, height: 740 }, theme, tag: 'draft-phone-' + theme });
+      await startFromDialog(page, 'local', { draft: true });
+      const m = await page.evaluate(() => {
+        const small = [];
+        for (const e of document.querySelectorAll('#dlg-draft *')) {
+          if (!e.getClientRects().length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (parseFloat(getComputedStyle(e).fontSize) < 13) small.push(e.textContent.trim().slice(0, 20));
+        }
+        const hs = [...document.querySelectorAll('#dlg-draft .dd-card, #dlg-draft button')].map((e) => e.getBoundingClientRect().height);
+        return { sw: document.documentElement.scrollWidth, dw: document.querySelector('#dlg-draft .dialog').scrollWidth - document.querySelector('#dlg-draft .dialog').clientWidth, small, minH: Math.min(...hs) };
+      });
+      check(theme + ': the draft panel has no sideways scroll', m.sw <= 360 && m.dw <= 0, m);
+      check(theme + ': no text under 13 px, every choice and button at least 44 px', m.small.length === 0 && m.minH >= 44, m);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-draft-360-' + theme + '.png') });
+      await page.click('label:has(#dr-step)');
+      await page.click('#dd-go');
+      await page.click('label:has(#dr-blink)');
+      await page.click('#dd-go');
+      await page.click('#sq-e8');
+      const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, card: document.getElementById('pp-name').getBoundingClientRect().bottom, vh: innerHeight }));
+      check(theme + ': "Their power" shows under the board, on the first screen', (await txt(page, '#pp-name')) === 'Blink' && r.sw <= 360 && r.card <= r.vh, r);
+      await page.screenshot({ path: path.join(SHOTS, 'modes-their-power-360-' + theme + '.png') });
+      await ctx.close();
+    }
+  });
+
+  await step('A standard game: tapping an opponent piece shows no power; an online save with drafted sets is resumed', async () => {
+    const { ctx, page } = await open(browser, { mode: 'local', states: [E.newGame()], tag: 'draft-std' });
+    await page.click('#sq-g8');
+    check('no "Their power" in a standard game', !(await page.isVisible('#pc-piece')) && (await label(page, 'g8')) === 'g8, black knight');
+    const st = E.newGame({ pw: { w: 'BBBBBB', b: 'AAAAAA' } });
+    await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
+    check('a saved online game with drafted powers is resumed', (await modeLabel(page)) === 'Online · ABCD · Draft' && (await states(page))[0].opt.pw.w === 'BBBBBB', await modeLabel(page));
+    await page.click('#btn-mode'); await page.click('#mo-online');
+    check('online: the Power draft switch is in the Create a game box (protocol v:5)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
+    await ctx.close();
+  });
+
+  await browser.close();
+  console.log('\n' + (errors.length ? 'Page errors:\n  ' + errors.join('\n  ') : 'No console or page errors.'));
+  check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  console.log('\n' + passes + ' passed, ' + failures + ' failed  (' + Math.round((Date.now() - t0) / 1000) + 's)');
+  process.exit(failures ? 1 : 0);
+})();
