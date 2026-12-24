@@ -8,8 +8,8 @@ function PowerChess() {
 
   // Rules version 3: a turn spent on a power earns no power; the King's Revive replaces v2's Royal swap.
   // Game options (MODES.md, rules version 4, engine part): state.opt carries Power Surge, Shuffle start, the clock, King of
-  // the hill (opt.hill) and the power draft (opt.pw: one letter per piece type P N B R Q K and side, A = the standard
-  // power, B = the draft one).
+  // the hill (opt.hill), Three-check (opt.check3, with the checks each side has given in state.chk) and the power draft
+  // (opt.pw: one letter per piece type P N B R Q K and side, A = the standard power, B = the draft one).
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
   var MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP,   // Revive takes a full meter
@@ -146,6 +146,7 @@ function PowerChess() {
   var ZP0L = ztab(11), ZP0H = ztab(11), ZP1L = ztab(11), ZP1H = ztab(11);
   var ZSL = rnd32(), ZSH = rnd32();
   var ZDL = ztab(256), ZDH = ztab(256);   // captured knights .. queens: piece code * 16 + how many
+  var ZKL = ztab(16), ZKH = ztab(16);     // Three-check: the checks White and Black have given, white * 4 + black
 
   /* ---------------- position (single shared mutable instance) ---------------- */
   var bd = new Int8Array(64);
@@ -153,6 +154,8 @@ function PowerChess() {
   var pw = [0, 0];
   var surge = 0;                  // Power Surge (state.opt.surge): a normal move earns +2 instead of +1
   var hill = 0;                   // King of the hill (state.opt.hill): a king on a centre square wins
+  var check3 = 0;                 // Three-check (state.opt.check3): a side's third check wins
+  var chk = [0, 0];               // Three-check: the checks White and Black have given (state.chk)
   var ksq = [4, 60];
   var DEAD = new Int8Array(16);   // captured pieces by piece code: what a Revive can bring back
   var hlo = 0, hhi = 0;
@@ -165,6 +168,7 @@ function PowerChess() {
   var U_EP = new Int32Array(USIZE), U_HALF = new Int32Array(USIZE), U_P0 = new Int32Array(USIZE);
   var U_P1 = new Int32Array(USIZE), U_HL = new Int32Array(USIZE), U_HH = new Int32Array(USIZE);
   var U_CAP = new Int32Array(USIZE), U_CSQ = new Int32Array(USIZE);
+  var U_GC = new Int8Array(USIZE);   // Three-check: the action gave check (and counted it)
   var usp = 0;
 
   function put(sq, pc) { bd[sq] = pc; var z = pc * 64 + sq; hlo ^= ZL[z]; hhi ^= ZH[z]; }
@@ -179,6 +183,7 @@ function PowerChess() {
       var zw = (t << 4) | (DEAD[t] & 15), zb = ((t + 8) << 4) | (DEAD[t + 8] & 15);
       kl ^= ZDL[zw] ^ ZDL[zb]; kh ^= ZDH[zw] ^ ZDH[zb];
     }
+    if (check3) { var zk = (chk[0] << 2) | chk[1]; kl ^= ZKL[zk]; kh ^= ZKH[zk]; }   // Three-check: the checks given so far
     if (side) { kl ^= ZSL; kh ^= ZSH; }
     KEYL = kl; KEYH = kh;
   }
@@ -607,6 +612,10 @@ function PowerChess() {
     }
     if (cap !== 0) { DEAD[cap]++; nh = 0; }
     U_CAP[k] = cap; U_CSQ[k] = capSq;
+    // Three-check: an action, whatever it was, that leaves the other king attacked is a check for the mover (the count
+    // stops at 3, which has won)
+    U_GC[k] = 0;
+    if (check3 && chk[s] < 3 && attacked(ksq[o], s)) { chk[s]++; U_GC[k] = 1; }
     // (2) the mover gains +1 for a capture, and +1 for a turn spent on a normal move (a power earns none), (3) switch side
     // (Power Surge: +2 for a normal move)
     var gain = (cap !== 0 ? 1 : 0) + (kind === K_MOVE ? 1 + surge : 0);
@@ -639,6 +648,7 @@ function PowerChess() {
       case K_BLINK: bd[to] = 0; bd[from] = pc; ksq[s] = from; break;
     }
     if (cap !== 0) DEAD[cap]--;
+    if (U_GC[k]) chk[s]--;
     cs = U_CS[k]; ep = U_EP[k]; half = U_HALF[k]; pw[0] = U_P0[k]; pw[1] = U_P1[k];
     hlo = U_HL[k]; hhi = U_HH[k]; ply--;
   }
@@ -692,21 +702,40 @@ function PowerChess() {
   }
 
   // K v K, K+B v K, K+N v K (exits early on a normal board, so the search can call it at every node). Never in a King of
-  // the hill game, where a lone king can still win.
+  // the hill game, where a lone king can still win; in a Three-check game only K v K, since a lone bishop or knight can
+  // still give checks.
   function insufficient() {
     if (hill) return false;
     var n = 0;
     for (var sq = 0; sq < 64; sq++) {
       var t = bd[sq] & 7;
       if (t === 0 || t === 6) continue;
-      if (t === 1 || t === 4 || t === 5 || ++n > 1) return false;
+      if (t === 1 || t === 4 || t === 5 || ++n > 1 || check3) return false;
     }
     return true;
   }
 
-  /* ---------------- King of the hill (MODES.md I) ---------------- */
-  // the side that has just acted has its king on the hill, so it has won
-  function hillWon() { return hill !== 0 && HILLD[ksq[side ^ 1]] === 0; }
+  /* ---------------- King of the hill and Three-check (MODES.md I, J) ---------------- */
+  // the side that has just acted has won by a game option: its king is on the hill, or it has given its third check
+  function optionWon() { var s = side ^ 1; return (hill !== 0 && HILLD[ksq[s]] === 0) || (check3 !== 0 && chk[s] >= 3); }
+  // the game is over by a game option, whichever side won it (only a hand-made state has the side to move's king on the hill)
+  function optionOver() {
+    return (hill !== 0 && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) || (check3 !== 0 && (chk[0] >= 3 || chk[1] >= 3));
+  }
+
+  // Three-check: can the side to move give check now? Any legal action after which the other king is attacked (make()
+  // counts it). The caller has checked `check3`.
+  function checkReach() {
+    var start = msp, end = gen(start, G_POW), ok = false;
+    msp = end;
+    for (var i = start; i < end && !ok; i++) {
+      make(MB[i]);
+      ok = U_GC[usp - 1] === 1 && !moverExposed();
+      unmake();
+    }
+    msp = start;
+    return ok;
+  }
 
   // Can the side to move put its king on the hill now? A step onto a hill square that is empty or holds an enemy piece
   // other than the king, or with the draft a Blink onto an empty one; never into check (tried with make/unmake, so pins
@@ -750,6 +779,11 @@ function PowerChess() {
     return c;
   }
   function csStr(c) { return (c & 1 ? 'K' : '') + (c & 2 ? 'Q' : '') + (c & 4 ? 'k' : '') + (c & 8 ? 'q' : ''); }
+  // Three-check: a state's checks given, each 0..3 (none or a missing count: 0)
+  function chkOf(st) {
+    var c = st && st.chk, w = c ? c.w | 0 : 0, b = c ? c.b | 0 : 0;
+    return { w: w < 0 ? 0 : w > 3 ? 3 : w, b: b < 0 ? 0 : b > 3 ? 3 : b };
+  }
 
   function load(st) {
     var b = st.b, sq, c;
@@ -772,6 +806,9 @@ function PowerChess() {
     pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
     surge = st.opt && st.opt.surge ? 1 : 0;
     hill = st.opt && st.opt.hill ? 1 : 0;
+    check3 = st.opt && st.opt.check3 ? 1 : 0;
+    var cc = chkOf(check3 ? st : null);
+    chk[0] = cc.w; chk[1] = cc.b;
     DRAFT[0] = draftBits(st.opt && st.opt.pw && st.opt.pw.w);
     DRAFT[1] = draftBits(st.opt && st.opt.pw && st.opt.pw.b);
     cs = csBits(st.cs);
@@ -787,12 +824,15 @@ function PowerChess() {
     return a.join('');
   }
 
+  // the loaded position as a state; with Three-check its checks given (`chk`) come after the captures
   function exportState(caps, last, end, opt) {
     var o = {
       b: boardStr(), turn: side ? 'b' : 'w', pw: { w: pw[0], b: pw[1] }, cs: csStr(cs), ep: ep,
       frz: [], wd: [], half: half, ply: ply,
-      caps: { w: caps.w, b: caps.b }, last: last, end: end
+      caps: { w: caps.w, b: caps.b }
     };
+    if (opt && opt.check3) o.chk = { w: chk[0], b: chk[1] };
+    o.last = last; o.end = end;
     if (opt) o.opt = opt;
     return o;
   }
@@ -801,16 +841,17 @@ function PowerChess() {
    * A state carries `opt` only when some option is on, so a standard game's state, and its encoding, are exactly
    * what rules version 3 had. normOpt() returns a fresh, normalised copy, or null for the defaults. */
   var STD_BACK = 'RNBQKBNR', STD_PW = 'AAAAAA';
-  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B; opt.hill is there only
-  // when on
+  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B; opt.hill and
+  // opt.check3 are there only when on
   function normOpt(o) {
     if (!o || typeof o !== 'object') return null;
     var clock = o.clock && typeof o.clock === 'object' ? { base: o.clock.base, inc: o.clock.inc } : null;
     var p = o.pw && typeof o.pw === 'object' ? o.pw : null;
     var pwOn = !!p && ((typeof p.w === 'string' && p.w.indexOf('B') >= 0) || (typeof p.b === 'string' && p.b.indexOf('B') >= 0));
-    if (!o.surge && !o.shuffle && !clock && !pwOn && !o.hill) return null;
+    if (!o.surge && !o.shuffle && !clock && !pwOn && !o.hill && !o.check3) return null;
     var r = { surge: !!o.surge, shuffle: !!o.shuffle, clock: clock };
     if (o.hill) r.hill = true;
+    if (o.check3) r.check3 = true;
     if (pwOn) r.pw = { w: typeof p.w === 'string' ? p.w : STD_PW, b: typeof p.b === 'string' ? p.b : STD_PW };
     return r;
   }
@@ -1081,6 +1122,8 @@ function PowerChess() {
   // King of the hill: a king one or two steps from the hill (HILLW by distance), and the side that has just acted when its
   // king could reach one or more hill squares next turn (HILLT by how many)
   var HILLW = [0, 40, 15, 0], HILLT = [0, 90, 240, 240, 240];
+  // Three-check: the checks a side has given (a third one ends the game before any evaluation)
+  var CHKV = [0, 110, 350, 350];
 
   function shield(s) {
     var k = ksq[s], f = k & 7, r = k >> 3, pawn = s ? 9 : 1, dir = s ? -8 : 8, sc = 0;
@@ -1114,7 +1157,8 @@ function PowerChess() {
         else if (t === 3) { if (pc === 3) b0++; else b1++; }
       }
     }
-    if (!hill && (n === 0 || (n === 1 && heavy === 0))) return 0;   // a lone king can still win on the hill
+    // a lone king can still win on the hill, and a lone bishop or knight can give checks
+    if (!hill && (n === 0 || (n === 1 && heavy === 0 && !check3))) return 0;
     if (ph > 24) ph = 24;
     var sc = ((mg * ph + eg * (24 - ph)) / 24) | 0;
     if (b0 >= 2) sc += 30;
@@ -1141,6 +1185,7 @@ function PowerChess() {
       var hw = HILLW[HILLD[ksq[0]]] - HILLW[HILLD[ksq[1]]], ht = HILLT[hillThreats(side ^ 1)];
       sc += hw + (side === 0 ? -ht : ht);
     }
+    if (check3) sc += CHKV[chk[0]] - CHKV[chk[1]];
     if (half > 0) sc = (sc * (200 - (half > 100 ? 100 : half)) / 200) | 0;  // progress matters as the 50-move draw nears
     return side === 0 ? sc : -sc;
   }
@@ -1226,10 +1271,11 @@ function PowerChess() {
   function qsearch(alpha, beta, pl, qd) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
-    // King of the hill: the side that has just acted is on it, or the side to move gets there now
-    if (hill) {
-      if (hillWon()) return -MATE + pl;
-      if (hillReach()) return MATE - pl - 1;
+    // King of the hill and Three-check: the side that has just acted has won, or the side to move wins now (its king onto
+    // the hill, or its third check)
+    if (hill || check3) {
+      if (optionWon()) return -MATE + pl;
+      if ((hill && hillReach()) || (check3 && chk[side] >= 2 && checkReach())) return MATE - pl - 1;
     }
     var stand = evaluate();
     if (stand >= beta || pl >= MAXPLY - 4) return stand;
@@ -1257,7 +1303,7 @@ function PowerChess() {
   function search(depth, alpha, beta, pl) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
-    if (hill && HILLD[ksq[side ^ 1]] === 0) return -MATE + pl;   // King of the hill: the side that has just acted is on it
+    if ((hill || check3) && optionWon()) return -MATE + pl;   // the side that has just acted won by the hill or a third check
     var us = side, them = us ^ 1;
     var inChk = attacked(ksq[us], them);
     if (inChk && pl < MAXPLY - 8) depth++;
@@ -1466,12 +1512,12 @@ function PowerChess() {
   var FWK = new Int32Array(16);                         // per ply from the root: the last refutation / win found there
   var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline
 
-  // the side to move has lost: the other side's king reached the hill, or it has no legal action (mobile() is exact only
-  // when not in check)
-  function noAction() { return hillWon() || (attacked(ksq[side], side ^ 1) ? !hasLegal() : !mobile()); }
+  // the side to move has lost: the other side won by the hill or its third check, or the side to move has no legal action
+  // (mobile() is exact only when not in check)
+  function noAction() { return optionWon() || (attacked(ksq[side], side ^ 1) ? !hasLegal() : !mobile()); }
   function drawn() { return half >= 100 || insufficient(); }
-  // the loaded position is over: a king on the hill, no legal action, or a draw
-  function fwOver() { return (hill !== 0 && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) || !hasLegal() || drawn(); }
+  // the loaded position is over: won by the hill or a third check, no legal action, or a draw
+  function fwOver() { return optionOver() || !hasLegal() || drawn(); }
 
   // the attacker to move with k actions left: does one of them force the win?
   function fwAtt(k, pl) {
@@ -1663,13 +1709,14 @@ function PowerChess() {
     return r * 8 + f;
   }
 
-  // newGame(opts?): opts = { surge, shuffle, seed, pw, hill, clock: null | {base, inc} } (MODES.md A-E, I). No opts: the
-  // standard game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or {P: 'sidestep', ...}.
+  // newGame(opts?): opts = { surge, shuffle, seed, pw, hill, check3, clock: null | {base, inc} } (MODES.md A-E, I, J). No
+  // opts: the standard game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or
+  // {P: 'sidestep', ...}. With check3 the state counts the checks each side gives (chk).
   function newGame(opts) {
     var pwIn = opts && opts.pw !== undefined && opts.pw !== null ? opts.pw : null;
     if (pwIn !== null && (typeof pwIn !== 'object' || Array.isArray(pwIn))) throw new Error('PowerChess: bad pw');
     var opt = normOpt(opts && {
-      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock, hill: opts.hill,
+      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock, hill: opts.hill, check3: opts.check3,
       pw: pwIn ? { w: pwLetters(pwIn.w), b: pwLetters(pwIn.b) } : null
     });
     var back = STD_BACK;
@@ -1682,8 +1729,10 @@ function PowerChess() {
       b: back + 'PPPPPPPP................................pppppppp' + back.toLowerCase(),
       turn: 'w', pw: opt && opt.surge ? { w: 3, b: 3 } : { w: 1, b: 1 }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
       frz: [], wd: [], half: 0, ply: 0,
-      caps: { w: '', b: '' }, last: null, end: null
+      caps: { w: '', b: '' }
     };
+    if (opt && opt.check3) st.chk = { w: 0, b: 0 };
+    st.last = null; st.end = null;
     if (opt) st.opt = opt;
     return st;
   }
@@ -1749,6 +1798,8 @@ function PowerChess() {
     if (hill && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) {
       return { over: true, result: HILLD[ksq[0]] === 0 ? '1-0' : '0-1', reason: 'hill', check: check };
     }
+    // Three-check: a side's third check has won, before checkmate, stalemate and the draws
+    if (check3 && (chk[0] >= 3 || chk[1] >= 3)) return { over: true, result: chk[0] >= 3 ? '1-0' : '0-1', reason: 'checks', check: check };
     if (!hasLegal()) {
       // the side to move loses: checkmate, or stalemate (a win for the side that delivered it since v2)
       return { over: true, result: side ? '1-0' : '0-1', reason: check ? 'checkmate' : 'stalemate', check: check };
@@ -1762,11 +1813,12 @@ function PowerChess() {
     var o = {
       b: st.b, turn: st.turn, pw: { w: st.pw.w, b: st.pw.b }, cs: st.cs, ep: st.ep,
       frz: [], wd: [], half: st.half, ply: st.ply,   // always empty since rules version 2
-      caps: { w: st.caps.w, b: st.caps.b },
-      last: st.last ? normAction(st.last) : null,
-      end: st.end ? { result: st.end.result, reason: st.end.reason } : null
+      caps: { w: st.caps.w, b: st.caps.b }
     };
     var opt = normOpt(st.opt);
+    if (opt && opt.check3) o.chk = chkOf(st);   // Three-check: the checks given, after the captures
+    o.last = st.last ? normAction(st.last) : null;
+    o.end = st.end ? { result: st.end.result, reason: st.end.reason } : null;
     if (opt) o.opt = opt;
     return o;
   }
@@ -1793,6 +1845,7 @@ function PowerChess() {
     if (st.b !== back + 'PPPPPPPP................................pppppppp' + back.toLowerCase()) return false;
     if (st.turn !== 'w' || st.pw.w !== meter || st.pw.b !== meter || st.ep !== -1 || st.half !== 0 || st.ply !== 0) return false;
     if ((st.frz && st.frz.length) || (st.wd && st.wd.length)) return false;
+    if (st.chk && (st.chk.w || st.chk.b)) return false;   // Three-check: no check given yet
     return st.caps.w === '' && st.caps.b === '' && !st.last && !st.end;
   }
 
@@ -1902,11 +1955,11 @@ function PowerChess() {
     } else if (!isInt(a.target, 0, 63)) return false;
     return true;
   }
-  // state.opt: booleans surge / shuffle / hill, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b} of 6 A/B letters
-  // each; nothing else
+  // state.opt: booleans surge / shuffle / hill / check3, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b} of 6 A/B
+  // letters each; nothing else
   function validOpt(o) {
     if (typeof o !== 'object' || Array.isArray(o)) return false;
-    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'hill', 'pw'].indexOf(k) < 0) return false;
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'hill', 'check3', 'pw'].indexOf(k) < 0) return false;
     if (o.pw !== undefined && o.pw !== null) {
       if (typeof o.pw !== 'object' || Array.isArray(o.pw)) return false;
       for (k in o.pw) if (Object.prototype.hasOwnProperty.call(o.pw, k) && k !== 'w' && k !== 'b') return false;
@@ -1915,6 +1968,7 @@ function PowerChess() {
     if (o.surge !== undefined && typeof o.surge !== 'boolean') return false;
     if (o.shuffle !== undefined && typeof o.shuffle !== 'boolean') return false;
     if (o.hill !== undefined && typeof o.hill !== 'boolean') return false;
+    if (o.check3 !== undefined && typeof o.check3 !== 'boolean') return false;
     if (o.clock !== undefined && o.clock !== null &&
       (typeof o.clock !== 'object' || !isInt(o.clock.base, 1, 36000) || !isInt(o.clock.inc, 0, 600))) return false;
     return true;
@@ -1944,6 +1998,11 @@ function PowerChess() {
       if (o.end.reason !== 'resign' && o.end.reason !== 'time') return false;
     }
     if (o.opt !== null && o.opt !== undefined && !validOpt(o.opt)) return false;
+    // Three-check's count of the checks each side has given: 0..3, and only in a Three-check game
+    if (o.chk !== null && o.chk !== undefined) {
+      if (typeof o.chk !== 'object' || !isInt(o.chk.w, 0, 3) || !isInt(o.chk.b, 0, 3)) return false;
+      if (!o.opt || o.opt.check3 !== true) return false;
+    }
     return true;
   }
 

@@ -144,6 +144,17 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .caps .grp svg:last-child{margin-right:0}
 .caps .adv{font-size:14px;font-weight:700;color:var(--ink-2);margin-left:2px}
 .caps .none{font-size:14px;color:var(--ink-2);margin-right:8px}
+/* Three-check (MODES.md J): the checks a side has given, three small crosses (the sign of check), bold in the check red
+   once given, thin and faint before: told apart by shape as well as colour */
+.caps .chk{flex:none;display:inline-flex;align-items:center;gap:3px;margin-right:9px}
+.caps .chk i{position:relative;width:12px;height:12px;opacity:.35}
+.caps .chk i::before,.caps .chk i::after{content:"";position:absolute;border-radius:1px;background:var(--ink-2)}
+.caps .chk i::before{left:5px;top:0;width:2px;height:12px}
+.caps .chk i::after{left:0;top:5px;width:12px;height:2px}
+.caps .chk i.on{opacity:1}
+.caps .chk i.on::before{left:4px;width:4px}
+.caps .chk i.on::after{top:4px;height:4px}
+.caps .chk i.on::before,.caps .chk i.on::after{background:var(--check-ink)}
 .meter{flex:none;display:flex;align-items:center;gap:6px}
 .meter .bolt,.bigmeter .bolt{width:18px;height:18px;color:var(--pw-ink)}
 .segs{display:flex;gap:3px}
@@ -569,6 +580,10 @@ fieldset.seg .sw-d{margin-top:6px}
   .arrow .edge{color:Canvas}
   .bg i.peek::after{box-shadow:none;outline:3px dotted LinkText;outline-offset:-6px}
   .hill{border-color:CanvasText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
+  .caps .chk{forced-color-adjust:none}
+  .caps .chk i{opacity:1}
+  .caps .chk i::before,.caps .chk i::after{background:GrayText}
+  .caps .chk i.on::before,.caps .chk i.on::after{background:CanvasText}
   .dd-card::before{border:2px solid CanvasText}
   .dd-opt input:checked+.dd-card{border:3px solid Highlight}
   .dd-opt input:checked+.dd-card::before{background:Highlight}
@@ -770,6 +785,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
+            <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -827,6 +843,10 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="sw">
           <label class="switch"><span>King of the hill</span><input type="checkbox" role="switch" id="opt-hill" aria-describedby="opt-hill-d"></label>
           <p class="sw-d" id="opt-hill-d">A king that reaches a centre square (d4, e4, d5 or e5) wins at once.</p>
+        </div>
+        <div class="sw">
+          <label class="switch"><span>Three-check</span><input type="checkbox" role="switch" id="opt-check3" aria-describedby="opt-check3-d"></label>
+          <p class="sw-d" id="opt-check3-d">Give check three times to win.</p>
         </div>
         <fieldset class="seg" aria-describedby="opt-clock-d"><legend>Clock</legend><div class="seg-row">
           <label><input type="radio" name="clock" value="off" checked><span>Off</span></label>
@@ -980,7 +1000,7 @@ const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10
    (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
 const STD_PICKS = 'AAAAAA';
 const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
-  draft: false, hill: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+  draft: false, hill: false, check3: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
 /* King of the hill (MODES.md I): the four centre squares, d4 e4 d5 e5 */
 const HILL = [27, 28, 35, 36];
 const hillGame = (s) => !!(s && s.opt && s.opt.hill);
@@ -994,7 +1014,7 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft', 'opt-hill',
+  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft', 'opt-hill', 'opt-check3',
   'pgrid-draft', 'dlg-draft', 'dd-title', 'dd-lead', 'dd-list', 'dd-std', 'dd-rand', 'dd-go', 'dd-cancel', 'dd-close'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
@@ -1184,6 +1204,7 @@ function cleanSettings(x) {
   if (CLOCKS[x.clock]) o.clock = x.clock;
   o.draft = x.draft === true;
   o.hill = x.hill === true;
+  o.check3 = x.check3 === true;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1728,6 +1749,16 @@ function renderBoard(o) {
 function focusSquare(sq) { hitCells[sqToDisp(sq)].focus({ preventScroll: true }); }
 function capsHtml(el, side, s) {
   el.textContent = '';
+  // Three-check (MODES.md J): the checks this side has given, as three crosses before its captures
+  if (s.opt && s.opt.check3) {
+    const n = (s.chk && s.chk[side]) || 0, c = document.createElement('span');
+    c.className = 'chk';
+    c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', CNAME[side] + ' has given ' + n + ' of 3 checks');
+    c.title = c.getAttribute('aria-label');
+    for (let i = 0; i < 3; i++) { const x = document.createElement('i'); if (i < n) x.className = 'on'; c.appendChild(x); }
+    el.appendChild(c);
+  }
   const raw = (s.caps && s.caps[side]) || '';
   const foe = other(side);
   const counts = { Q: 0, R: 0, B: 0, N: 0, P: 0 };
@@ -1836,6 +1867,7 @@ function overText(t) {
     }
     case 'stalemate': return 'Stalemate — ' + who;
     case 'hill': return 'King of the hill — ' + who;
+    case 'checks': return 'Third check — ' + who;
     case 'fifty': return 'Draw by the 50-move rule';
     case 'material': return 'Draw — not enough material to mate';
     default: return t.result === '1/2-1/2' ? 'Draw' : 'Game over';
@@ -1910,7 +1942,7 @@ function statusInfo() {
     else if (t.reason === 'hill') {
       const win = t.result === '1-0' ? 'w' : 'b';
       out.sub = CNAME[win] + '’s king reached ' + E.name(s.b.indexOf(win === 'w' ? 'K' : 'k')) + ' · ' + out.sub;
-    }
+    } else if (t.reason === 'checks') out.sub = CNAME[t.result === '1-0' ? 'w' : 'b'] + ' gave a third check · ' + out.sub;
     if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
@@ -1918,12 +1950,12 @@ function statusInfo() {
     const bn = DIFF[G.settings.diff] + ' bot';
     out.sub = 'Playing the ' + bn + ' · you are ' + CNAME[humanSide()];
     if (s.turn === humanSide()) {
-      out.msg = t.check ? 'Check — your move' : 'Your move';
+      out.msg = t.check ? checkWord(s) + ' — your move' : 'Your move';
       const said = playedLine();
       if (said) out.sub = said;   // the panels already say which side you are
     } else out.msg = bn + ' is thinking…';
   } else if (G.mode === 'local') {
-    out.msg = CNAME[s.turn] + ' to move' + (t.check ? ' — check' : '');
+    out.msg = CNAME[s.turn] + ' to move' + (t.check ? ' — ' + checkWord(s).toLowerCase() : '');
     out.sub = playedLine() || 'Two players on this device';
   } else {
     const line = onlineLine();
@@ -1956,7 +1988,7 @@ function statusInfo() {
       if (ago) sub += ' · ' + ago;
       if (!sendOk()) sub += ' · ' + connShort();
       if (s.turn === ON.side) {
-        out.msg = t.check ? 'Check — your move' : 'Your move';
+        out.msg = t.check ? checkWord(s) + ' — your move' : 'Your move';
         const said = ON.oppHere && !reconnecting ? oppMoveText(other(ON.side)) : '';
         if (said) sub += ' · ' + cap1(oppLabel()) + ' played ' + said;
       } else if (claimable()) {
@@ -1982,6 +2014,11 @@ function statusInfo() {
     if (ui.tip.sub) out.sub = ui.tip.sub + (tipSet() ? ui.tip.how : '');
   }
   return out;
+}
+/* the side to move is in check: "Check", or in a Three-check game (MODES.md J) its place in the other side's count, "First
+   check" or "Second check" (the third ends the game) */
+function checkWord(s) {
+  return s.opt && s.opt.check3 && s.chk ? ['Check', 'First check', 'Second check', 'Third check'][s.chk[other(s.turn)]] || 'Check' : 'Check';
 }
 /* "Medium bot played Rxa1#": the move the other side just made (bot mode: only the bot's; online: only the friend's) */
 function playedLine() {
@@ -2229,7 +2266,7 @@ function optSummary(opt) {
   if (!opt) return '';
   const c = opt.clock;
   return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (opt.hill ? ' · Hill' : '') +
-    (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+    (opt.check3 ? ' · 3-check' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
   const t = st();
@@ -2447,6 +2484,7 @@ function gameOpts(fromSettings) {
   if (set.surge) o.surge = true;
   if (set.shuffle) o.shuffle = true;
   if (set.hill) o.hill = true;
+  if (set.check3) o.check3 = true;
   if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
   return o;
 }
@@ -2955,6 +2993,7 @@ function reasons(s, a, info) {
   if (end.reason === 'checkmate') does.push('checkmate');
   else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
   else if (end.reason === 'hill') does.push('your king reaches the hill, so this wins');
+  else if (end.reason === 'checks') does.push('your third check, so this wins');
   else if (end.over) does.push('ends the game in a draw');
   else {
     if (legalActions().length === 1) does.push('your only legal action');
@@ -2971,7 +3010,8 @@ function reasons(s, a, info) {
     if (st().check) does.push('gets out of check');
     // King of the hill: the other king could have reached it next turn, had this side passed, and now can't
     if (hillGame(s) && hillNext(passed(s, after)) && !hillNext(after)) does.push('keeps the ' + CNAME[after.turn].toLowerCase() + ' king off the hill');
-    if (end.check) does.push('gives check');
+    // in a Three-check game, which check of the three it is
+    if (end.check) does.push(after.chk ? 'gives check (' + after.chk[s.turn] + ' of 3)' : 'gives check');
     if (a.castle) does.push('castles, sheltering the king');
     if (!does.length) { const why = quietReason(s, a, after); if (why) does.push(why); }
   }
@@ -4484,13 +4524,14 @@ function builtFrom(c, k, sNew) {
   return c.s === 0 ? E.encode(g0) === k : follows(g0, k, c.side, c.s);
 }
 /* the options of state s that every game of its code keeps (and New game and Play again keep): newGame's surge, shuffle,
-   clock and hill */
+   clock, hill and check3 */
 function optsOf(s) {
   const opt = s && s.opt, o = {};
   if (opt && opt.surge) o.surge = true;
   if (opt && opt.shuffle) o.shuffle = true;
   if (opt && opt.clock) o.clock = { base: opt.clock.base, inc: opt.clock.inc };
   if (opt && opt.hill) o.hill = true;
+  if (opt && opt.check3) o.check3 = true;
   return o;
 }
 /* each side's powers in state s, one letter per piece type P N B R Q K (A standard, B draft) */
@@ -5262,6 +5303,7 @@ function openModeDialog() {
   D.optShuffle.checked = !!set.shuffle;
   D.optDraft.checked = !!set.draft;
   D.optHill.checked = !!set.hill;
+  D.optCheck3.checked = !!set.check3;
   for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
@@ -5441,6 +5483,7 @@ function bindEvents() {
       set.clock = CLOCKS[clock] ? clock : 'off';
       set.draft = D.optDraft.checked;
       set.hill = D.optHill.checked;
+      set.check3 = D.optCheck3.checked;
       set.flipped = false;
       closeDialog();
       const go = (picks) => {
@@ -5478,6 +5521,7 @@ function bindEvents() {
     set.clock = CLOCKS[clock] ? clock : 'off';
     set.draft = D.optDraft.checked;
     set.hill = D.optHill.checked;
+    set.check3 = D.optCheck3.checked;
     createOnline(set.hostSide);
   })));
   D.onJoin.addEventListener('click', () => {
