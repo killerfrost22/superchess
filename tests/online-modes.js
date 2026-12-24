@@ -16,7 +16,7 @@ const { pathToFileURL } = require('url');
 const { subtle } = globalThis.crypto;
 const E = require('../engine.js')();
 const { MOCK_CLAUDE } = require('./mock-claude.js');
-const { seat, signedPc, sigText, pageSeat, PROTO } = require('./seats');
+const { seat, signedPc, signedDoc, sigText, pageSeat, PROTO } = require('./seats');
 
 const PAGE = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href;
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -569,13 +569,261 @@ async function draftCross() {
   await closeAll();
 }
 
+/* ======================================================================
+   4. A cheating friend (a security review of v:5): scripted seats that sign their updates and lie with them
+   ====================================================================== */
+/* host page A created with o; a scripted guest Gil seated in it. pub(st, s, clk, extra) signs Gil's game update. */
+async function withGil(o, L, errs, q) {
+  const ctx = await context();
+  const A = await page(ctx, 'A', errs, q);
+  const code = await create(A, 'Ada', o);
+  const gil = await seat(), ak = (await pageSeat(A)).key;
+  const pub = (st, s, clk, extra) => signedPc(gil, Object.assign({ code, role: 'guest', side: 'b', name: 'Gil', g: 1, s, st: E.encode(st), opp: ak }, clk ? { clk } : {}, extra || {}));
+  const say = async (p) => A.evaluate((x) => window.__mock.inject('gil', x), p);
+  await say({ pc: { v: PROTO, code, role: 'guest', name: 'Gil', key: gil.key, g: 0, s: 0 } });
+  await say(await pub(await last(A), 0, o.clock ? { w: 180000, b: 180000 } : null));
+  check(L + ': Gil is seated', await until(A, () => /Playing Gil \(online\)/.test(document.getElementById('st-sub').textContent), null, 4000), await status(A));
+  return { ctx, A, code, gil, ak, pub, say };
+}
+/* the host leaves its game and takes its seat back with the code (Join, from this browser's ring) */
+async function leaveAndBack(A, code) {
+  await openOnline(A);
+  await A.click('#on-leave');
+  if (await A.isVisible('#dlg-confirm')) await A.click('#dc-ok');
+  await join(A, 'Ada', code);
+  await until(A, () => !!JSON.parse(sessionStorage.getItem('powerchess.v1')).online, null, 3000);
+}
+const C32 = { clock: { base: 180, inc: 2 } };
+async function security() {
+  const errs = [];
+  // each part on its own: one that fails doesn't stop the others
+  const part = async (L, fn) => { try { await fn(L); } catch (e) { check(L + ': ran to completion', false, String(e && e.stack || e).split('\n')[0]); } await closeAll(); };
+  await part('action and claim at once', async (L) => {
+    // 1. Gil idles on his own turn for all of Ada's time, then sends his move and a claim on her time together, with a
+    //    clock that says he took no time over the move: a page that is open takes the move alone, and its clock starts then
+    const { A, pub, say } = await withGil({ clock: '3+2' }, L, errs);
+    let exp = await mv(A, null, await last(A), 'e2', 'e4', L);
+    const a1 = (await mine(A)).clk;
+    await say(await pub(exp, 1, a1));
+    await A.clock.fastForward(190000);
+    const e5 = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+    await say(await pub(E.flag(e5, 'w'), 3, { w: 0, b: a1.b + 2000 }));
+    check(L + ': the page takes Gil\'s move alone: "Your move", at s 2', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000) &&
+      (await pageSeat(A)).s === 2 && E.encode(await last(A)) === E.encode(e5), await status(A));
+    check(L + ': …and its own clock starts now, from 3:02', near((await clockOf(A, 'w')).secs, 182, 1.5) && (await clockOf(A, 'w')).run, await clockOf(A, 'w'));
+    // Ada's move crosses the claim: play goes on
+    exp = await mv(A, null, e5, 'g1', 'f3', L);
+    check(L + ': Ada\'s next move stands (s 3)', (await pageSeat(A)).s === 3 && !(await last(A)).end, await status(A));
+    await closeAll();
+  });
+  await part('first move and claim, reopened', async (L) => {
+    // 1b. at the game's first action no clock runs: a guest page reopened from its save that finds White's first move and a
+    //     claim on its time takes the move alone, however long it was closed
+    const ctx = await context();
+    const B = await page(ctx, 'B', errs);
+    const code = 'KXQM', h = await seat();
+    await openOnline(B);
+    await until(B, () => typeof window.__mock.inject === 'function', null, 4000);
+    const s1 = startOf(code, 1, C32);
+    const hal = (st, s, clk) => signedPc(h, { code, role: 'host', name: 'Hal', side: 'w', g: 1, s, st: E.encode(st), clk, opp: bk });
+    let bk = '';
+    await B.evaluate((p) => window.__mock.inject('hal', p), await hal(s1, 0, { w: 180000, b: 180000 }));
+    await join(B, 'Bo', code);
+    check(L + ': Bo is seated', await until(B, () => document.getElementById('st-msg').textContent === 'Waiting for Hal', null, 6000), await status(B));
+    bk = (await pageSeat(B)).key;
+    await B.evaluate(() => window.__mock.remove('hal'));
+    await B.goto('about:blank');
+    await ctx.clock.fastForward(200000);
+    await B.goto(PAGE + '?room=1&db=1');
+    await B.waitForSelector('#sq-e2');
+    await until(B, () => typeof window.__mock.inject === 'function', null, 4000);
+    const nf3 = E.apply(s1, act(s1, 'move', 'g1', 'f3'));
+    await B.evaluate((p) => window.__mock.inject('hal', p), await hal(E.flag(nf3, 'b'), 2, { w: 182000, b: 0 }));
+    check(L + ': Bo takes Nf3 alone: "Your move", s 1, his clock full', await until(B, () => document.getElementById('st-msg').textContent === 'Your move', null, 6000) &&
+      (await pageSeat(B)).s === 1 && near((await clockOf(B, 'b')).secs, 180, 1.5), [await status(B), await clockOf(B, 'b')]);
+    await closeAll();
+  });
+  await part('a copied key', async (L) => {
+    // 2. anyone can publish Gil's public key as an unseated guest: that doesn't make Gil here, or rename him
+    const { A, code, gil, pub, say } = await withGil({ clock: '3+2' }, L, errs);
+    const exp = await mv(A, null, await last(A), 'e2', 'e4', L);
+    await say(await pub(exp, 1, (await mine(A)).clk));
+    await A.evaluate(() => window.__mock.remove('gil'));
+    await A.clock.fastForward(190000);
+    check(L + ': Gil left and is out of time: Claim the win', await until(A, () => !document.getElementById('btn-claim').hidden, null, 3000), await status(A));
+    await A.evaluate((p) => window.__mock.inject('mallory', p), { pc: { v: PROTO, code, role: 'guest', key: gil.key, g: 0, s: 0, name: 'Mallory' } });
+    await wait(600);
+    check(L + ': an unsigned presence with Gil\'s key changes nothing: still Claim the win, still "Gil"', await A.isVisible('#btn-claim') &&
+      (await status(A)).startsWith('Gil\'s time ran out') && (await txt(A, '#panel-top .pn')) === 'Gil', [await status(A), await txt(A, '#panel-top .pn')]);
+    await closeAll();
+  });
+  await part('a move that crosses a claim', async (L) => {
+    // 3. Gil's move crosses Ada's claim and gives Gil a day on his clock: he gets what he had plus the increment
+    const { A, pub, say } = await withGil({ clock: '3+2' }, L, errs);
+    const exp = await mv(A, null, await last(A), 'e2', 'e4', L);
+    const a1 = (await mine(A)).clk;
+    await say(await pub(exp, 1, a1));
+    await A.evaluate(() => window.__mock.remove('gil'));
+    await A.clock.fastForward(190000);
+    await until(A, () => !document.getElementById('btn-claim').hidden, null, 3000);
+    await A.click('#btn-claim');
+    await until(A, () => document.getElementById('st-msg').textContent === 'Gil ran out of time — you win', null, 3000);
+    const e5 = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+    await say(await pub(e5, 2, { w: a1.w, b: 86400000 }));
+    check(L + ': the move stands, Gil\'s clock held to 3:02', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000) &&
+      (await clockOf(A, 'b')).t === '3:02', await clockOf(A, 'b'));
+    await closeAll();
+  });
+  await part('a host coming back', async (L) => {
+    // 4. a host that never saw a guest comes back: it times its own side itself, not from the guest's clock
+    const ctx = await context();
+    const A = await page(ctx, 'A', errs, 'room=1'); // the live room only: its own saved game would seat it first
+    const code = await create(A, 'Ada', { clock: '3+2' });
+    const ak = (await pageSeat(A)).key, gil = await seat();
+    await leaveAndBack(A, code);
+    const s1 = startOf(code, 1, C32), e4 = E.apply(s1, act(s1, 'move', 'e2', 'e4')), e5 = E.apply(e4, act(e4, 'move', 'e7', 'e5'));
+    const pub = (st, s, clk, o) => signedPc(gil, Object.assign({ code, role: 'guest', side: 'b', name: 'Gil', g: 1, s, st: E.encode(st), opp: ak, clk }, o || {}));
+    // a game with other options than the ring kept: refused
+    const sur = startOf(code, 1, { surge: true, clock: { base: 180, inc: 2 } });
+    await A.evaluate((p) => window.__mock.inject('gil', p), await pub(sur, 0, { w: 180000, b: 180000 }));
+    await wait(700);
+    check(L + ': a game with other options than the ring kept is refused', !(await pageSeat(A)).side, await pageSeat(A));
+    await A.evaluate(async (p) => window.__mock.inject('gil', p), await pub(e5, 2, { w: 0, b: 182000 }));
+    check(L + ': Ada takes Gil\'s game (her e4, his e5): "Your move"', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 5000), await status(A));
+    check(L + ': her clock is hers: from 3:02 (the start plus her first move\'s increment), running', near((await clockOf(A, 'w')).secs, 182, 1.5) && (await clockOf(A, 'w')).run, await clockOf(A, 'w'));
+    await closeAll();
+  });
+  await part('a seat taken back', async (L) => {
+    // 4b. a seat taken back through the ring, its friend locked: the friend's game must have the code's options
+    const { A, code, pub, say } = await withGil({ clock: '3+2' }, L, errs, 'room=1');
+    await leaveAndBack(A, code);
+    await say(await pub(startOf(code, 2, { surge: true, clock: { base: 180, inc: 2 } }), 0, { w: 180000, b: 180000 }, { g: 2, side: 'w' }));
+    await wait(700);
+    check(L + ': a game with other options is refused', !(await pageSeat(A)).side, await pageSeat(A));
+    const g2 = startOf(code, 2, C32);
+    await say(await pub(g2, 0, { w: 180000, b: 180000 }, { g: 2, side: 'w' }));
+    check(L + ': the code\'s next game is taken', await until(A, () => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.g === 2, null, 4000) &&
+      E.encode(await last(A)) === E.encode(g2));
+    await closeAll();
+  });
+  await part('drafts only in drafted codes', async (L) => {
+    // 6. a code made without the draft has no drafts; a drafted code starts with its draft
+    const { A, code, pub, say } = await withGil({}, L, errs);
+    await say(await pub(startOf(code, 2, {}), 0, null, { g: 2, side: 'w', pre: true }));
+    await wait(700);
+    check(L + ': a draft from the friend in a code without the draft is refused', (await pageSeat(A)).g === 1 && !(await pageSeat(A)).pre, await pageSeat(A));
+    await closeAll();
+    const ctx = await context();
+    const H = await page(ctx, 'A', errs, 'room=1');
+    const dcode = await create(H, 'Ada', { draft: true });
+    const hk = (await pageSeat(H)).key, gil = await seat();
+    await leaveAndBack(H, dcode);
+    const gp = (st, o) => signedPc(gil, Object.assign({ code: dcode, role: 'guest', side: 'b', name: 'Gil', g: 1, s: 0, st: E.encode(st), opp: hk }, o || {}));
+    await H.evaluate(async (p) => window.__mock.inject('gil', p), await gp(startOf(dcode, 1, {})));
+    await wait(700);
+    check(L + ': a host coming back to its drafted code refuses a game 1 that isn\'t the draft', !(await pageSeat(H)).side, await pageSeat(H));
+    await H.evaluate(async (p) => window.__mock.inject('gil', p), await gp(startOf(dcode, 1, {}), { pre: true }));
+    check(L + ': …and takes the draft', await until(H, () => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.pre === true, null, 4000));
+    await closeAll();
+  });
+  await part('clocks', async (L) => {
+    // 7. only the page's preset clocks come from another page
+    const ctx = await context();
+    const B = await page(ctx, 'B', errs);
+    await openOnline(B);
+    await until(B, () => typeof window.__mock.inject === 'function', null, 4000);
+    const h = await seat(), long = E.newGame({ clock: { base: 36000, inc: 600 }, seed: 'KXQM/1' });
+    await B.evaluate(async (p) => window.__mock.inject('hal', p), await signedPc(h, { code: 'KXQM', role: 'host', name: 'Hal', side: 'w', g: 1, s: 0, st: E.encode(long), clk: { w: 36e6, b: 36e6 } }));
+    await join(B, 'Bo', 'KXQM');
+    await wait(1500);
+    check(L + ': a ten-hour clock (not a preset) is refused', !(await pageSeat(B)).side, await pageSeat(B));
+    await closeAll();
+  });
+  await part('a long partition', async (L) => {
+    // 8. Ada claims while she can't see Gil, who meanwhile moved and claimed (or resigned): her claim gives way to his move,
+    //    then his next update is judged from there
+    for (const second of ['claim', 'resign']) {
+      const { A, pub, say } = await withGil({ clock: '3+2' }, L + ' (' + second + ')', errs);
+      const exp = await mv(A, null, await last(A), 'e2', 'e4', L);
+      const a1 = (await mine(A)).clk;
+      await say(await pub(exp, 1, a1));
+      await A.evaluate(() => window.__mock.remove('gil'));
+      await A.clock.fastForward(190000);
+      await until(A, () => !document.getElementById('btn-claim').hidden, null, 3000);
+      await A.click('#btn-claim');
+      await until(A, () => document.getElementById('st-msg').textContent === 'Gil ran out of time — you win', null, 3000);
+      const e5 = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+      await say(await pub(second === 'claim' ? E.flag(e5, 'w') : E.resign(e5, 'b'), 3, { w: 0, b: a1.b + 2000 }));
+      if (second === 'claim') {
+        check(L + ': her claim gives way to his move, and his claim isn\'t due: "Your move"', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000) &&
+          (await pageSeat(A)).s === 2 && E.encode(await last(A)) === E.encode(e5), await status(A));
+        check(L + ': the note says so', (await txt(A, '#st-sub')).startsWith('Your claim of the win wasn\'t played — it crossed with Gil\'s move'), await txt(A, '#st-sub'));
+      } else {
+        check(L + ': her claim gives way to his move, then his resignation stands', await until(A, () => document.getElementById('st-msg').textContent === 'Gil resigned — you win', null, 4000) &&
+          (await pageSeat(A)).s === 3, await status(A));
+      }
+      await closeAll();
+    }
+  });
+  await noErrors(errs, [], 'security');
+}
+/* 5. a Re-draft and Ready on the guest's page cross the host's Rematch; and a same-g saved game the page refuses is written
+   over once, not for good */
+async function redraftCross() {
+  const L = 'Re-draft crossing Rematch';
+  const errs = [];
+  const ctx = await context();
+  const B = await page(ctx, 'B', errs);
+  const code = 'KXQM', h = await seat();
+  let bk = '';
+  const pub = (st, g, s, extra) => signedPc(h, Object.assign({ code, role: 'host', name: 'Hal', side: 'w', g, s, st: E.encode(st), opp: bk }, extra || {}));
+  const say = async (p) => B.evaluate((x) => window.__mock.inject('hal', x), p);
+  await openOnline(B);
+  await until(B, () => typeof window.__mock.inject === 'function', null, 4000);
+  const d1 = startOf(code, 1, {});
+  await say(await pub(d1, 1, 0, { pre: true, ready: true, dr: 'BAAAAA' }));
+  await join(B, 'Bo', code);
+  await choose(B, 'AAAAAB');
+  await until(B, () => window.__mock.mine().pc.ready === true, null, 3000);
+  bk = (await pageSeat(B)).key;
+  const g2 = withPw(d1, { w: 'BAAAAA', b: 'AAAAAB' });
+  await say(await pub(g2, 2, 0));
+  check(L + ': game 2 built', await onG(B, 2));
+  await B.click('#btn-resign'); await B.click('#dc-ok');
+  await until(B, () => !document.getElementById('btn-redraft').hidden, null, 3000);
+  await B.click('#btn-redraft');
+  await choose(B, 'BBBBBB'); // new picks, Ready
+  await until(B, () => window.__mock.mine().pc.ready === true, null, 3000);
+  // Hal's Rematch (game 3 with the picks they played game 2 with, sides swapped) arrives late: the host's stands
+  const g3 = startOf(code, 3, { pw: { w: 'AAAAAB', b: 'BAAAAA' } });
+  await say(await pub(g3, 3, 0, { side: 'b' }));
+  check(L + ': the guest takes the host\'s Rematch over its own Re-draft', await until(B, () => !JSON.parse(sessionStorage.getItem('powerchess.v1')).online.pre, null, 4000) &&
+    E.encode(await last(B)) === E.encode(g3) && (await bottomSide(B)) === 'w', await pageSeat(B));
+  // a same-g saved game of Hal's that the page refuses (another shuffle of game 3): written over once, not each time it is back
+  const other3 = (() => { for (let i = 0; ; i++) { const x = E.newGame({ seed: 'z' + i, shuffle: true }); if (x.b !== g3.b) return x; } })();
+  const doc = await signedDoc(h, { code, g: 3, s: 0, st: E.encode(other3), by: 'host', opp: bk, host: { name: 'Hal', side: 'b', key: h.key }, guest: { name: 'Bo', key: bk }, t: Date.now() });
+  const writes = () => B.evaluate((c) => window.__mock.writes.filter((w) => w.path === 'games/' + c && w.op === 'set').length, code);
+  await wait(500);
+  let n0 = await writes();
+  await B.evaluate(([c, d]) => window.__mock.dbPut('games/' + c, d), [code, doc]);
+  await wait(600);
+  const n1 = await writes();
+  await B.evaluate(([c, d]) => window.__mock.dbPut('games/' + c, d), [code, doc]);
+  await wait(600);
+  const n2 = await writes();
+  check(L + ': the refused same-g saved game is written over once, and not again when it comes back', n1 === n0 + 1 && n2 === n1, [n0, n1, n2]);
+  await noErrors(errs, [B], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
   browser = await chromium.launch();
   const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim],
     ['draft', 'The power draft online', draft], ['draftdoc', 'The power draft through saved games only', draftDoc],
-    ['draftcross', 'Draft crossings with a scripted host', draftCross]];
+    ['draftcross', 'Draft crossings with a scripted host', draftCross], ['security', 'A cheating friend', security],
+    ['redraftcross', 'Re-draft crossing a Rematch', redraftCross]];
   for (const [id, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(id)) continue;
     scen = name;
