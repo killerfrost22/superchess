@@ -6,7 +6,7 @@
 // real search, and giving up), phones at 360 px in both themes, the guide, and the bot still playing afterwards.
 // Run: node tests/puzzles-page.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -39,6 +39,7 @@ const errors = [];
 async function open(browser, o) {
   o = o || {};
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.addInitScript(STUB);
   if (o.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };

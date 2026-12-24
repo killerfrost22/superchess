@@ -328,17 +328,20 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     give it away.
   - Solve gives at most two reasons, in this order: the end the action brings (checkmate, a stalemate win, a draw) or what
     the search proved (the only legal action, a forced win in so many turns, a loss it can only delay); what it takes,
-    destroys or turns; a promotion; getting out of check; giving check; castling. An action with none of these gives the
-    first of these that the board shows: it saves the piece that moves, or protects another, from being lost (to a Cannon
-    or Convert, to a cheaper piece, or with nothing to take it back); it attacks pieces the other side would lose that way
-    ("Attacks the queen on c6 and the rook on e6"); it puts a pawn a step from promoting. Where a reason is left to give and
+    destroys or turns; a promotion; getting out of check; giving check; castling. A quiet action, one with none of these
+    but the checks, then gives where there is room the first of these that the board shows: it saves the piece that moves,
+    or protects another, from being lost (to a Cannon or Convert, to a cheaper piece, or with nothing to take it back), but
+    not when it gives check, as the other side's next turn then goes to getting out of it; it attacks pieces the other side
+    would lose that way, by the moved piece's powers too where it will have the power, naming the power ("Attacks the queen
+    on c6 and the rook on e6", "Gives check · attacks the queen on d8 and the rook on h8 with Leap", "Gets out of check ·
+    attacks the knight on f2"); it puts a pawn a step from promoting. Where a reason is left to give and
     the search proved nothing, the next is a piece the action leaves looking free, one that didn't look so before it: the
     other side can take it and no normal move takes it back, but a power does, and the taker is worth as much or more
     ("Attacks the queen on a2 · Pierce guards the rook on a1"); the dearest such piece. Where a reason is still left to
     give, the last one is how the game stands after the action in the search's view: "keeps you ahead" (by a pawn and a
     half or more), "keeps the game level" or "your best try from behind". So a quiet action ends with it unless it has
-    both a reason and a guard to tell of, and a capture that will be taken back says whether it still goes well ("Takes
-    the rook on h7 · keeps you ahead").
+    two reasons, or a reason and a guard, to tell of, and a capture that will be taken back says whether it still goes well
+    ("Takes the rook on h7 · keeps you ahead").
   - While the action is set up, the button is hidden. Once the player picks something else, the arrow and the words stay
     without "choose f7 to play it", and the button, Solve again, sets the action up once more.
   - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the
@@ -376,9 +379,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   10 s ("0:09.7"); the running clock has a brass frame, and under 20 s its digits (and its frame, while running) turn red.
   It is a `role="timer"` with no live region: screen readers read a hidden line ("White’s clock: 3 minutes, running").
   The side to move's clock runs from the start of the game, the bot's thinking included, and the mover gets the increment
-  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open (never online, §4
-  Clocks), and once the game is over. A clock reaching 0 ends the game with `E.flag`: "You ran out of time — Medium bot
-  wins", "Medium bot ran out of time — you win", "Black ran out of time — White wins", or a draw against a lone king
+  after each action. It stops while the mode dialog, a confirm dialog or the promotion picker is open or the opening titles
+  play (never online, §4 Clocks), and once the game is over. A clock reaching 0 ends the game with `E.flag`: "You ran
+  out of time — Medium bot wins", "Medium bot ran out of time — you win", "Black ran out of time — White wins", or a draw
+  against a lone king
   ("White ran out of time — a draw, as Black has only its king", "You ran out of time — a draw, as the bot has only its
   king"). An action that arrives after the time ran out flags instead. A page coming back into view brings its clocks up
   to date at once. When stacked, the card of a selected piece takes your panel's place, so it shows your time too ("2:41
@@ -427,7 +431,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
     `{ v: 1, solved: [id…], mine: [{id, n, title, hint, st, sol}…] }`, checked on every read.
-- The page opens mid-use: a fresh game vs the Medium bot with you as White (or the saved game if there is one), ready to move.
+- Behind the opening titles of a new tab (below), the page opens mid-use: a fresh game vs the Medium bot with you as White
+  (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
   is left alone. Board squares are buttons with aria-labels ("e4, white knight");
@@ -452,6 +457,25 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
   An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
   each seat in `powerchess.seats` its code's options (`o`) and `draft`.
+
+### Opening titles
+- A new tab opens on full-screen titles over the page, which loads behind them: the studio (Two Turtles Studio's pixel
+  wordmark, then "presents"), References, Acknowledgements and the title (the crest, "Power Chess", "Normal chess, except
+  every piece has a power"), for 3.5, 6, 6 and 3.5 seconds; then the page fades in under the title. They are dark in either
+  theme and keep to the type rules above; without motion the slides change without fading or moving.
+- References: the bot's piece values and square tables (Tomasz Michniewski's Simplified Evaluation Function), the Revive's
+  choice of piece (mulberry32 by Tommy Ettinger, and FNV-1a by Glenn Fowler, Landon Curt Noll and Kiem-Phong Vo) and the
+  perft counts that check the rules (Chess Programming Wiki). Acknowledgements: the typefaces, their designers and licence;
+  on a page that uses the relay, HiveMQ's and shiftr.io's brokers; in the desktop version, Electron and steamworks.js; the
+  Chess Programming Wiki.
+- They are a modal dialog, "Opening titles", whose only control, Skip, has the focus; the page behind is inert. Skip, a click
+  or tap anywhere, or any key but Tab, the modifier keys, shortcuts with Ctrl, Alt or Cmd, and F1–F12 ends them, a key as
+  it comes up, so that it can't also press what takes the focus next. The focus then goes to a dialog that opened meanwhile
+  (an invite link's), else back to Credits if they were played from there, else nowhere.
+- Once per tab: before the first paint, the script in `<head>` marks the tab in sessionStorage (`powerchess.intro`) and
+  shows them, so a reload goes straight to the board. Where sessionStorage can't be used they would play at every reload,
+  so they don't play; nor with the query `intro=off` (the desktop app's `--no-intro`). Credits, in the footer, plays them
+  again.
 
 ## 4. Online protocol (live room + saved game)
 

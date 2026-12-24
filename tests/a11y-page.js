@@ -4,7 +4,7 @@
 // Complements tests/visual.js (contrast, focus rings, targets, dialog trap, keyboard play) and tests/smoke.js (square labels).
 // Run: node tests/a11y-page.js   (PW_BROWSER=chromium|firefox|webkit; exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
@@ -63,6 +63,7 @@ async function newPage(browser, o) {
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: o.dsf || 1, reducedMotion: o.reducedMotion || 'no-preference' });
   ctx.setDefaultTimeout(T);
   await ctx.addInitScript(STUB);
+  await ctx.addInitScript(SEEN_INTRO);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => pageErrors.push((o.tag || 'page') + ': ' + e.message));
   await page.goto(URL);

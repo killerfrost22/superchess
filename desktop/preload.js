@@ -51,7 +51,8 @@ const dialog = () => document.querySelector('.scrim:not([hidden]) .dialog');
 
 function act(name) {
   const at = document.activeElement, open = dialog();
-  if (name === 'back') key('Escape');
+  if (document.documentElement.hasAttribute('data-intro')) key('Escape'); // the opening titles: any button ends them
+  else if (name === 'back') key('Escape');
   else if (name === 'menu') { if (open) key('Escape'); else document.getElementById('btn-mode').click(); }
   // nothing has the focus yet: first show where on the board the player is
   else if (at === document.body && !open) document.querySelector('#hit .sq[tabindex="0"]').focus();

@@ -10,7 +10,7 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const E = require('../engine.js')();
 
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
@@ -84,6 +84,7 @@ const errors = [];
 async function newPage(browser, tag) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   await ctx.addInitScript(STUB);
+  await ctx.addInitScript(SEEN_INTRO);
   // no network: answer the Google Fonts request with an empty sheet (the page must work on its fallback fonts)
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   const page = await ctx.newPage();

@@ -16,6 +16,7 @@ const { pathToFileURL } = require('url');
 const { subtle } = globalThis.crypto;
 const E = require('../engine.js')();
 const { MOCK_CLAUDE } = require('./mock-claude.js');
+const { SEEN_INTRO } = require('./browser');
 const { seat, signedPc, signedDoc, sigText, pageSeat, PROTO } = require('./seats');
 
 const PAGE = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href;
@@ -132,6 +133,7 @@ const contexts = [];
 async function context() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   contexts.push(ctx);
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.addInitScript({ content: MOCK_CLAUDE });
   await ctx.clock.install({ time: T0 }); // the pages' time: it flows, and the test jumps it forward
   return ctx;

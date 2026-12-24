@@ -1,7 +1,7 @@
 // End-to-end smoke test for the built index.html (engine + UI together).
 // Run: node tests/smoke.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -74,6 +74,7 @@ const V1_SAVE = JSON.stringify(require('./fixtures/v1-save.json'));
 const errors = [];
 async function newPage(browser, opts) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: opts.reducedMotion || 'no-preference' });
+  await ctx.addInitScript(SEEN_INTRO);
   if (opts.stub !== false) await ctx.addInitScript(STUB);
   if (opts.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
@@ -1024,6 +1025,7 @@ async function contrastReport(page, selectors) {
     // no data-theme: dark by default, even on a system set to light
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_INTRO);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push('default pageerror: ' + e.message));
     await page.goto(URL); await page.waitForSelector('#sq-e2');
@@ -1039,6 +1041,7 @@ async function contrastReport(page, selectors) {
     const LIGHT = 'rgb(251, 247, 242)', DARK = 'rgb(20, 10, 13)';
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_INTRO);
     // the scheme on <html> when <body> first exists: a saved choice must be there before anything paints
     await ctx.addInitScript(() => {
       new MutationObserver((r, mo) => { if (document.body) { window.__schemeAtBody = document.documentElement.dataset.scheme || ''; mo.disconnect(); } }).observe(document, { childList: true, subtree: true });
