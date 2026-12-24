@@ -9,7 +9,9 @@ if (!['chromium', 'firefox', 'webkit'].includes(NAME)) {
 }
 
 // The opening titles play once in each new tab (SPEC §3). As a browser context's init script, this opens every tab as one that
-// has shown them, so a test meets the board at once; tests/intro-page.js plays them.
-const SEEN_INTRO = { content: "try { sessionStorage.setItem('powerchess.intro', '1'); } catch (e) { /* storage blocked: no titles anyway */ }" };
+// has shown them, so a test meets the board at once; tests/intro-page.js plays them. It answers the page's read of the tab's
+// mark instead of writing it: an init script that writes sessionStorage made Chromium on CI's Linux runners drop some of the
+// tab's later writes, so a reload restored an older game.
+const SEEN_INTRO = { content: "{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'powerchess.intro' ? '1' : get.call(this, k); }; }" };
 
 module.exports = { NAME, SEEN_INTRO, launch: (opts) => playwright[NAME].launch(opts) };

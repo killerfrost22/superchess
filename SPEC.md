@@ -472,10 +472,11 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   or tap anywhere, or any key but Tab, the modifier keys, shortcuts with Ctrl, Alt or Cmd, and F1–F12 ends them, a key as
   it comes up, so that it can't also press what takes the focus next. The focus then goes to a dialog that opened meanwhile
   (an invite link's), else back to Credits if they were played from there, else nowhere.
-- Once per tab: before the first paint, the script in `<head>` marks the tab in sessionStorage (`powerchess.intro`) and
-  shows them, so a reload goes straight to the board. Where sessionStorage can't be used they would play at every reload,
-  so they don't play; nor with the query `intro=off` (the desktop app's `--no-intro`). Credits, in the footer, plays them
-  again.
+- Once per tab: before the first paint, the script in `<head>` shows them unless the tab is marked in sessionStorage
+  (`powerchess.intro`). The page marks it as they start, once its main script runs, so a reload goes straight to the board;
+  it never writes sessionStorage from `<head>` (written that early, Chromium was seen to drop the tab's later writes). Where
+  sessionStorage can't be used they would play at every reload, so they don't play; nor with the query `intro=off` (the
+  desktop app's `--no-intro`). Credits, in the footer, plays them again.
 
 ## 4. Online protocol (live room + saved game)
 
