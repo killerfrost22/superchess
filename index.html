@@ -328,7 +328,66 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .ex-kings svg{width:54px;height:54px}
 /* ebony sprites on a dark card (dark theme only): a warm rim so they do not sink into the ground; static, never animated */
 .panel[data-side=w] .caps svg,.ex-kings svg:last-child{filter:drop-shadow(0 0 1px var(--ebony-halo)) drop-shadow(0 0 2.5px var(--ebony-halo))}
-.foot{padding:22px clamp(14px,3vw,32px) 30px;text-align:center;color:var(--ink-2);font-size:15px;background:var(--ground-2)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 18px;padding:22px clamp(14px,3vw,32px) 30px;text-align:center;color:var(--ink-2);font-size:15px;background:var(--ground-2)}
+
+/* ---------- opening titles (SPEC §3): over the whole page from its first paint, dark in either theme ---------- */
+.intro{display:none;position:fixed;inset:0;z-index:300;overflow:hidden;color-scheme:dark;background:#0c0507;color:#f4e9e0;transition:opacity .5s ease}
+:root[data-intro] .intro{display:block}
+.intro.out{opacity:0;pointer-events:none}
+.it-slide{position:absolute;inset:0;display:flex;overflow:auto;overscroll-behavior:contain;padding:48px 20px 92px;text-align:center;opacity:0;visibility:hidden;transition:opacity .6s ease,visibility 0s linear .6s}
+.it-slide.on{opacity:1;visibility:visible;transition:opacity .8s ease .2s,visibility 0s}
+.it-slide>div{margin:auto;display:flex;flex-direction:column;align-items:center;gap:clamp(14px,2.6vh,24px);width:100%;max-width:44rem}
+.it-studio>div,.it-title>div{max-width:none}
+.it-studio{background:radial-gradient(70% 60% at 50% 46%,#2b1e26,#1d1419 62%,#150e12)}
+/* the studio's pixel wordmark, a whole number of screen pixels to each of its own where it fits */
+.it-tts{--px:2;display:block;width:min(calc(146px * var(--px)),100%);height:auto;aspect-ratio:146/26}
+.it-presents{font:500 clamp(17px,2vw,24px)/1.2 var(--sans);color:#f7e9cf}
+.it-cred{background:radial-gradient(110% 70% at 50% 0,#3d0b16,#160709 58%,#0c0507)}
+.it-cred h2{font:700 clamp(28px,4vw,40px)/1.15 var(--serif);color:#ecd394;letter-spacing:0}
+.it-rule{display:flex;align-items:center;gap:10px;width:min(300px,72%);color:#46e0ee}
+.it-rule::before,.it-rule::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#c9a24a)}
+.it-rule::after{background:linear-gradient(90deg,#c9a24a,transparent)}
+.it-rule svg{flex:none;width:18px;height:18px}
+.it-list{margin:0;display:grid;gap:clamp(12px,2.2vh,20px)}
+.it-list dt{font:500 15px/1.3 var(--sans);color:#d9b872}
+.it-list dd{margin:3px 0 0;font:400 clamp(17px,1.7vw,20px)/1.35 var(--sans);text-wrap:balance}
+.it-nb{white-space:nowrap} /* a name is never split across lines */
+.it-title{background:radial-gradient(60% 55% at 50% 40%,#5c0e1c,#2a060d 52%,#0c0507 88%)}
+.it-mark{position:relative;display:grid;place-items:center}
+.it-mark::before{content:"";position:absolute;width:280%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgb(70 224 238 / .32),rgb(70 224 238 / .08) 55%,transparent)}
+.it-mark svg{position:relative;display:block;width:clamp(84px,15vh,132px);height:auto;aspect-ratio:1;color:#46e0ee}
+.it-game{font:700 clamp(34px,9vw,88px)/1.05 var(--serif);color:#ecd394;letter-spacing:0}
+@supports (-webkit-background-clip:text) or (background-clip:text){
+  .it-game{background:linear-gradient(#fff3c8 22%,#ecd394 48%,#cfa145 76%);-webkit-background-clip:text;background-clip:text;color:transparent}
+}
+.it-tag{font:500 clamp(17px,1.9vw,21px)/1.3 var(--sans);color:#8eeef6}
+.it-skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));min-width:96px;min-height:44px;padding:0 22px;border-radius:999px;border:1px solid rgb(236 211 148 / .5);background:rgb(12 5 7 / .6);color:#ecd394;font:500 16px/1 var(--sans);cursor:pointer}
+.it-skip:hover{border-color:#ecd394;background:rgb(236 211 148 / .12)}
+.it-skip:focus-visible{outline:3px solid #ecd394;outline-offset:3px}
+@media (min-width:520px){.it-tts{--px:3}}
+@media (min-width:760px) and (min-height:520px){.it-tts{--px:4}}
+@media (min-width:1100px) and (min-height:700px){.it-tts{--px:5}}
+@media (max-height:480px){
+  .it-slide{padding:14px 20px 70px}
+  .it-slide>div,.it-list{gap:10px}
+}
+@media (min-width:600px) and (max-height:480px){.it-list{grid-template-columns:1fr 1fr;column-gap:28px}}
+.it-studio.on .it-tts{animation:itWipe .9s steps(14,end) .5s both}
+.it-studio.on .it-presents{animation:itRise .7s ease 1.6s both}
+.it-cred.on h2{animation:itRise .7s ease .25s both}
+.it-cred.on .it-rule{animation:itGrow .8s ease .45s both}
+.it-cred.on .it-list>div{animation:itRise .6s ease .7s both}
+.it-cred.on .it-list>div+div{animation-delay:.9s}
+.it-cred.on .it-list>div+div+div{animation-delay:1.1s}
+.it-cred.on .it-list>div+div+div+div{animation-delay:1.3s}
+.it-title.on .it-mark::before{animation:itGrow 1.6s ease .2s both}
+.it-title.on .it-mark svg{animation:itCrest .9s cubic-bezier(.2,.8,.2,1) .15s both}
+.it-title.on .it-game{animation:itRise .8s ease .5s both}
+.it-title.on .it-tag{animation:itRise .7s ease 1s both}
+@keyframes itWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes itRise{from{opacity:0;transform:translateY(8px)}}
+@keyframes itGrow{from{opacity:0;transform:scale(.4)}}
+@keyframes itCrest{from{opacity:0;transform:scale(.82)}}
 
 /* ---------- dialogs ---------- */
 .scrim{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgb(24 6 10 / .6);overflow:auto}
@@ -493,6 +552,11 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   .arrow{color:Highlight}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
+  /* the opening titles in system colours, but the studio's wordmark and the crest keep their own, as the board does */
+  .it-slide{background:Canvas}
+  .it-tts,.it-mark svg{forced-color-adjust:none}
+  .it-game{background:none;color:CanvasText}
+  .it-mark::before{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -501,6 +565,10 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
 <script>
 /* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved light theme never flashes dark. */
 { try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer's theme, else dark */ } }
+/* The opening titles (SPEC §3) play once in each new tab, from its first paint: the mark in sessionStorage sends a reload
+   straight to the board. Where the mark can't be kept they would play at every reload, so they don't play at all; nor with
+   the query intro=off (the desktop app's --no-intro). */
+{ try { if (new URLSearchParams(location.search).get('intro') !== 'off' && !sessionStorage.getItem('powerchess.intro')) { sessionStorage.setItem('powerchess.intro', '1'); document.documentElement.dataset.intro = ''; } } catch (e) { /* storage unavailable: no titles */ } }
 </script>
 </head>
 <body>
@@ -530,6 +598,39 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a7.5 7.5 0 0 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
 </svg>
+
+<div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Opening titles">
+  <div class="it-slide it-studio"><div>
+    <!-- Two Turtles Studio's own wordmark, from its brand kit (github.com/TwoTurtles-Studio/website, assets/brand/full-name.svg) -->
+    <svg class="it-tts" viewBox="0 0 146 26" shape-rendering="crispEdges" role="img" aria-label="Two Turtles Studio"><path fill="#7FD870" d="M7 0h3v1h-3zM6 1h5v1h-5zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM6 3h5v1h-5zM1 4h2v1h-2zM14 4h2v1h-2zM1 5h3v1h-3zM13 5h3v1h-3zM2 6h1v1h-1zM14 6h1v1h-1zM23 7h1v1h-1zM22 8h3v1h-3zM16 10h2v1h-2zM29 10h2v1h-2zM16 11h2v1h-2zM29 11h2v1h-2zM17 12h1v1h-1zM29 12h1v1h-1zM2 13h1v1h-1zM14 13h1v1h-1zM1 14h2v1h-2zM14 14h2v1h-2zM1 15h2v1h-2zM14 15h2v1h-2zM7 17h3v1h-3zM8 18h1v1h-1zM17 19h1v1h-1zM29 19h1v1h-1zM16 20h3v1h-3zM28 20h3v1h-3zM16 21h2v1h-2zM29 21h2v1h-2zM21 22h5v1h-5zM21 23h1v1h-1zM23 23h1v1h-1zM25 23h1v1h-1zM21 24h5v1h-5zM22 25h3v1h-3z"/><path fill="#8C3316" d="M39 1h14v1h-14zM56 1h4v1h-4zM61 1h8v1h-8zM76 1h14v1h-14zM92 1h13v1h-13zM106 1h14v1h-14zM126 1h10v1h-10zM137 1h9v1h-9zM39 2h1v1h-1zM48 2h2v1h-2zM52 2h1v1h-1zM56 2h1v1h-1zM59 2h3v1h-3zM68 2h2v1h-2zM76 2h1v1h-1zM85 2h2v1h-2zM89 2h1v1h-1zM92 2h1v1h-1zM95 2h2v1h-2zM104 2h3v1h-3zM115 2h2v1h-2zM119 2h1v1h-1zM126 2h1v1h-1zM135 2h3v1h-3zM145 2h1v1h-1zM39 3h1v1h-1zM48 3h2v1h-2zM52 3h1v1h-1zM56 3h1v1h-1zM59 3h2v1h-2zM69 3h1v1h-1zM76 3h1v1h-1zM85 3h2v1h-2zM89 3h1v1h-1zM92 3h1v1h-1zM95 3h2v1h-2zM105 3h2v1h-2zM115 3h2v1h-2zM119 3h1v1h-1zM126 3h1v1h-1zM135 3h2v1h-2zM145 3h1v1h-1zM39 4h4v1h-4zM45 4h5v1h-5zM52 4h1v1h-1zM56 4h1v1h-1zM59 4h2v1h-2zM63 4h4v1h-4zM69 4h1v1h-1zM76 4h4v1h-4zM82 4h5v1h-5zM89 4h1v1h-1zM92 4h1v1h-1zM95 4h2v1h-2zM99 4h4v1h-4zM105 4h5v1h-5zM112 4h5v1h-5zM119 4h1v1h-1zM126 4h1v1h-1zM129 4h8v1h-8zM139 4h7v1h-7zM39 5h4v1h-4zM45 5h5v1h-5zM52 5h5v1h-5zM59 5h2v1h-2zM63 5h4v1h-4zM69 5h1v1h-1zM76 5h4v1h-4zM82 5h5v1h-5zM89 5h1v1h-1zM92 5h1v1h-1zM95 5h2v1h-2zM99 5h4v1h-4zM105 5h5v1h-5zM112 5h5v1h-5zM119 5h1v1h-1zM126 5h1v1h-1zM129 5h8v1h-8zM139 5h7v1h-7zM42 6h1v1h-1zM45 6h1v1h-1zM49 6h1v1h-1zM52 6h2v1h-2zM55 6h2v1h-2zM59 6h2v1h-2zM63 6h1v1h-1zM66 6h1v1h-1zM69 6h1v1h-1zM79 6h1v1h-1zM82 6h1v1h-1zM86 6h1v1h-1zM89 6h1v1h-1zM92 6h1v1h-1zM95 6h2v1h-2zM105 6h1v1h-1zM109 6h1v1h-1zM112 6h1v1h-1zM116 6h1v1h-1zM119 6h1v1h-1zM126 6h1v1h-1zM133 6h1v1h-1zM136 6h1v1h-1zM144 6h2v1h-2zM42 7h1v1h-1zM45 7h1v1h-1zM49 7h1v1h-1zM52 7h1v1h-1zM56 7h1v1h-1zM59 7h2v1h-2zM63 7h1v1h-1zM66 7h1v1h-1zM69 7h1v1h-1zM79 7h1v1h-1zM82 7h1v1h-1zM86 7h1v1h-1zM89 7h1v1h-1zM92 7h1v1h-1zM95 7h2v1h-2zM104 7h2v1h-2zM109 7h1v1h-1zM112 7h1v1h-1zM116 7h1v1h-1zM119 7h1v1h-1zM126 7h1v1h-1zM133 7h1v1h-1zM136 7h2v1h-2zM145 7h1v1h-1zM42 8h1v1h-1zM45 8h1v1h-1zM49 8h1v1h-1zM59 8h2v1h-2zM63 8h1v1h-1zM66 8h1v1h-1zM69 8h1v1h-1zM79 8h1v1h-1zM82 8h1v1h-1zM86 8h1v1h-1zM89 8h1v1h-1zM92 8h1v1h-1zM95 8h2v1h-2zM99 8h2v1h-2zM103 8h3v1h-3zM109 8h1v1h-1zM112 8h1v1h-1zM116 8h1v1h-1zM119 8h1v1h-1zM126 8h1v1h-1zM129 8h5v1h-5zM136 8h7v1h-7zM145 8h1v1h-1zM42 9h1v1h-1zM45 9h1v1h-1zM49 9h1v1h-1zM54 9h1v1h-1zM59 9h2v1h-2zM63 9h4v1h-4zM69 9h1v1h-1zM79 9h1v1h-1zM82 9h1v1h-1zM86 9h1v1h-1zM89 9h4v1h-4zM95 9h2v1h-2zM99 9h3v1h-3zM104 9h2v1h-2zM109 9h1v1h-1zM112 9h1v1h-1zM116 9h1v1h-1zM119 9h8v1h-8zM129 9h14v1h-14zM145 9h1v1h-1zM42 10h1v1h-1zM45 10h1v1h-1zM49 10h1v1h-1zM53 10h3v1h-3zM59 10h2v1h-2zM69 10h1v1h-1zM79 10h1v1h-1zM82 10h1v1h-1zM86 10h1v1h-1zM95 10h2v1h-2zM99 10h4v1h-4zM105 10h1v1h-1zM109 10h1v1h-1zM112 10h1v1h-1zM116 10h1v1h-1zM125 10h2v1h-2zM135 10h2v1h-2zM145 10h1v1h-1zM42 11h1v1h-1zM45 11h1v1h-1zM49 11h1v1h-1zM52 11h5v1h-5zM59 11h3v1h-3zM68 11h2v1h-2zM79 11h1v1h-1zM82 11h1v1h-1zM86 11h2v1h-2zM94 11h3v1h-3zM99 11h1v1h-1zM101 11h2v1h-2zM105 11h1v1h-1zM109 11h1v1h-1zM112 11h1v1h-1zM116 11h1v1h-1zM125 11h2v1h-2zM135 11h2v1h-2zM144 11h2v1h-2zM42 12h4v1h-4zM49 12h5v1h-5zM55 12h15v1h-15zM79 12h4v1h-4zM86 12h14v1h-14zM102 12h4v1h-4zM109 12h4v1h-4zM116 12h30v1h-30zM42 13h4v1h-4zM49 13h4v1h-4zM56 13h4v1h-4zM61 13h8v1h-8zM79 13h4v1h-4zM87 13h8v1h-8zM96 13h4v1h-4zM102 13h4v1h-4zM109 13h4v1h-4zM116 13h29v1h-29z"/><path fill="#1D1419" d="M7 2h1v1h-1zM9 2h1v1h-1zM22 23h1v1h-1zM24 23h1v1h-1z"/><path fill="#FAB617" d="M40 2h8v1h-8zM50 2h2v1h-2zM57 2h2v1h-2zM62 2h6v1h-6zM77 2h8v1h-8zM87 2h2v1h-2zM93 2h2v1h-2zM97 2h7v1h-7zM107 2h8v1h-8zM117 2h2v1h-2zM127 2h8v1h-8zM138 2h7v1h-7zM40 3h8v1h-8zM50 3h2v1h-2zM57 3h2v1h-2zM61 3h8v1h-8zM77 3h8v1h-8zM87 3h2v1h-2zM93 3h2v1h-2zM97 3h8v1h-8zM107 3h8v1h-8zM117 3h2v1h-2zM127 3h8v1h-8zM137 3h8v1h-8zM43 4h2v1h-2zM50 4h2v1h-2zM57 4h2v1h-2zM61 4h2v1h-2zM67 4h2v1h-2zM80 4h2v1h-2zM87 4h2v1h-2zM93 4h2v1h-2zM97 4h2v1h-2zM103 4h2v1h-2zM110 4h2v1h-2zM117 4h2v1h-2zM127 4h2v1h-2zM137 4h2v1h-2zM43 5h2v1h-2zM50 5h2v1h-2zM57 5h2v1h-2zM61 5h2v1h-2zM67 5h2v1h-2zM80 5h2v1h-2zM87 5h2v1h-2zM93 5h2v1h-2zM97 5h2v1h-2zM103 5h2v1h-2zM110 5h2v1h-2zM117 5h2v1h-2zM127 5h2v1h-2zM137 5h2v1h-2zM43 6h2v1h-2zM50 6h2v1h-2zM54 6h1v1h-1zM57 6h2v1h-2zM61 6h2v1h-2zM67 6h2v1h-2zM80 6h2v1h-2zM87 6h2v1h-2zM93 6h2v1h-2zM97 6h8v1h-8zM110 6h2v1h-2zM117 6h2v1h-2zM127 6h6v1h-6zM137 6h7v1h-7zM43 7h2v1h-2zM50 7h2v1h-2zM53 7h3v1h-3zM57 7h2v1h-2zM61 7h2v1h-2zM67 7h2v1h-2zM80 7h2v1h-2zM87 7h2v1h-2zM93 7h2v1h-2zM97 7h7v1h-7zM110 7h2v1h-2zM117 7h2v1h-2zM127 7h6v1h-6zM138 7h7v1h-7zM7 8h3v1h-3zM6 9h5v1h-5zM6 10h5v1h-5zM6 11h5v1h-5zM7 12h3v1h-3zM22 13h3v1h-3zM21 14h5v1h-5zM21 15h5v1h-5zM21 16h5v1h-5zM22 17h3v1h-3z"/><path fill="#237A45" d="M6 4h5v1h-5zM4 5h2v1h-2zM11 5h2v1h-2zM3 6h1v1h-1zM13 6h1v1h-1zM3 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM14 8h1v1h-1zM2 9h1v1h-1zM14 9h1v1h-1zM21 9h5v1h-5zM2 10h1v1h-1zM14 10h1v1h-1zM19 10h2v1h-2zM26 10h2v1h-2zM2 11h1v1h-1zM14 11h1v1h-1zM18 11h1v1h-1zM28 11h1v1h-1zM2 12h1v1h-1zM14 12h1v1h-1zM18 12h1v1h-1zM28 12h1v1h-1zM3 13h1v1h-1zM13 13h1v1h-1zM17 13h1v1h-1zM29 13h1v1h-1zM3 14h1v1h-1zM13 14h1v1h-1zM17 14h1v1h-1zM29 14h1v1h-1zM4 15h2v1h-2zM11 15h2v1h-2zM17 15h1v1h-1zM29 15h1v1h-1zM6 16h5v1h-5zM17 16h1v1h-1zM29 16h1v1h-1zM17 17h1v1h-1zM29 17h1v1h-1zM18 18h1v1h-1zM28 18h1v1h-1zM18 19h1v1h-1zM28 19h1v1h-1zM19 20h2v1h-2zM26 20h2v1h-2zM21 21h5v1h-5z"/><path fill="#38A35B" d="M6 5h2v1h-2zM9 5h2v1h-2zM5 6h3v1h-3zM9 6h3v1h-3zM4 7h1v1h-1zM6 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM3 8h3v1h-3zM11 8h3v1h-3zM3 9h2v1h-2zM12 9h2v1h-2zM3 10h2v1h-2zM12 10h2v1h-2zM21 10h2v1h-2zM24 10h2v1h-2zM3 11h2v1h-2zM12 11h2v1h-2zM20 11h3v1h-3zM24 11h3v1h-3zM3 12h3v1h-3zM11 12h3v1h-3zM19 12h1v1h-1zM21 12h1v1h-1zM25 12h1v1h-1zM27 12h1v1h-1zM4 13h1v1h-1zM6 13h1v1h-1zM10 13h1v1h-1zM12 13h1v1h-1zM18 13h3v1h-3zM26 13h3v1h-3zM5 14h3v1h-3zM9 14h3v1h-3zM18 14h2v1h-2zM27 14h2v1h-2zM6 15h2v1h-2zM9 15h2v1h-2zM18 15h2v1h-2zM27 15h2v1h-2zM18 16h2v1h-2zM27 16h2v1h-2zM18 17h3v1h-3zM26 17h3v1h-3zM19 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM20 19h3v1h-3zM24 19h3v1h-3zM21 20h2v1h-2zM24 20h2v1h-2z"/><path fill="#154A2D" d="M8 5h1v1h-1zM4 6h1v1h-1zM8 6h1v1h-1zM12 6h1v1h-1zM5 7h1v1h-1zM7 7h3v1h-3zM11 7h1v1h-1zM6 8h1v1h-1zM10 8h1v1h-1zM5 9h1v1h-1zM11 9h1v1h-1zM5 10h1v1h-1zM11 10h1v1h-1zM23 10h1v1h-1zM5 11h1v1h-1zM11 11h1v1h-1zM19 11h1v1h-1zM23 11h1v1h-1zM27 11h1v1h-1zM6 12h1v1h-1zM10 12h1v1h-1zM20 12h1v1h-1zM22 12h3v1h-3zM26 12h1v1h-1zM5 13h1v1h-1zM7 13h3v1h-3zM11 13h1v1h-1zM21 13h1v1h-1zM25 13h1v1h-1zM4 14h1v1h-1zM8 14h1v1h-1zM12 14h1v1h-1zM20 14h1v1h-1zM26 14h1v1h-1zM8 15h1v1h-1zM20 15h1v1h-1zM26 15h1v1h-1zM20 16h1v1h-1zM26 16h1v1h-1zM21 17h1v1h-1zM25 17h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM26 18h1v1h-1zM19 19h1v1h-1zM23 19h1v1h-1zM27 19h1v1h-1zM23 20h1v1h-1z"/><path fill="#E8821E" d="M43 8h2v1h-2zM50 8h9v1h-9zM61 8h2v1h-2zM67 8h2v1h-2zM80 8h2v1h-2zM87 8h2v1h-2zM93 8h2v1h-2zM97 8h2v1h-2zM101 8h2v1h-2zM110 8h2v1h-2zM117 8h2v1h-2zM127 8h2v1h-2zM143 8h2v1h-2zM43 9h2v1h-2zM50 9h4v1h-4zM55 9h4v1h-4zM61 9h2v1h-2zM67 9h2v1h-2zM80 9h2v1h-2zM87 9h2v1h-2zM93 9h2v1h-2zM97 9h2v1h-2zM102 9h2v1h-2zM110 9h2v1h-2zM117 9h2v1h-2zM127 9h2v1h-2zM143 9h2v1h-2zM43 10h2v1h-2zM50 10h3v1h-3zM56 10h3v1h-3zM61 10h8v1h-8zM80 10h2v1h-2zM87 10h8v1h-8zM97 10h2v1h-2zM103 10h2v1h-2zM110 10h2v1h-2zM117 10h8v1h-8zM127 10h8v1h-8zM137 10h8v1h-8zM43 11h2v1h-2zM50 11h2v1h-2zM57 11h2v1h-2zM62 11h6v1h-6zM80 11h2v1h-2zM88 11h6v1h-6zM97 11h2v1h-2zM103 11h2v1h-2zM110 11h2v1h-2zM117 11h8v1h-8zM127 11h8v1h-8zM137 11h7v1h-7z"/><path fill="#F7E9CF" d="M67 17h5v1h-5zM76 17h6v1h-6zM86 17h2v1h-2zM90 17h2v1h-2zM96 17h5v1h-5zM106 17h2v1h-2zM113 17h4v1h-4zM66 18h2v1h-2zM78 18h2v1h-2zM86 18h2v1h-2zM90 18h2v1h-2zM96 18h2v1h-2zM100 18h2v1h-2zM106 18h2v1h-2zM112 18h2v1h-2zM116 18h2v1h-2zM66 19h2v1h-2zM78 19h2v1h-2zM86 19h2v1h-2zM90 19h2v1h-2zM96 19h2v1h-2zM100 19h2v1h-2zM106 19h2v1h-2zM112 19h2v1h-2zM116 19h2v1h-2zM67 20h4v1h-4zM78 20h2v1h-2zM86 20h2v1h-2zM90 20h2v1h-2zM96 20h2v1h-2zM100 20h2v1h-2zM106 20h2v1h-2zM112 20h2v1h-2zM116 20h2v1h-2zM70 21h2v1h-2zM78 21h2v1h-2zM86 21h2v1h-2zM90 21h2v1h-2zM96 21h2v1h-2zM100 21h2v1h-2zM106 21h2v1h-2zM112 21h2v1h-2zM116 21h2v1h-2zM70 22h2v1h-2zM78 22h2v1h-2zM86 22h2v1h-2zM90 22h2v1h-2zM96 22h2v1h-2zM100 22h2v1h-2zM106 22h2v1h-2zM112 22h2v1h-2zM116 22h2v1h-2zM66 23h5v1h-5zM78 23h2v1h-2zM87 23h4v1h-4zM96 23h5v1h-5zM106 23h2v1h-2zM113 23h4v1h-4z"/></svg>
+    <p class="it-presents">presents</p>
+  </div></div>
+  <div class="it-slide it-cred"><div>
+    <h2>References</h2>
+    <div class="it-rule" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg></div>
+    <dl class="it-list">
+      <div><dt>The bot's piece values and square tables</dt><dd>Simplified Evaluation Function, by <span class="it-nb">Tomasz Michniewski</span></dd></div>
+      <div><dt>The Revive's choice of piece</dt><dd>mulberry32, by <span class="it-nb">Tommy Ettinger</span></dd><dd>FNV-1a, by <span class="it-nb">Glenn Fowler</span>, <span class="it-nb">Landon Curt Noll</span> and <span class="it-nb">Kiem-Phong Vo</span></dd></div>
+      <div><dt>Move counts that check the rules</dt><dd>Perft Results, on the <span class="it-nb">Chess Programming Wiki</span></dd></div>
+    </dl>
+  </div></div>
+  <div class="it-slide it-cred"><div>
+    <h2>Acknowledgements</h2>
+    <div class="it-rule" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-bolt"/></svg></div>
+    <dl class="it-list">
+      <div><dt>Typefaces, under the SIL Open Font License</dt><dd>Cinzel, by <span class="it-nb">Natanael Gama</span></dd><dd>Alegreya Sans, by <span class="it-nb">Juan Pablo del Peral</span> (HT Fonts)</dd></div>
+      <div id="intro-relay" hidden><dt>Online play on this page</dt><dd>The public MQTT brokers of HiveMQ and shiftr.io</dd></div>
+      <div id="intro-desktop" hidden><dt>The desktop version</dt><dd>Electron</dd><dd>steamworks.js, by ceifa, in Pipelab's fork</dd></div>
+      <div><dt>Chess programming</dt><dd>The <span class="it-nb">Chess Programming Wiki</span> and everyone who writes it</dd></div>
+    </dl>
+  </div></div>
+  <div class="it-slide it-title"><div>
+    <div class="it-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg></div>
+    <p class="it-game">Power Chess</p>
+    <p class="it-tag">Normal chess, except every piece has a power</p>
+  </div></div>
+  <button class="it-skip" id="intro-skip" type="button">Skip</button>
+</div>
 
 <claude-header>
   <div class="brand">
@@ -657,7 +758,7 @@ fieldset.seg legend{padding:0;margin-bottom:8px;font-weight:700;font-size:15px;c
       </div>
     </div>
   </section>
-  <footer class="foot">Power Chess is an original chess variant. Play the bot, pass and play on one device, or invite a friend online.</footer>
+  <footer class="foot"><span id="foot-text">Power Chess is an original chess variant. Play the bot, pass and play on one device, or invite a friend online.</span><button class="btn" id="btn-credits" type="button" aria-haspopup="dialog">Credits</button></footer>
 </main>
 
 <div class="scrim" id="dlg-mode" hidden>
@@ -2266,7 +2367,7 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'arrow'
+  'btn-hint', 'arrow', 'intro', 'intro-skip', 'intro-relay', 'intro-desktop', 'btn-credits', 'foot-text'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
 /* ================= state ================= */
@@ -5532,7 +5633,7 @@ function bindEvents() {
   if (DESKTOP) { // the app has no tab to close (a Steam Deck shows no window frame either), and no online play to mention
     D.dmQuitRow.hidden = false;
     D.dmQuit.addEventListener('click', () => window.close());
-    document.querySelector('.foot').textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
+    D.footText.textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
   }
   for (const sc of [D.dlgMode, D.dlgConfirm]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
   D.moBot.addEventListener('click', () => showPane('bot'));
@@ -5625,6 +5726,65 @@ function bindEvents() {
   new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
+/* ================= opening titles ================= */
+// The studio, References, Acknowledgements and the title, over the page while it loads behind them (SPEC §3). The script in
+// <head> starts them in a new tab, from the first paint; Credits in the footer plays them again. Skip, a click or tap
+// anywhere, or any key but Tab, the modifiers, shortcuts and F1–F12 ends them.
+const INTRO_MS = [3500, 6000, 6000, 3500]; // how long each slide stays: the studio, References, Acknowledgements, the title
+const intro = { on: false, at: -1, timer: 0, back: null, pressed: false };
+D.introRelay.hidden = !relayHere(); // the brokers carry online games only on a page that uses the relay
+D.introDesktop.hidden = !DESKTOP;
+function playIntro(back) {
+  clearTimeout(intro.timer);
+  for (const s of D.intro.querySelectorAll('.it-slide.on')) s.classList.remove('on');
+  Object.assign(intro, { on: true, at: -1, back: back || null, pressed: false });
+  document.documentElement.dataset.intro = '';
+  D.intro.classList.remove('out');
+  for (const el of document.body.children) if (el !== D.intro) el.inert = true;
+  D.introSkip.focus();
+  nextSlide();
+}
+function nextSlide() {
+  const slides = D.intro.querySelectorAll('.it-slide');
+  if (intro.at === slides.length - 1) { endIntro(); return; } // the title stays while the page fades in
+  if (intro.at >= 0) slides[intro.at].classList.remove('on');
+  slides[++intro.at].classList.add('on');
+  intro.timer = setTimeout(nextSlide, INTRO_MS[intro.at]);
+}
+function endIntro() {
+  if (!intro.on) return;
+  intro.on = false;
+  clearTimeout(intro.timer);
+  for (const el of document.body.children) el.inert = false;
+  D.intro.classList.add('out'); // fades out over the page, at once without motion
+  intro.timer = setTimeout(() => {
+    delete document.documentElement.dataset.intro;
+    for (const s of D.intro.querySelectorAll('.it-slide.on')) s.classList.remove('on');
+  }, motion() ? 500 : 0);
+  // a dialog that opened meanwhile (an invite link's) takes the focus, else Credits if they were played from there
+  const f = openDlg ? focusables(openDlg)[0] : intro.back;
+  if (f) f.focus();
+  else D.introSkip.blur();
+}
+const introKey = (e) => !/^(Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn|F\d+)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey;
+D.intro.addEventListener('click', endIntro);
+D.btnCredits.addEventListener('click', () => playIntro(D.btnCredits));
+window.addEventListener('keydown', (e) => {
+  if (!intro.on) return;
+  if (e.key === 'Tab') D.introSkip.focus(); // Skip is their only control
+  else if (introKey(e)) intro.pressed = true;
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+// A key ends them as it comes up, so it can't also press what takes the focus next (Credits, after a replay); one that went
+// down before they started (Enter on Credits) doesn't.
+window.addEventListener('keyup', (e) => {
+  if (!intro.on || !intro.pressed || !introKey(e)) return;
+  e.stopPropagation();
+  endIntro();
+}, true);
+
 /* ================= boot ================= */
 function start(data) {
   buildBoard();
@@ -5673,6 +5833,7 @@ const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';
 fonts.href = 'https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@700&display=swap';
 document.head.appendChild(fonts);
+if (document.documentElement.hasAttribute('data-intro')) playIntro();
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }
 </script>

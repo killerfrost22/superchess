@@ -6,6 +6,7 @@
    Usage: node tests/online-relay.js      ONLY=play,split to run some cases. Exit code 0 = all checks passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -185,6 +186,7 @@ const dialed = (brokers, who) => HOSTS.map((h) => brokers.get(h).dials[who] || 0
 let browser, base;
 async function relayContext(who, brokers, permissions) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, permissions: permissions || [] });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.routeWebSocket(/.*/, (ws) => {
     const b = brokers.get(new URL(ws.url()).host);
     if (b) b.attach(ws, who); else ws.close().catch(() => {});

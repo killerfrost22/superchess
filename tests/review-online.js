@@ -12,6 +12,7 @@
    Usage: node tests/review-online.js        ONLY=guestfirst,hostreload  to run some cases.  Exit 0 = every check passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
@@ -337,6 +338,7 @@ async function friend(tag, cfg, errs, query, blockStorage) {
   contexts.push(ctx);
   if (blockStorage) await ctx.addInitScript({ content: "for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } });" });
   await ctx.addInitScript({ content: PAGE_MOCK });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.exposeBinding('__hub', (src, m) => hub.handle(src.page, m));
   const page = await tab(ctx, tag, cfg, errs, query);
   return { ctx, page, url: PAGE + (query ? '?' + query : '') };

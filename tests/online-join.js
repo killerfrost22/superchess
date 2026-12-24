@@ -5,6 +5,7 @@
    Usage: node tests/online-join.js      ONLY=room,db to run some cases. Exit code 0 = all checks passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
@@ -99,6 +100,7 @@ let browser;
 async function pair(qa, qb, errs) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await ctx.addInitScript({ content: MOCK_CLAUDE });
+  await ctx.addInitScript(SEEN_INTRO);
   const A = await ctx.newPage(); watchErrors(A, 'A', errs);
   const B = await ctx.newPage(); watchErrors(B, 'B', errs);
   const ua = PAGE + (qa ? '?' + qa : ''), ub = PAGE + (qb ? '?' + qb : '');

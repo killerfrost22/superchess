@@ -81,7 +81,8 @@ async function takeShot(browser, file, { game, mode = 'bot', level = 'hard', the
   const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
   const page = await ctx.newPage();
   await page.clock.install();
-  await page.addInitScript(([g, t]) => { localStorage.setItem('powerchess.v1', g); if (t) localStorage.setItem('powerchess.theme', t); }, [save(game, { mode, level }), theme]);
+  // the game and theme where the page saves them, and the tab marked as having shown the opening titles
+  await page.addInitScript(([g, t]) => { localStorage.setItem('powerchess.v1', g); if (t) localStorage.setItem('powerchess.theme', t); sessionStorage.setItem('powerchess.intro', '1'); }, [save(game, { mode, level }), theme]);
   await page.goto(pathToFileURL(path.join(DESKTOP, 'app/index.html')).href + '?shell=desktop');
   await page.waitForFunction(() => document.fonts.size > 0);
   await page.evaluate(() => document.fonts.ready);

@@ -37,12 +37,13 @@ function packagedApp() {
   return fs.existsSync(exe) ? exe : null;
 }
 
-// Launches the app with its own userData folder and without Steam, unless target.env says otherwise. Collects console errors
-// and page errors in `errors`.
+// Launches the app with its own userData folder, without Steam unless target.env says otherwise, and without the opening
+// titles (--no-intro) unless target.intro. Collects console errors and page errors in `errors`.
 async function launch(target, userData, errors) {
+  const intro = target.intro ? [] : ['--no-intro'];
   const opts = target.packaged
-    ? { executablePath: target.exe, args: [] }
-    : { executablePath: require('electron'), args: [...(target.args || []), target.dir || __dirname] };
+    ? { executablePath: target.exe, args: intro }
+    : { executablePath: require('electron'), args: [...(target.args || []), ...intro, target.dir || __dirname] };
   opts.env = Object.assign({}, process.env, { POWERCHESS_USER_DATA: userData, POWERCHESS_STEAM: 'off' }, target.env);
   const app = await _electron.launch(opts);
   // Record external opens instead of starting the system browser.
@@ -133,7 +134,7 @@ async function suite(target) {
       check('window title is Power Chess', (await page.title()) === 'Power Chess', await page.title());
       const winTitle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
       check('BrowserWindow title is Power Chess', winTitle === 'Power Chess', winTitle);
-      check('page loaded from file:// with shell=desktop', /^file:\/\/.*\/app\/index\.html\?shell=desktop$/.test(page.url()), page.url());
+      check('page loaded from file:// with shell=desktop, and intro=off from --no-intro', /^file:\/\/.*\/app\/index\.html\?shell=desktop&intro=off$/.test(page.url()), page.url());
       check('board renders (#sq-e2)', await page.isVisible('#sq-e2'));
       // STEAM.md's Steam Cloud paths name this folder
       if (target.packaged) {
@@ -483,6 +484,38 @@ async function deckSuite(target) {
   }
 }
 
+/* ---------- opening titles ---------- */
+// Launched without --no-intro, the app opens on the page's opening titles (SPEC §3). Any controller button ends them, the next
+// press shows where on the board the player is, as at any start, and a reload goes straight to the board.
+async function introSuite(target) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-intro-'));
+  const errors = [];
+  let app, page;
+  try {
+    await step(target.name + ': the opening titles at launch', async () => {
+      ({ app, page } = await launch(Object.assign({}, target, { intro: true }), dir, errors));
+      check('page loaded with shell=desktop, without intro=off', /\/app\/index\.html\?shell=desktop$/.test(page.url()), page.url());
+      check('the titles open on the studio, with Skip focused', await soon(page, () => document.documentElement.hasAttribute('data-intro') &&
+        !!document.querySelector('#intro .it-slide.on .it-tts')) && await focusOn(page, 'intro-skip'), await focused(page));
+      check('the acknowledgements name the desktop version', await page.evaluate(() => !document.getElementById('intro-desktop').hidden));
+      const text = await pageText(page);
+      check('they name no key or mouse', text.named.length === 0, text.named);
+      await connectPad(app);
+      await tap(app, 'down');
+      check('a controller button ends them', await soon(page, () => !document.documentElement.hasAttribute('data-intro')));
+      await tap(app, 'down');
+      check('the next press shows where the player is: e2', await focusOn(page, 'sq-e2'), await focused(page));
+      await page.reload();
+      await page.waitForSelector('#sq-e2');
+      check('a reload goes straight to the board', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))));
+      check('no console or page errors', errors.length === 0, errors);
+    });
+  } finally {
+    if (app) await app.close().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // The real Steam library loads, though Steam itself may not be there.
 async function libraryLoads(target) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-steam-'));
@@ -589,7 +622,7 @@ async function oddFolderSuite() {
   try {
     await step('folder "Games [SSD] ~50%": the page, its fonts and a save', async () => {
       ({ app, page } = await launch({ dir }, userData, errors));
-      check('page loaded with shell=desktop', page.url().endsWith('/app/index.html?shell=desktop') && await page.isVisible('#sq-e2'), page.url());
+      check('page loaded with shell=desktop', page.url().endsWith('/app/index.html?shell=desktop&intro=off') && await page.isVisible('#sq-e2'), page.url());
       const fonts = await page.evaluate((f) => Promise.all(f.map(async (x) => (await document.fonts.load(x)).length > 0)), FONTS);
       check('bundled fonts load', fonts.every(Boolean), fonts);
       await page.click('#sq-e2');
@@ -612,7 +645,7 @@ async function oddFolderSuite() {
   const targets = [{ name: 'electron .', packaged: false }];
   const exe = packagedApp();
   if (exe) targets.push({ name: 'packaged', packaged: true, exe });
-  for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await deckSuite(t); await libraryLoads(t); }
+  for (const t of targets) { await suite(t); await saveSuite(t); await controllerSuite(t); await deckSuite(t); await introSuite(t); await libraryLoads(t); }
   await oddFolderSuite();
   await steamSuite();
   if (exe) console.log('\npackaged app: ' + path.relative(__dirname, exe));

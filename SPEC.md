@@ -285,7 +285,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), Create game → shows a 4-letter code to share; or Join with a code.
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
-- The page opens mid-use: a fresh game vs the Medium bot with you as White (or the saved game if there is one), ready to move.
+- Behind the opening titles of a new tab (below), the page opens mid-use: a fresh game vs the Medium bot with you as White
+  (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
   is left alone. Board squares are buttons with aria-labels ("e4, white knight");
@@ -300,6 +301,25 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - Undo: vs bot takes back to your previous turn; local takes back one action. Keep a history array of encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
+
+### Opening titles
+- A new tab opens on full-screen titles over the page, which loads behind them: the studio (Two Turtles Studio's pixel
+  wordmark, then "presents"), References, Acknowledgements and the title (the crest, "Power Chess", "Normal chess, except
+  every piece has a power"), for 3.5, 6, 6 and 3.5 seconds; then the page fades in under the title. They are dark in either
+  theme and keep to the type rules above; without motion the slides change without fading or moving.
+- References: the bot's piece values and square tables (Tomasz Michniewski's Simplified Evaluation Function), the Revive's
+  choice of piece (mulberry32 by Tommy Ettinger, and FNV-1a by Glenn Fowler, Landon Curt Noll and Kiem-Phong Vo) and the
+  perft counts that check the rules (Chess Programming Wiki). Acknowledgements: the typefaces, their designers and licence;
+  on a page that uses the relay, HiveMQ's and shiftr.io's brokers; in the desktop version, Electron and steamworks.js; the
+  Chess Programming Wiki.
+- They are a modal dialog, "Opening titles", whose only control, Skip, has the focus; the page behind is inert. Skip, a click
+  or tap anywhere, or any key but Tab, the modifier keys, shortcuts with Ctrl, Alt or Cmd, and F1–F12 ends them, a key as
+  it comes up, so that it can't also press what takes the focus next. The focus then goes to a dialog that opened meanwhile
+  (an invite link's), else back to Credits if they were played from there, else nowhere.
+- Once per tab: before the first paint, the script in `<head>` marks the tab in sessionStorage (`powerchess.intro`) and
+  shows them, so a reload goes straight to the board. Where sessionStorage can't be used they would play at every reload,
+  so they don't play; nor with the query `intro=off` (the desktop app's `--no-intro`). Credits, in the footer, plays them
+  again.
 
 ## 4. Online protocol (live room + saved game)
 

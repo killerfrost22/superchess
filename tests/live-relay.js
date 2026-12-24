@@ -13,6 +13,7 @@
    Exit code 0 = all checks passed, 1 = a check failed, 2 = environment failure (site or every broker unreachable). */
 'use strict';
 const playwright = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -207,6 +208,7 @@ async function cantAct(label, idle, other, from, to) {
 
 async function run(browsers) {
   const ctxH = await browsers.chromium.newContext(), ctxG = await browsers.webkit.newContext(), ctxW = await browsers.chromium.newContext();
+  for (const c of [ctxH, ctxG, ctxW]) await c.addInitScript(SEEN_INTRO);
   H = { tag: 'host', name: HN, br: 'Chromium', page: await ctxH.newPage() };
   G = { tag: 'guest', name: GN, br: 'WebKit', page: await ctxG.newPage() };
   W = { tag: 'watcher', name: WN, br: 'Chromium', page: await ctxW.newPage() };

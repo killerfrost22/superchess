@@ -24,6 +24,8 @@ const LOCAL = new Set(app.isPackaged ? ['file:', 'blob:', 'data:'] : ['file:', '
 // Steam sets these on a Steam Deck and in Big Picture: the game fills the screen there.
 const DECK = process.env.SteamDeck === '1';
 const BIG_SCREEN = DECK || process.env.SteamTenfoot === '1';
+// --no-intro (a launch option players can set in Steam; the tests use it): the page leaves out its opening titles.
+const NO_INTRO = app.commandLine.hasSwitch('no-intro');
 
 let win = null;
 
@@ -145,7 +147,7 @@ function createWindow() {
     openOutside(url);
   });
 
-  win.loadURL(pathToFileURL(PAGE).href + '?shell=desktop');
+  win.loadURL(pathToFileURL(PAGE).href + '?shell=desktop' + (NO_INTRO ? '&intro=off' : ''));
 }
 
 if (!app.requestSingleInstanceLock()) {

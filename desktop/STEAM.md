@@ -47,6 +47,8 @@ On **Installation > Linux Runtime**, choose **Steam Linux Runtime 3.0 (sniper)**
   Electron games we checked use this. The page stays without file or network access either way.
 - `--ozone-platform=x11`: the Deck's Gaming Mode does not show native Wayland windows.
 - Both have to be here. Set from inside the game, they come too late.
+- Leave `--no-intro` out. Players who would rather skip the opening titles can add it themselves, under Properties >
+  General > Launch Options in their library.
 
 On **Installation > Redistributables**, tick Visual C++ for Windows. The Steam library needs it. On a PC without it the game
 still runs, but without achievements, the overlay or per-account saves, so Steam Cloud would find nothing to sync.

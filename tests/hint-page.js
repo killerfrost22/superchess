@@ -4,7 +4,7 @@
 // on phones, and where the page never offers one.
 // Run: node tests/hint-page.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -36,6 +36,7 @@ function saveData(mode, states) {
 async function open(browser, o) {
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(o.mock ? { content: MOCK_CLAUDE } : STUB);
+  await ctx.addInitScript(SEEN_INTRO);
   if (o.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
     if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }

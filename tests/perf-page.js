@@ -24,7 +24,7 @@
 // device; the throttled part is everything the page does on the main thread (input, rendering, timers, the commit).
 // Timings are indicative: re-run on an idle machine before reading anything into small differences.
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
@@ -114,6 +114,7 @@ function playAndTime({ from, to, key }) {
     reply[rate] = {};
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_INTRO);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

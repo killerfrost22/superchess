@@ -56,6 +56,10 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   Each tab resumes its own game and online seat from sessionStorage; new tabs start from the latest localStorage save.
   Online seat keys are also kept per game code in `powerchess.seats` (localStorage), so a seat can be taken back with Join.
   The player's theme choice, if any, is `powerchess.theme` (localStorage).
+  A tab that has shown the opening titles is marked `powerchess.intro` (sessionStorage), so a reload skips them.
+- **Opening titles**: a new tab opens on full-screen titles over the loading page: Two Turtles Studio's wordmark, References,
+  Acknowledgements, then the game's title. Any key, click or tap ends them, and Credits in the footer plays them again. The
+  query `intro=off` (the desktop app's `--no-intro`) leaves them out. SPEC.md §3 "Opening titles" has the rest.
 - **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It counts only when signed by a
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
@@ -107,6 +111,7 @@ The suites that `npm test` runs:
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
 | `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
+| `tests/intro-page.js` | The opening titles: a new tab plays them through to the board, every way to end them sooner (none reaches the board), a reload, `intro=off` and blocked storage going straight to the board, Credits playing them again, the credit lines only a relay page or the desktop version shows, every slide on phones, short screens and at 200% zoom, no motion, a tap, forced colours. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
@@ -116,13 +121,16 @@ The suites that `npm test` runs:
 How the browser tests work:
 - They open `index.html` over `file://` in Playwright's Chromium, except `online-relay.js`, which serves it over http
   from the test and routes its WebSockets to fake brokers, so no test reaches the network.
-- `PW_BROWSER=webkit` runs smoke, visual, playtest-page, release-page and a11y-page in WebKit instead (`tests/browser.js`
+- `PW_BROWSER=webkit` runs smoke, visual, playtest-page, release-page, a11y-page and intro-page in WebKit instead (`tests/browser.js`
   picks the browser; the online suites always use Chromium). WebKit follows Safari's default keyboard mode, where plain Tab
   skips buttons, so smoke.js and visual.js press Option+Tab there, and the page must keep its own focus traps working
   with plain Tab. Playwright's Firefox doesn't start on macOS 27 ("Could not find profile folder"); `PW_BROWSER=firefox`
   works where it does.
 - `tests/mock-claude.js` injects a fake `window.claude` for the online tests, configured by the page's
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
+- Every context opens its tabs as ones that have shown the opening titles (`SEEN_INTRO` from `tests/browser.js`), so each
+  test meets the board at once. Only `intro-page.js` plays them; the desktop tests launch the app with `--no-intro`, except
+  their opening-titles check.
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
   the same change.
 
@@ -172,7 +180,8 @@ partner site; keep its paths, launch options, achievements and commands in step 
   build run it first. It fails if the page's font lines change, so the app can't go back to the network unnoticed.
   `node fonts/fetch-fonts.js` refreshes `desktop/fonts/`.
 - **Shell:** `main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
-  desktop version yet." The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
+  desktop version yet." With `--no-intro`, a launch option players can set in Steam, it adds `&intro=off`, which leaves out
+  the opening titles. The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
   are refused, links open in the system browser, and every request except `blob:`, `data:` and `file:` under `app/` is
   cancelled, so the page can't read other local files. On a
   Steam Deck and in Big Picture the window opens fullscreen, on the Deck a quarter larger so small text stays readable.
@@ -182,7 +191,8 @@ partner site; keep its paths, launch options, achievements and commands in step 
   should follow the player to another computer needs an entry in `KEYS` there and a new `v` in `main.js`.
   `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
 - **Controller:** `preload.js` reads controllers (standard mapping) and `main.js` sends real key presses, so the page only
-  has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
+  has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab. Any button
+  ends the opening titles.
 - **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
   `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`; a win in a game
   with a hint (`hinted` in the save) earns none, and the page's result line says so. The overlay needs two Chromium
