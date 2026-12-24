@@ -254,17 +254,20 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     give it away.
   - Solve gives at most two reasons, in this order: the end the action brings (checkmate, a stalemate win, a draw) or what
     the search proved (the only legal action, a forced win in so many turns, a loss it can only delay); what it takes,
-    destroys or turns; a promotion; getting out of check; giving check; castling. An action with none of these gives the
-    first of these that the board shows: it saves the piece that moves, or protects another, from being lost (to a Cannon
-    or Convert, to a cheaper piece, or with nothing to take it back); it attacks pieces the other side would lose that way
-    ("Attacks the queen on c6 and the rook on e6"); it puts a pawn a step from promoting. Where a reason is left to give and
+    destroys or turns; a promotion; getting out of check; giving check; castling. A quiet action, one with none of these
+    but the checks, then gives where there is room the first of these that the board shows: it saves the piece that moves,
+    or protects another, from being lost (to a Cannon or Convert, to a cheaper piece, or with nothing to take it back), but
+    not when it gives check, as the other side's next turn then goes to getting out of it; it attacks pieces the other side
+    would lose that way, by the moved piece's powers too where it will have the power, naming the power ("Attacks the queen
+    on c6 and the rook on e6", "Gives check · attacks the queen on d8 and the rook on h8 with Leap", "Gets out of check ·
+    attacks the knight on f2"); it puts a pawn a step from promoting. Where a reason is left to give and
     the search proved nothing, the next is a piece the action leaves looking free, one that didn't look so before it: the
     other side can take it and no normal move takes it back, but a power does, and the taker is worth as much or more
     ("Attacks the queen on a2 · Pierce guards the rook on a1"); the dearest such piece. Where a reason is still left to
     give, the last one is how the game stands after the action in the search's view: "keeps you ahead" (by a pawn and a
     half or more), "keeps the game level" or "your best try from behind". So a quiet action ends with it unless it has
-    both a reason and a guard to tell of, and a capture that will be taken back says whether it still goes well ("Takes
-    the rook on h7 · keeps you ahead").
+    two reasons, or a reason and a guard, to tell of, and a capture that will be taken back says whether it still goes well
+    ("Takes the rook on h7 · keeps you ahead").
   - While the action is set up, the button is hidden. Once the player picks something else, the arrow and the words stay
     without "choose f7 to play it", and the button, Solve again, sets the action up once more.
   - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the
