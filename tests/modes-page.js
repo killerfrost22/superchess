@@ -3,8 +3,9 @@
 // no `opt`), the header's summary, a shuffled start, Power Surge's meters, and the clocks: their display, highlight and red
 // under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
 // while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
-// with options (protocol v:5), and King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
-// material draw, time-outs against a lone king, the bot taking the hill).
+// with options (protocol v:5), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
+// material draw, time-outs against a lone king, the bot taking the hill) and Three-check (the switch, the panels' marks,
+// "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones).
 // Time is Playwright's fake clock (page.clock), so the clock checks are exact.
 // Run: node tests/modes-page.js   (exits non-zero on any failure)
 'use strict';
@@ -90,7 +91,7 @@ async function startFromDialog(page, mode, o) {
   await page.click('#btn-mode');
   await page.click(mode === 'local' ? '#mo-local' : '#mo-bot');
   if (o.side) await page.click('#pane-bot label:has(input[name=side][value="' + o.side + '"])');
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill]]) {
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill], ['#opt-check3', !!o.check3]]) {
     if ((await page.isChecked(id)) !== on) await page.click(id);
   }
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
@@ -112,6 +113,13 @@ const frameOnHill = (page) => page.evaluate(() => {
   return near(r.left, Math.min(...sq.map((s) => s.left))) && near(r.right, Math.max(...sq.map((s) => s.right))) &&
     near(r.top, Math.min(...sq.map((s) => s.top))) && near(r.bottom, Math.max(...sq.map((s) => s.bottom)));
 });
+// a Three-check position: chk = the checks each side has given
+const onCheck3 = (fen, chk, pw) => E.decode(E.encode(Object.assign(E.fromFEN(fen, pw || { w: 0, b: 0 }), { chk, opt: { surge: false, shuffle: false, clock: null, check3: true } })));
+// each panel's check marks: how many are lit, what a screen reader hears (null without them)
+const marks = (page) => page.evaluate(() => ['w', 'b'].map((sd) => {
+  const c = document.querySelector('.panel[data-side=' + sd + '] .caps .chk');
+  return c ? { on: c.querySelectorAll('i.on').length, n: c.children.length, say: c.getAttribute('aria-label'), role: c.getAttribute('role'), first: c === c.parentNode.firstChild } : null;
+}));
 // a drafted position: each side's picks as 'AABAAB' (P N B R Q K; B = the draft power)
 const drafted = (fen, meters, w, b) => E.decode(E.encode(Object.assign(E.fromFEN(fen, meters || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock: null, pw: { w, b } } })));
 const DRAFT_NAMES = E.POWERS.filter((p) => !p.std).map((p) => p.name);
@@ -449,8 +457,8 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
   await step('The guide explains the game modes', async () => {
     const { ctx, page } = await open(browser, { tag: 'guide' });
     const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
-    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, King of the hill, Clocks and Puzzles',
-      g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|King of the hill:|Clocks:|Puzzles:', g);
+    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, King of the hill, Three-check, Clocks and Puzzles',
+      g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|King of the hill:|Three-check:|Clocks:|Puzzles:', g);
     const d = await page.evaluate(() => ({ h: document.getElementById('draft-h').textContent, tag: document.getElementById('draft-h').tagName,
       cards: [...document.querySelectorAll('#pgrid-draft .pcard')].map((c) => [c.querySelector('h4').textContent, c.querySelector('.pc-kind').textContent, c.querySelector('p').textContent]),
       std: document.querySelectorAll('#pgrid .pcard').length, cap: document.getElementById('ex-capture').textContent }));
@@ -559,6 +567,103 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       const { ctx: c4, page: p4 } = await open(browser, { viewport: { width: 360, height: 740 }, theme, mode: 'local', states: [E.newGame({ hill: true })], tag: 'hill-' + theme });
       check(theme + ', 360 px: the frame on the hill, no sideways scroll', await frameOnHill(p4) && (await p4.evaluate(() => document.documentElement.scrollWidth)) <= 360);
       await p4.screenshot({ path: path.join(SHOTS, 'modes-hill-360-' + theme + '.png') });
+      await c4.close();
+    }
+  });
+
+  await step('Three-check: the switch, the header, the panels\' marks, "First check", a third check wins, Play again', async () => {
+    const { ctx, page } = await open(browser, { tag: 'check3' });
+    await page.click('#btn-mode');
+    const snap = await page.locator('#game-opts').ariaSnapshot();
+    check('a "Three-check" switch, off, described', /switch "Three-check"/.test(snap) && !(await page.isChecked('#opt-check3')) &&
+      (await txt(page, '#opt-check3-d')) === 'Give check three times to win.', snap);
+    await page.focus('#opt-hill');
+    await page.keyboard.press('Tab');
+    check('Tab goes from King of the hill to it', (await page.evaluate(() => document.activeElement.id)) === 'opt-check3');
+    await page.keyboard.press('Escape');
+    check('a standard game: no check marks', (await marks(page)).every((m) => m === null));
+    await startFromDialog(page, 'local', { check3: true });
+    const s0 = (await states(page))[0];
+    check('the new game\'s state has opt.check3 and no checks given', JSON.stringify(s0.opt) === JSON.stringify({ surge: false, shuffle: false, clock: null, check3: true }) &&
+      JSON.stringify(s0.chk) === JSON.stringify({ w: 0, b: 0 }) && s0.b === E.newGame().b, [s0.opt, s0.chk]);
+    check('the settings remember it', (await saved(page)).settings.check3 === true);
+    check('the header says "Two players · 3-check"', (await modeLabel(page)) === 'Two players · 3-check', await modeLabel(page));
+    let m = await marks(page);
+    check('each panel starts its captures row with three unlit marks, one image to screen readers', m.every((x) => x && x.n === 3 && x.on === 0 && x.role === 'img' && x.first) &&
+      m[0].say === 'White has given 0 of 3 checks' && m[1].say === 'Black has given 0 of 3 checks', m);
+    // 1. e4 e5 2. Qh5 Nc6 3. Qxf7+
+    for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['d1', 'h5'], ['b8', 'c6'], ['h5', 'f7']]) await move(page, a, b);
+    check('Qxf7+: "Black to move — first check"', /^Black to move — first check \| White played Qxf7\+$/.test(await status(page)), await status(page));
+    m = await marks(page);
+    check('…White\'s first mark lights up: "White has given 1 of 3 checks"', m[0].on === 1 && m[0].say === 'White has given 1 of 3 checks' && m[1].on === 0, m);
+    await page.screenshot({ path: path.join(SHOTS, 'modes-check3-first.png') });
+    // 3... Kxf7 4. Bc4+ d5 5. Bxd5+
+    for (const [a, b] of [['e8', 'f7'], ['f1', 'c4']]) await move(page, a, b);
+    check('Bc4+: "Black to move — second check"', /^Black to move — second check/.test(await status(page)), await status(page));
+    for (const [a, b] of [['d7', 'd5'], ['c4', 'd5']]) await move(page, a, b);
+    check('Bxd5+, the third check: "Third check — White wins"', (await status(page)) === 'Third check — White wins | White played Bxd5+ · Result 1–0', await status(page));
+    check('the log ends with it', (await txt(page, '#moves li.res')) === '1–0 · Third check — White wins', await txt(page, '#moves li.res'));
+    check('the board is locked', (await page.$$eval('#hit .sq.own', (e) => e.length)) === 0);
+    m = await marks(page);
+    check('all three of White\'s marks are lit', m[0].on === 3 && m[0].say === 'White has given 3 of 3 checks', m);
+    await page.screenshot({ path: path.join(SHOTS, 'modes-check3-won.png') });
+    await page.click('#btn-again');
+    const s1 = await states(page);
+    check('Play again keeps Three-check, with no checks given', s1.length === 1 && s1[0].opt.check3 === true && JSON.stringify(s1[0].chk) === '{"w":0,"b":0}' &&
+      (await modeLabel(page)) === 'Two players · 3-check', s1[0]);
+    await startFromDialog(page, 'local', {});
+    check('switched off: no opt, no marks', !('opt' in (await states(page))[0]) && (await marks(page)).every((x) => x === null));
+    await ctx.close();
+  });
+
+  await step('Three-check against the bot: your third check, the bot\'s, "Second check", Solve, forced colours and phones', async () => {
+    const { ctx, page } = await open(browser, { tag: 'check3-bot', mode: 'bot', states: [onCheck3('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { w: 2, b: 0 })] });
+    await move(page, 'a1', 'a8');
+    check('your third check: "Third check — you win", "White gave a third check"', (await status(page)) === 'Third check — you win | White gave a third check · Result 1–0', await status(page));
+    // the bot (Black) has two checks and Ra1+ is its only one
+    await seed(page, saveData('bot', [onCheck3('r3k3/8/8/8/8/8/8/4K3 b - - 0 1', { w: 0, b: 2 })]));
+    await page.waitForFunction(() => /^Third check/.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    check('the bot\'s third check: "Third check — Medium bot wins"', (await status(page)) === 'Third check — Medium bot wins | Medium bot played Ra1+ · Result 0–1', await status(page));
+    // the bot has given two: your king in check reads "Second check"
+    const two = Object.assign(onCheck3('4k3/8/8/8/8/8/8/r3K3 w - - 0 1', { w: 0, b: 2 }), { last: { t: 'move', from: E.sq('a8'), to: E.sq('a1') } });
+    await seed(page, saveData('bot', [two]));
+    check('in check after the bot\'s second: "Second check — your move"', /^Second check — your move/.test(await status(page)), await status(page));
+    await ctx.close();
+    // Hint and Solve: the third check, and a check that is the second of three
+    const { ctx: c2, page: p2 } = await open(browser, { mode: 'local', states: [onCheck3('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { w: 2, b: 0 })], tag: 'check3-hint' });
+    const solve = async () => {
+      await p2.click('#btn-hint');
+      await p2.waitForFunction(() => /^Try the /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+      await p2.click('#btn-hint');
+      await p2.waitForFunction(() => /^Play /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+      return status(p2);
+    };
+    check('Solve: "Your third check, so this wins"', (await solve()) === 'Play Ra8+ | Your third check, so this wins · choose a8 to play it', await status(p2));
+    // White's only legal action, g7+, is its second check
+    await seed(p2, saveData('local', [onCheck3('7k/8/6PK/4q3/4p3/8/8/8 w - - 0 21', { w: 1, b: 1 })]));
+    check('Solve: "gives check (2 of 3)"', (await solve()) === 'Play g7+ | Your only legal action · gives check (2 of 3) · choose g7 to play it', await status(p2));
+    await c2.close();
+    // forced colours: the marks keep their shapes in system colours
+    const fc = await browser.newContext({ forcedColors: 'active', viewport: { width: 900, height: 900 } });
+    await fc.addInitScript(STUB);
+    const p3 = await fc.newPage();
+    await p3.goto(URL); await p3.waitForSelector('#sq-e2');
+    await seed(p3, saveData('local', [onCheck3('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { w: 2, b: 1 })]));
+    const fcol = await p3.evaluate(() => [...document.querySelectorAll('.panel[data-side=w] .chk i')].map((i) => {
+      const c = getComputedStyle(i, '::before');
+      return c.backgroundColor + ' ' + c.width;
+    }));
+    check('under forced colours given and not given marks differ in shape (bold, thin) and system colour', fcol.length === 3 && fcol[0] === fcol[1] &&
+      fcol[1].split(' ').pop() === '4px' && fcol[2].split(' ').pop() === '2px' && fcol[1].split(' 4px')[0] !== fcol[2].split(' 2px')[0], fcol);
+    await p3.screenshot({ path: path.join(SHOTS, 'modes-check3-forced.png') });
+    await fc.close();
+    for (const theme of ['dark', 'light']) {
+      const { ctx: c4, page: p4 } = await open(browser, { viewport: { width: 360, height: 740 }, theme, mode: 'local',
+        states: [Object.assign(onCheck3('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3', { w: 1, b: 2 }), { caps: { w: 'pn', b: 'PB' } })], tag: 'check3-' + theme });
+      const geo = await p4.evaluate(() => ({ sw: document.documentElement.scrollWidth,
+        marks: [...document.querySelectorAll('.caps .chk')].map((c) => { const r = c.getBoundingClientRect(); return r.right <= 360 && r.width >= 40 && r.height >= 12; }) }));
+      check(theme + ', 360 px: both panels\' marks in view beside their captures, no sideways scroll', geo.sw <= 360 && geo.marks.length === 2 && geo.marks.every(Boolean), geo);
+      await p4.screenshot({ path: path.join(SHOTS, 'modes-check3-360-' + theme + '.png') });
       await c4.close();
     }
   });

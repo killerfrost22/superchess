@@ -15,12 +15,17 @@
 // King of the hill (MODES.md I, state.opt.hill): a king on d4, e4, d5 or e5 has won for its side, before anything else in
 // status(), and there is no material draw. After the draft games come King of the hill games (some with Surge, Shuffle
 // and draft sets), and Phase 2 plays a third of its random positions as King of the hill.
+// Three-check (MODES.md J, state.opt.check3 and state.chk): an action after which the other king is attacked is a check
+// for the mover; a side with three has won (after the hill, before everything else); only bare kings are a material
+// draw. Three-check games come last (some with Surge, Shuffle, draft sets and the hill), and Phase 2 plays a third of its
+// random positions as Three-check with random counts.
 //
 // Phase 0 checks the reference itself against the standard perft numbers (powers off) and cross-checks
 // the engine's perft (powers off and on) with it.
 // Phase 2 checks the same things on random (non-game) positions with random power, castling rights,
 // en passant squares and seeded Convert / Pierce set-ups (RANDOM_POSITIONS=4000 by default).
-// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160] [hillGames=80]   (ENGINE_PATH=... to test another engine file)
+// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160] [hillGames=80] [check3Games=80]
+//   (ENGINE_PATH=... to test another engine file)
 // Exits non-zero on any failure and prints the first failures with a reproducible encoded state.
 // require()-ing this file does not run anything; it exports the reference rules (module.exports.ref).
 'use strict';
@@ -372,6 +377,12 @@ function refApply(st, a) {
   const moveGain = a.t === 'move' ? (st.opt && st.opt.surge ? 2 : 1) : 0;   // Power Surge: +2 for a normal move
   pw[s] = Math.min(MAXP, pw[s] + (captured ? 1 : 0) + moveGain);
   const next = { b: b.join(''), turn: o, pw, cs, ep, frz: [], wd: [], half, ply: st.ply + 1, caps };
+  // Three-check: the mover's check is counted when the action leaves the other king attacked
+  if (st.opt && st.opt.check3) {
+    const c = { w: st.chk ? st.chk.w : 0, b: st.chk ? st.chk.b : 0 };
+    if (c[s] < 3 && refAttacked(next.b, kingSq(next.b, o), s)) c[s]++;   // three has won: the count stops there
+    next.chk = c;
+  }
   if (st.opt) next.opt = st.opt;
   return { st: next, captured };
 }
@@ -392,20 +403,24 @@ function refInsufficient(b) {
   return others.length === 1 && 'NBnb'.includes(others[0]);
 }
 
-// status per SPEC. In a King of the hill game a king on the hill wins for its side first; then no legal action
-// (checkmate, and in v2 stalemate, are wins for the side NOT to move), then the fifty-move rule, then insufficient
-// material (never with the hill: a lone king can still win there).
+// status per SPEC. In a King of the hill game a king on the hill wins for its side first; in a Three-check game a side
+// with three checks next; then no legal action (checkmate, and in v2 stalemate, are wins for the side NOT to move), then
+// the fifty-move rule, then insufficient material (never with the hill: a lone king can still win there; only bare kings
+// with Three-check: a lone bishop or knight can still give checks).
 function refStatus(st, legal) {
-  const s = st.turn, hill = !!(st.opt && st.opt.hill);
+  const s = st.turn, hill = !!(st.opt && st.opt.hill), check3 = !!(st.opt && st.opt.check3);
   const check = refAttacked(st.b, kingSq(st.b, s), opp(s));
   if (st.end) return { over: true, result: st.end.result, reason: 'resign', check };
   if (hill) {
     for (const k of ['w', 'b']) if (HILL_SQ.includes(kingSq(st.b, k))) return { over: true, result: k === 'w' ? '1-0' : '0-1', reason: 'hill', check };
   }
+  if (check3 && st.chk) {
+    for (const k of ['w', 'b']) if (st.chk[k] >= 3) return { over: true, result: k === 'w' ? '1-0' : '0-1', reason: 'checks', check };
+  }
   if (!legal) legal = refLegal(st);
   if (legal.length === 0) return { over: true, result: s === 'w' ? '0-1' : '1-0', reason: check ? 'checkmate' : 'stalemate', check };
   if (st.half >= 100) return { over: true, result: '1/2-1/2', reason: 'fifty', check };
-  if (!hill && refInsufficient(st.b)) return { over: true, result: '1/2-1/2', reason: 'material', check };
+  if (!hill && (check3 ? st.b.replace(/[.Kk]/g, '') === '' : refInsufficient(st.b))) return { over: true, result: '1/2-1/2', reason: 'material', check };
   return { over: false, result: null, reason: null, check };
 }
 
@@ -568,6 +583,7 @@ function main() {
     }
     if (got.end) { fail('apply(): end must stay null (only resignation sets it)', st, a); return false; }
     if (canon(got.opt) !== canon(exp.opt)) { fail('apply(): opt ' + JSON.stringify(got.opt) + ', expected ' + JSON.stringify(exp.opt), st, a); return false; }
+    if (canon(got.chk) !== canon(exp.chk)) { fail('apply(): chk ' + JSON.stringify(got.chk) + ', expected ' + JSON.stringify(exp.chk), st, a); return false; }
     if (!got.last || aKey(got.last) !== aKey(a)) { fail('apply(): last should be the action that produced the state, got ' + JSON.stringify(got.last), st, a); return false; }
     return true;
   }
@@ -592,6 +608,14 @@ function main() {
       'power changes exactly by the rules (mover ' + st.pw[s] + ' -> ' + got.pw[s] + ' for ' + a.t + (isCap ? ' with capture' : '') + ')', st, a);
     if (a.t === 'revive') check(got.pw[s] === 0, 'revive empties the meter', st, a);
     check(got.pw[o] === st.pw[o], 'the side that did not move gains nothing', st, a);
+    // Three-check: the mover's count grows by one exactly when the other king ends up attacked; the other count stays
+    if (st.opt && st.opt.check3) {
+      const was = st.chk || { w: 0, b: 0 }, gave = refAttacked(got.b, kingSq(got.b, o), s);
+      check(got.chk && got.chk[s] === Math.min(3, was[s] + (gave ? 1 : 0)) && got.chk[o] === was[o],
+        'chk ' + JSON.stringify(got.chk) + ' counts the check' + (gave ? '' : ' (none given)') + ' from ' + JSON.stringify(was), st, a);
+      if (gave) cv('Three-check: ' + (a.t === 'move' ? 'a move' : 'a power') + ' gives check');
+      if (gave && was[s] === 2) cv('Three-check: a third check');
+    } else check(!('chk' in got), 'no chk without Three-check', st, a);
     // 50-move clock: reset by any capture, any pawn move (incl. Charge and Sidestep), Convert and Revive; otherwise +1
     const resets = isCap || a.t === 'charge' || a.t === 'sidestep' || a.t === 'convert' || a.t === 'revive' || (a.t === 'move' && typeOf(pc) === 'P');
     check(got.half === (resets ? 0 : st.half + 1), '50-move clock ' + (resets ? 'reset' : 'incremented') + ' (got ' + got.half + ')', st, a);
@@ -856,10 +880,18 @@ function main() {
   const HILL_GAMES = +(process.argv[5] || 80);
   const hrng = makeRng(SEED * 53 + 11);
   const hillSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += hrng() < 0.5 ? 'B' : 'A'; return x; };
-  for (let g = 0; g < GAMES + DRAFT_GAMES + HILL_GAMES; g++) {
+  // last, Three-check games, from a generator of their own too: some with draft sets, Surge, Shuffle or the hill
+  const CHECK3_GAMES = +(process.argv[6] || 80);
+  const crng = makeRng(SEED * 97 + 17);
+  const checkSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += crng() < 0.5 ? 'B' : 'A'; return x; };
+  for (let g = 0; g < GAMES + DRAFT_GAMES + HILL_GAMES + CHECK3_GAMES; g++) {
     stats.games++;
     let st = api.newGame();
-    if (g >= GAMES + DRAFT_GAMES) {
+    if (g >= GAMES + DRAFT_GAMES + HILL_GAMES) {
+      st = api.newGame({ check3: true, pw: crng() < 0.4 ? { w: checkSet(), b: checkSet() } : null, surge: crng() < 0.3, shuffle: crng() < 0.3,
+        hill: crng() < 0.25, seed: g });
+      stats.check3Games = (stats.check3Games || 0) + 1;
+    } else if (g >= GAMES + DRAFT_GAMES) {
       st = api.newGame({ hill: true, pw: hrng() < 0.5 ? { w: hillSet(), b: hillSet() } : null, surge: hrng() < 0.3, shuffle: hrng() < 0.3, seed: g });
       stats.hillGames = (stats.hillGames || 0) + 1;
     } else if (g >= GAMES) {
@@ -1022,7 +1054,7 @@ function main() {
     return null;
   }
   {
-      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5), r4 = makeRng(SEED * 7 + 3);
+      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5), r4 = makeRng(SEED * 7 + 3), r5 = makeRng(SEED * 13 + 29);
     const tp = Date.now();
     for (let i = 0; i < RP && failMsgs.length < 25; i++) {
       const st = randomPosition(r2);
@@ -1039,6 +1071,14 @@ function main() {
         rcv('hill');
         if (HILL_SQ.includes(kingSq(st.b, 'w')) || HILL_SQ.includes(kingSq(st.b, 'b'))) rcv('a king on the hill');
         else if (refLegal(st).some(a => HILL_SQ.includes(a.to) && typeOf(st.b[a.from]) === 'K')) rcv('a king can reach the hill');
+      }
+      // and a third of them are Three-check positions with random counts (a side may have its three already, never both)
+      if (r5() < 0.33) {
+        st.opt = Object.assign(st.opt || { surge: false, shuffle: false, clock: null }, { check3: true });
+        const count = () => [0, 1, 2, 2, 3][Math.floor(r5() * 5)];
+        st.chk = { w: count(), b: count() };
+        if (st.chk.w === 3 && st.chk.b === 3) st.chk.b = 2;
+        rcv(st.chk.w === 3 || st.chk.b === 3 ? 'Three-check: three checks given' : 'Three-check');
       }
       rpDone++;
       const ks = kingSq(st.b, st.turn);
@@ -1092,6 +1132,12 @@ function main() {
     check(stats.chosen[t] > 0, 'coverage: no ' + t + ' was ever played in a game');
     check(rpCov[t + ' available'] > 0, 'coverage: no random position with a ' + t);
   }
+  // Three-check: checks by moves and by powers, third checks, and games won by them
+  check(stats.results.checks > 0, 'coverage: no game ended on a third check');
+  for (const k of ['Three-check: a move gives check', 'Three-check: a power gives check', 'Three-check: a third check']) {
+    check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  }
+  check(rpCov['Three-check'] > 0 && rpCov['Three-check: three checks given'] > 0, 'coverage: no random Three-check positions');
   // and King of the hill, in its corners
   check(stats.results.hill > 0, 'coverage: no game ended on the hill');
   for (const k of ['a king on the hill', 'a king can reach the hill', 'a king can reach the hill by a capture', 'a king can reach the hill by Blink',
@@ -1109,7 +1155,8 @@ function main() {
   });
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets, ' + (stats.hillGames || 0) + ' King of the hill), ' + stats.plies + ' plies, ' + stats.actionsChecked +
+  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets, ' + (stats.hillGames || 0) + ' King of the hill, ' +
+    (stats.check3Games || 0) + ' Three-check), ' + stats.plies + ' plies, ' + stats.actionsChecked +
     ' actions cross-checked against the reference, ' + checks + ' checks, ' + secs + 's');
   console.log('  game endings: ' + JSON.stringify(stats.results));
   console.log('  actions chosen: ' + JSON.stringify(stats.chosen));
