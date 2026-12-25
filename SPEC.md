@@ -370,7 +370,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   that opens on a checkmate has none.
   The mated king then lies on its side the way it fell: after the finisher, at once with reduced motion, and after a reload.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
-  king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
+  king in check glows red. Dots and rings are dark on ivory and cream on walnut, at least 3:1 against the square; a ring on
+  walnut has dark edges, which keep it visible on the last move's tint. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
   each highlight with system-colour outlines and shapes (power targets as diamonds or dashed frames), never colour alone.
 - King of the hill: a brass frame, dark-edged so it shows on both square colours, round the four centre squares, under
   the pieces and over the highlights; under forced colours a CanvasText frame edged in Canvas.
@@ -392,7 +393,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
-  When stacked, the card of a selected piece takes your panel's place right under the board, its action and reason first,
+  When stacked, the status line comes right under your panel, and whose turn it is, the other side's last move and Hint are
+  on the first screen too (from 360×640 and 390×664, a phone with its browser's bars showing, up to upright tablets), as is
+  Play again when a game ends, so that focusing it doesn't scroll. Phones up to 780px tall and wider stacked screens have a
+  slimmer header, panels and status line for it; the board keeps its size. When stacked, the card of a selected piece takes your panel's place right under the board, its action and reason first,
   so they are on the first screen from 360×512 (a small phone with the browser's bars showing) and 320×568 up; the card
   says how much power you have while your meter is away. Selecting a piece never scrolls or moves the board: the second
   tap of a move must land where the player aimed.
@@ -480,8 +484,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   which skips buttons, stays inside): four choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
-  3. **Online with a friend** — your name (saved), Create game (with the game options) → shows a 4-letter code to share;
-     or Join with a code.
+  3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
+     options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
   4. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below).
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
@@ -526,8 +530,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   board also marks under the pointer or focus. Solve bends a Rampage's arrow at its middle square, like a Leap's, and its
   reasons name them ("jumps over a2 and takes the …", "takes the … by way of d4", "passes over pieces and takes the …").
 - **Puzzles** (MODES.md G), always with the standard powers and no other option. The pane shows "12 of 30 solved", then
-  numbered tiles under "Win in 1", "Win in 2", "Harder" (by the id prefixes `w1-`, `w2-`, `h-`) and "Your puzzles"
-  (`u-`, generated), each named like "Win in 1, puzzle 3: Mate in 1: the cannon’s reach, solved" (a solved one also has a
+  tiles under "Win in 1", "Win in 2", "Harder" (by the id prefixes `w1-`, `w2-`, `h-`) and "Your puzzles" (`u-`,
+  generated). Each shows its number and its title ("3 The cannon’s reach"; under "Harder" and "Your puzzles", which mix
+  lengths, with its "Mate in 3:") and is named for screen readers like "Win in 1, puzzle 3: Mate in 1: the cannon’s reach, solved" (a solved one also has a
   tick, the current one `aria-current`), and a **Fresh puzzle** button. Choosing a tile over a game in progress asks first
   ("Start puzzle"). The 30 curated puzzles ship inline in ui.html (`PUZZLES`, between `/*puzzles:start*/` and
   `/*puzzles:end*/`, written by `tests/gen-puzzles.js`): `{id, n, title, hint, st, sol}`.
@@ -551,7 +556,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
     `{ v: 1, solved: [id…], mine: [{id, n, title, hint, st, sol}…] }`, checked on every read.
-- Behind the opening titles of a new tab (below), the page opens mid-use: a fresh game vs the Medium bot with you as White
+- The page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
@@ -586,7 +591,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   each seat in `powerchess.seats` its code's options (`o`) and `draft`.
 
 ### Opening titles
-- A new tab opens on full-screen titles over the page, which loads behind them: the studio (Two Turtles Studio's pixel
+- Credits, in the footer, plays full-screen titles over the page. The web page never opens on them: a new tab shows the
+  board at once. The desktop version does, once per launch, while its page loads behind them. They are the studio (Two Turtles Studio's pixel
   wordmark, then "presents"), References, Acknowledgements and the title (the crest, "Power Chess", "Normal chess, except
   every piece has a power"), for 3.5, 6, 6 and 3.5 seconds; then the page fades in under the title. They are dark in either
   theme and keep to the type rules above; without motion the slides change without fading or moving.
@@ -599,11 +605,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   or tap anywhere, or any key but Tab, the modifier keys, shortcuts with Ctrl, Alt or Cmd, and F1–F12 ends them, a key as
   it comes up, so that it can't also press what takes the focus next. The focus then goes to a dialog that opened meanwhile
   (an invite link's), else back to Credits if they were played from there, else nowhere.
-- Once per tab: before the first paint, the script in `<head>` shows them unless the tab is marked in sessionStorage
+- At the desktop version's launch: before the first paint, the script in `<head>` shows them if the page is a file:// one
+  with `shell=desktop`, unless the tab is marked in sessionStorage
   (`powerchess.intro`). The page marks it as they start, once its main script runs, so a reload goes straight to the board;
   it never writes sessionStorage from `<head>` (written that early, Chromium was seen to drop the tab's later writes). Where
   sessionStorage can't be used they would play at every reload, so they don't play; nor with the query `intro=off` (the
-  desktop app's `--no-intro`). Credits, in the footer, plays them again.
+  desktop app's `--no-intro`).
 
 ## 4. Online protocol (live room + saved game)
 

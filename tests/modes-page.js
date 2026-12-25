@@ -415,7 +415,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       ['the resign confirm', async () => { await page.click('#btn-resign'); }, 30000],
       ['the new-game confirm', async () => { await page.click('#btn-new'); }, 30000],
       ['the mode dialog', async () => { await page.click('#btn-mode'); }, 30000],
-      // Credits plays the opening titles again; they end by themselves after 19 s
+      // Credits plays the opening titles; they end by themselves after 19 s
       ['the opening titles', async () => { await page.click('#btn-credits'); }, 15000]
     ]) {
       const before = await clockOf(page, 'w');
