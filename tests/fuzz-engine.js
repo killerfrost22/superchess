@@ -12,12 +12,26 @@
 // (state.opt.pw: per side and piece type P N B R Q K, A = the standard power, B = Sidestep / Step / Phase / Vault /
 // Rampage / Blink). After the standard games it plays games with random draft sets for both sides (some with Surge
 // and Shuffle too), and Phase 2 gives half of its random positions random draft sets.
+// King of the hill (MODES.md I, state.opt.hill): a king on d4, e4, d5 or e5 has won for its side, before anything else in
+// status(), and there is no material draw. After the draft games come King of the hill games (some with Surge, Shuffle
+// and draft sets), and Phase 2 plays a third of its random positions as King of the hill.
+// Three-check (MODES.md J, state.opt.check3 and state.chk): an action after which the other king is attacked is a check
+// for the mover; a side with three has won (after the hill, before everything else); only bare kings are a material
+// draw. Three-check games come next (some with Surge, Shuffle, draft sets and the hill), and Phase 2 plays a third of its
+// random positions as Three-check with random counts.
+// Atomic (MODES.md K, state.opt.atomic): a capture by a normal move explodes on its capture square (where the capturing
+// piece lands), taking the piece there and every piece but a pawn around it, kings too, each listed under its opponent's
+// captures; a power's capture takes only its target; a king never captures, a blast may not take the own king, and one
+// that takes the other king wins (reason explosion); touching kings are never in check. Atomic games come last (some
+// with Surge, Shuffle, draft sets, the hill and Three-check), and Phase 2 plays a third of its random positions as Atomic,
+// some with the kings touching.
 //
 // Phase 0 checks the reference itself against the standard perft numbers (powers off) and cross-checks
 // the engine's perft (powers off and on) with it.
 // Phase 2 checks the same things on random (non-game) positions with random power, castling rights,
 // en passant squares and seeded Convert / Pierce set-ups (RANDOM_POSITIONS=4000 by default).
-// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160]   (ENGINE_PATH=... to test another engine file)
+// Usage: node tests/fuzz-engine.js [games=320] [seed=1] [draftGames=160] [hillGames=80] [check3Games=80] [atomicGames=80]
+//   (ENGINE_PATH=... to test another engine file)
 // Exits non-zero on any failure and prints the first failures with a reproducible encoded state.
 // require()-ing this file does not run anything; it exports the reference rules (module.exports.ref).
 'use strict';
@@ -50,6 +64,7 @@ const opp = s => (s === 'w' ? 'b' : 'w');
 const cheb = (a, b) => Math.max(Math.abs(FILE(a) - FILE(b)), Math.abs(RANK(a) - RANK(b)));
 const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
 const sqName = sq => 'abcdefgh'[FILE(sq)] + (RANK(sq) + 1);
+const HILL_SQ = ['d4', 'e4', 'd5', 'e5'].map(n => (n.charCodeAt(1) - 49) * 8 + n.charCodeAt(0) - 97);
 const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const KINGD = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -115,6 +130,12 @@ function refAttacked(b, sq, by) {
 }
 
 function kingSq(b, s) { return b.indexOf(s === 'w' ? 'K' : 'k'); }
+// Is side s in check on board b? Its king attacked; with Atomic never while the kings touch, nor with a king gone.
+function refChecked(b, s, atomic) {
+  const k = kingSq(b, s), other = kingSq(b, opp(s));
+  if (k < 0 || (atomic && (other < 0 || cheb(k, other) === 1))) return false;
+  return refAttacked(b, k, opp(s));
+}
 
 // Does side s play piece type T ('P'..'K') with its draft power (opt.pw[s] has a 'B' at T's place in "PNBRQK")?
 function refDraft(st, s, T) {
@@ -137,7 +158,7 @@ function refSlideTargets(b, sq, dirs, o) {
 
 // pseudo-legal actions per the SPEC. opts.powers === false -> normal chess moves only (perft).
 function refPseudo(st, opts) {
-  const powers = !(opts && opts.powers === false);
+  const powers = !(opts && opts.powers === false), atomic = !!(st.opt && st.opt.atomic);
   const b = st.b.split(''), s = st.turn, o = opp(s), p = powers ? st.pw[s] : -1;
   const enemyCapturable = t => colorOf(b[t]) === o && typeOf(b[t]) !== 'K';
   const out = [];
@@ -264,7 +285,8 @@ function refPseudo(st, opts) {
         }
       }
     } else if (T === 'K') {
-      for (const t of jumps(sq, KINGD)) if (b[t] === '.' || enemyCapturable(t)) out.push({ t: 'move', from: sq, to: t });
+      // Atomic: a king never captures
+      for (const t of jumps(sq, KINGD)) if (b[t] === '.' || (!atomic && enemyCapturable(t))) out.push({ t: 'move', from: sq, to: t });
       // castling
       const home = s === 'w' ? 4 : 60;
       if (sq === home && !refAttacked(b, home, o)) {
@@ -365,19 +387,39 @@ function refApply(st, a) {
     dropRights([a.from, a.to]);
   }
   if (captured) { half = 0; caps[s] += captured; }
+  // Atomic: a normal move's capture explodes on its capture square (where the capturing piece landed): the piece standing
+  // there and every piece but a pawn on the squares around go, kings too. Each joins its opponent's captures (kings never),
+  // the one on the capture square first, then the others from a1 to h8. A power's capture takes only its target.
+  const atomic = !!(st.opt && st.opt.atomic);
+  if (atomic && captured && a.t === 'move') {
+    const gz = a.to, blown = [];
+    if (b[gz] !== '.') blown.push(gz);
+    for (const t of jumps(gz, KINGD).sort((x, y) => x - y)) if (b[t] !== '.' && typeOf(b[t]) !== 'P') blown.push(t);
+    for (const t of blown) { if (typeOf(b[t]) !== 'K') caps[opp(colorOf(b[t]))] += b[t]; b[t] = '.'; }
+    dropRights(blown);
+  }
   const moveGain = a.t === 'move' ? (st.opt && st.opt.surge ? 2 : 1) : 0;   // Power Surge: +2 for a normal move
   pw[s] = Math.min(MAXP, pw[s] + (captured ? 1 : 0) + moveGain);
   const next = { b: b.join(''), turn: o, pw, cs, ep, frz: [], wd: [], half, ply: st.ply + 1, caps };
+  // Three-check: the mover's check is counted when the action leaves the other king attacked
+  if (st.opt && st.opt.check3) {
+    const c = { w: st.chk ? st.chk.w : 0, b: st.chk ? st.chk.b : 0 };
+    if (c[s] < 3 && refChecked(next.b, o, atomic)) c[s]++;   // three has won: the count stops there
+    next.chk = c;
+  }
   if (st.opt) next.opt = st.opt;
   return { st: next, captured };
 }
 
+// Atomic: an action whose blast takes the mover's own king is illegal; one that takes only the other king is legal (a
+// win) whatever else stands
 function refLegal(st, opts) {
   if (st.end) return [];
-  const out = [];
+  const out = [], atomic = !!(st.opt && st.opt.atomic), me = st.turn;
   for (const a of refPseudo(st, opts)) {
-    const r = refApply(st, a);
-    if (!refAttacked(r.st.b, kingSq(r.st.b, st.turn), opp(st.turn))) out.push(a);
+    const b2 = refApply(st, a).st.b;
+    if (atomic && kingSq(b2, me) < 0) continue;
+    if ((atomic && kingSq(b2, opp(me)) < 0) || !refChecked(b2, me, atomic)) out.push(a);
   }
   return out;
 }
@@ -388,16 +430,26 @@ function refInsufficient(b) {
   return others.length === 1 && 'NBnb'.includes(others[0]);
 }
 
-// status per SPEC. No legal action is checked first (checkmate, and in v2 stalemate, are wins for the side
-// NOT to move), then the fifty-move rule, then insufficient material.
+// status per SPEC. In a King of the hill game a king on the hill wins for its side first; in a Three-check game a side
+// with three checks next; then no legal action (checkmate, and in v2 stalemate, are wins for the side NOT to move), then
+// the fifty-move rule, then insufficient material (never with the hill: a lone king can still win there; only bare kings
+// with Three-check: a lone bishop or knight can still give checks).
 function refStatus(st, legal) {
-  const s = st.turn;
-  const check = refAttacked(st.b, kingSq(st.b, s), opp(s));
+  const s = st.turn, hill = !!(st.opt && st.opt.hill), check3 = !!(st.opt && st.opt.check3), atomic = !!(st.opt && st.opt.atomic);
+  const check = refChecked(st.b, s, atomic);
   if (st.end) return { over: true, result: st.end.result, reason: 'resign', check };
+  // Atomic: a blown-up king has lost, before anything else
+  if (atomic) for (const k of ['w', 'b']) if (kingSq(st.b, k) < 0) return { over: true, result: k === 'w' ? '0-1' : '1-0', reason: 'explosion', check };
+  if (hill) {
+    for (const k of ['w', 'b']) if (HILL_SQ.includes(kingSq(st.b, k))) return { over: true, result: k === 'w' ? '1-0' : '0-1', reason: 'hill', check };
+  }
+  if (check3 && st.chk) {
+    for (const k of ['w', 'b']) if (st.chk[k] >= 3) return { over: true, result: k === 'w' ? '1-0' : '0-1', reason: 'checks', check };
+  }
   if (!legal) legal = refLegal(st);
   if (legal.length === 0) return { over: true, result: s === 'w' ? '0-1' : '1-0', reason: check ? 'checkmate' : 'stalemate', check };
   if (st.half >= 100) return { over: true, result: '1/2-1/2', reason: 'fifty', check };
-  if (refInsufficient(st.b)) return { over: true, result: '1/2-1/2', reason: 'material', check };
+  if (!hill && (check3 ? st.b.replace(/[.Kk]/g, '') === '' : refInsufficient(st.b))) return { over: true, result: '1/2-1/2', reason: 'material', check };
   return { over: false, result: null, reason: null, check };
 }
 
@@ -432,7 +484,7 @@ function aKey(a) {
 
 module.exports = {
   ref: {
-    COST, MAXP, POWER_TYPES, DRAFT_TYPES, ACTION_TYPES, refAttacked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
+    COST, MAXP, POWER_TYPES, DRAFT_TYPES, ACTION_TYPES, HILL_SQ, refAttacked, refChecked, refPseudo, refApply, refLegal, refStatus, refInsufficient,
     refRevivePool, refRevivePiece, refDraft,
     refPerft, refFromFEN, aKey, kingSq, between, sqName
   }
@@ -509,19 +561,27 @@ function main() {
       check(e === r, 'draft ' + w + '/' + b + ' perft(' + d + ') with powers = ' + e + ', reference ' + r, st);
       stats.perft++;
     }
+    // Atomic: from the start and Kiwipete with full meters, with the standard powers and every draft one
+    for (const [base, pw, d] of [[startFull, null, 3], [kiwiFull, null, 2], [kiwiFull, { w: 'BBBBBB', b: 'BBBBBB' }, 2]]) {
+      const st = Object.assign({}, base, { opt: Object.assign({ surge: false, shuffle: false, clock: null, atomic: true }, pw ? { pw } : {}) });
+      const e = api.perft(st, d), r = refPerft(st, d);
+      check(e === r, 'Atomic' + (pw ? ' draft' : '') + ' perft(' + d + ') with powers = ' + e + ', reference ' + r, st);
+      stats.perft++;
+    }
   });
 
   function checkState(st) {
-    const s = st.turn, o = opp(s);
-    // exactly one king per side
-    check(count(st.b, 'K') === 1 && count(st.b, 'k') === 1, 'exactly one king per side', st);
+    const s = st.turn, o = opp(s), atomic = !!(st.opt && st.opt.atomic);
+    // exactly one king per side (Atomic: the side to move's may have been blown up, which ends the game)
+    if (atomic) check(count(st.b, 'K') <= 1 && count(st.b, 'k') <= 1 && kingSq(st.b, o) >= 0, 'one king per side, the side to move\'s maybe blown up', st);
+    else check(count(st.b, 'K') === 1 && count(st.b, 'k') === 1, 'exactly one king per side', st);
     check(st.pw.w >= 0 && st.pw.w <= MAXP && st.pw.b >= 0 && st.pw.b <= MAXP, 'power within 0..10', st);
     // v2: no lasting effects; frz / wd always []
     check(isEmptyArr(st.frz) && isEmptyArr(st.wd), 'frz and wd are always [] (v2)', st);
     // pawns never stand on the first or last rank (promotion is forced; a converted pawn keeps its square)
     for (let x = 0; x < 64; x++) if ((RANK(x) === 0 || RANK(x) === 7) && typeOf(st.b[x]) === 'P') { fail('pawn on rank ' + (RANK(x) + 1), st); break; }
     // the side NOT to move must not be in check (it just acted legally)
-    check(!refAttacked(st.b, kingSq(st.b, o), s), 'side that just acted is not in check', st);
+    check(!refChecked(st.b, o, atomic), 'side that just acted is not in check', st);
     // encode / decode round trip
     let enc, dec;
     try { enc = api.encode(st); dec = api.decode(enc); } catch (e) { fail('encode/decode threw: ' + e.message, st); return; }
@@ -560,6 +620,7 @@ function main() {
     }
     if (got.end) { fail('apply(): end must stay null (only resignation sets it)', st, a); return false; }
     if (canon(got.opt) !== canon(exp.opt)) { fail('apply(): opt ' + JSON.stringify(got.opt) + ', expected ' + JSON.stringify(exp.opt), st, a); return false; }
+    if (canon(got.chk) !== canon(exp.chk)) { fail('apply(): chk ' + JSON.stringify(got.chk) + ', expected ' + JSON.stringify(exp.chk), st, a); return false; }
     if (!got.last || aKey(got.last) !== aKey(a)) { fail('apply(): last should be the action that produced the state, got ' + JSON.stringify(got.last), st, a); return false; }
     return true;
   }
@@ -567,13 +628,44 @@ function main() {
   // Explicit, table-driven invariants for one transition (written separately from refApply on purpose):
   // power, 50-move clock, captured pieces, piece count, and the exact board effect of Convert and Pierce.
   function checkTransition(st, a, got) {
-    const s = st.turn, o = opp(s), pc = st.b[a.from];
+    const s = st.turn, o = opp(s), pc = st.b[a.from], atomic = !!(st.opt && st.opt.atomic);
     const isEp = a.t === 'move' && typeOf(pc) === 'P' && FILE(a.from) !== FILE(a.to) && st.b[a.to] === '.';
     let capSq = -1;
     if (a.t === 'cannon') capSq = a.target;
     else if (a.t === 'move' || a.t === 'leap' || a.t === 'pierce') capSq = isEp ? a.to - (s === 'w' ? 8 : -8) : a.to;
     else if (a.t === 'step' || a.t === 'phase' || a.t === 'vault' || a.t === 'rampage') capSq = a.to;
     const isCap = capSq >= 0 && st.b[capSq] !== '.';
+    // Atomic: a normal capture's blast, checked square by square on its own terms (the standard capture checks below don't
+    // hold); a power's capture is checked like any other
+    const boomed = atomic && isCap && a.t === 'move';
+    if (atomic && isCap && !boomed) cv('Atomic: a power captures without a blast');
+    if (boomed) {
+      const gz = a.to, moved = true;
+      check(typeOf(pc) !== 'K', 'Atomic: a king never captures', st, a);
+      let lost = 0, around = 0, pawnStays = false;
+      for (let x = 0; x < 64; x++) {
+        // the board as the action left it before the blast: the mover off `from` (onto gz), the captured piece gone
+        const was = x === capSq || (moved && x === a.from) ? '.' : x === gz && moved ? pc : st.b[x];
+        const goes = x === gz || (cheb(x, gz) === 1 && was !== '.' && typeOf(was) !== 'P');
+        if (goes && cheb(x, gz) === 1) around++;
+        if (cheb(x, gz) === 1 && typeOf(was) === 'P') pawnStays = true;
+        const want = goes ? '.' : x === capSq || (moved && x === a.from) ? '.' : st.b[x];
+        if (!check(got.b[x] === want, 'Atomic: after the blast ' + sqName(x) + ' holds ' + got.b[x] + ', expected ' + want, st, a)) break;
+        if (st.b[x] !== '.' && got.b[x] === '.' && x !== capSq) lost++;
+      }
+      check(pieces(got.b) === pieces(st.b) - 1 - lost, 'Atomic: the piece count drops by the captured piece and the blast\'s', st, a);
+      const added = (got.caps.w.length - st.caps.w.length) + (got.caps.b.length - st.caps.b.length);
+      const kings = (kingSq(st.b, 'w') >= 0 && kingSq(got.b, 'w') < 0 ? 1 : 0) + (kingSq(st.b, 'b') >= 0 && kingSq(got.b, 'b') < 0 ? 1 : 0);
+      check(added === 1 + lost - kings && got.caps[s].startsWith(st.caps[s] + st.b[capSq]), 'Atomic: every piece taken joins the captures, the captured one first, kings never', st, a);
+      check(kingSq(got.b, s) >= 0, 'Atomic: a blast never takes the mover\'s own king', st, a);
+      cv('Atomic: a move sets off a blast');
+      if (around > 0) cv('Atomic: a blast takes pieces around');
+      if (pawnStays) cv('Atomic: a pawn stays beside a blast');
+      if (isEp) cv('Atomic: an en passant blast');
+      if (kingSq(got.b, o) < 0) cv('Atomic: a blast takes the other king');
+      const homes = [0, 4, 7, 56, 60, 63];
+      if (got.cs !== st.cs && !homes.includes(a.from) && !homes.includes(capSq)) cv('Atomic: a blast ends a castling right');
+    }
     if (a.t === 'pierce') check(isCap, 'pierce always captures', st, a);
     if (a.t === 'convert') check(!isCap, 'convert is not a capture', st, a);
     const cost = a.t === 'move' ? 0 : COST[a.t];
@@ -584,6 +676,14 @@ function main() {
       'power changes exactly by the rules (mover ' + st.pw[s] + ' -> ' + got.pw[s] + ' for ' + a.t + (isCap ? ' with capture' : '') + ')', st, a);
     if (a.t === 'revive') check(got.pw[s] === 0, 'revive empties the meter', st, a);
     check(got.pw[o] === st.pw[o], 'the side that did not move gains nothing', st, a);
+    // Three-check: the mover's count grows by one exactly when the other king ends up attacked; the other count stays
+    if (st.opt && st.opt.check3) {
+      const was = st.chk || { w: 0, b: 0 }, gave = refChecked(got.b, o, atomic);
+      check(got.chk && got.chk[s] === Math.min(3, was[s] + (gave ? 1 : 0)) && got.chk[o] === was[o],
+        'chk ' + JSON.stringify(got.chk) + ' counts the check' + (gave ? '' : ' (none given)') + ' from ' + JSON.stringify(was), st, a);
+      if (gave) cv('Three-check: ' + (a.t === 'move' ? 'a move' : 'a power') + ' gives check');
+      if (gave && was[s] === 2) cv('Three-check: a third check');
+    } else check(!('chk' in got), 'no chk without Three-check', st, a);
     // 50-move clock: reset by any capture, any pawn move (incl. Charge and Sidestep), Convert and Revive; otherwise +1
     const resets = isCap || a.t === 'charge' || a.t === 'sidestep' || a.t === 'convert' || a.t === 'revive' || (a.t === 'move' && typeOf(pc) === 'P');
     check(got.half === (resets ? 0 : st.half + 1), '50-move clock ' + (resets ? 'reset' : 'incremented') + ' (got ' + got.half + ')', st, a);
@@ -592,11 +692,11 @@ function main() {
       const L = s === 'w' ? a.piece : a.piece.toLowerCase(), i = st.caps[o].lastIndexOf(L);
       check(i >= 0 && got.caps[o] === st.caps[o].slice(0, i) + st.caps[o].slice(i + 1) && got.caps[s] === st.caps[s],
         'revive removes the last ' + L + ' from the opponent\'s caps and nothing else', st, a);
-    } else {
+    } else if (!boomed) {
       check(got.caps[s].length === st.caps[s].length + (isCap ? 1 : 0) && got.caps[o] === st.caps[o], 'caps grows by one letter exactly on a capture', st, a);
     }
-    if (isCap) check(got.caps[s].slice(-1).toUpperCase() === typeOf(st.b[capSq]), 'caps records the captured piece', st, a);
-    check(pieces(got.b) === pieces(st.b) - (isCap ? 1 : 0) + (a.t === 'revive' ? 1 : 0), 'piece count drops by one exactly on a capture (+1 on revive)', st, a);
+    if (isCap && !boomed) check(got.caps[s].slice(-1).toUpperCase() === typeOf(st.b[capSq]), 'caps records the captured piece', st, a);
+    if (!boomed) check(pieces(got.b) === pieces(st.b) - (isCap ? 1 : 0) + (a.t === 'revive' ? 1 : 0), 'piece count drops by one exactly on a capture (+1 on revive)', st, a);
     const diff = [];
     for (let x = 0; x < 64; x++) if (got.b[x] !== st.b[x]) diff.push(x);
     if (a.t === 'revive') {
@@ -622,13 +722,15 @@ function main() {
       }
       check(colorOf(st.b[a.to]) === o && typeOf(st.b[a.to]) !== 'K', 'pierce target is an enemy non-king', st, a);
       check(a.cap === true, 'pierce.cap is true', st, a);
-      check(got.b[a.to] === pc && got.b[a.from] === '.' && got.b[a.over] === st.b[a.over] && diff.length === 2,
-        'pierce: queen lands on the target, screen untouched, nothing else changes', st, a);
+      if (!boomed) {
+        check(got.b[a.to] === pc && got.b[a.from] === '.' && got.b[a.over] === st.b[a.over] && diff.length === 2,
+          'pierce: queen lands on the target, screen untouched, nothing else changes', st, a);
+      }
     }
     if (DRAFT_TYPES.includes(a.t)) {
       const T = 'PNBRQK'[DRAFT_TYPES.indexOf(a.t)];
       check(typeOf(pc) === T && colorOf(pc) === s && refDraft(st, s, T), a.t + ': moves a ' + T + ' of a side that drafted it', st, a);
-      check(diff.length === 2 && got.b[a.to] === pc && got.b[a.from] === '.', a.t + ': the piece moves from -> to, nothing else changes', st, a);
+      if (!boomed) check(diff.length === 2 && got.b[a.to] === pc && got.b[a.from] === '.', a.t + ': the piece moves from -> to, nothing else changes', st, a);
       check(st.b[a.to] === '.' || (colorOf(st.b[a.to]) === o && typeOf(st.b[a.to]) !== 'K'), a.t + ': lands on an empty square or an enemy non-king', st, a);
       check(got.ep === -1, a.t + ': no en passant square', st, a);
       if (a.t === 'sidestep') check(RANK(a.from) === RANK(a.to) && Math.abs(a.to - a.from) === 1 && !isCap, 'sidestep: one square sideways, no capture', st, a);
@@ -639,7 +741,8 @@ function main() {
       }
       if (a.t === 'vault') {
         check(between(a.from, a.to) && between(a.from, a.to).length === 1 && between(a.from, a.to)[0] === a.over &&
-          (FILE(a.from) === FILE(a.to) || RANK(a.from) === RANK(a.to)) && st.b[a.over] !== '.' && got.b[a.over] === st.b[a.over],
+          (FILE(a.from) === FILE(a.to) || RANK(a.from) === RANK(a.to)) && st.b[a.over] !== '.' &&
+          (boomed || got.b[a.over] === st.b[a.over]),
         'vault: over the touching piece on a rank or file to the square just beyond, which stays as it was', st, a);
       }
       if (a.t === 'phase') {
@@ -673,6 +776,7 @@ function main() {
       check(ACTION_TYPES.includes(a.t), 'action type is one of ' + ACTION_TYPES.join('/') + ' (no ward/freeze in v2)', st, a);
       const tgt = a.to !== undefined ? a.to : a.target;
       check(st.b[tgt] !== 'K' && st.b[tgt] !== 'k', 'action never captures or targets a king', st, a);
+      if (st.opt && st.opt.atomic && a.cap) check(typeOf(st.b[a.from]) !== 'K', 'Atomic: a king never captures', st, a);
       if (a.t !== 'move') check(st.pw[st.turn] >= COST[a.t], 'power used only when affordable', st, a);
       // flags in the action object
       if (a.t === 'move') {
@@ -702,6 +806,10 @@ function main() {
     for (const a of refPseudo(st)) {
       if (rKeys.has(aKey(a))) continue;
       if (a.t === 'blink') cv('blink into check rejected');
+      if (st.opt && st.opt.atomic && kingSq(refApply(st, a).st.b, st.turn) < 0) {
+        cv('Atomic: a capture that would blow up its own king rejected');
+        check(!api.isLegal(st, a), 'isLegal rejects a capture whose blast takes the own king', st, a);
+      }
       if (a.t === 'convert' || a.t === 'pierce' || a.t === 'revive' || a.t === 'blink' || a.t === 'step' || a.t === 'phase' ||
         a.t === 'vault' || a.t === 'sidestep' || (a.t === 'rampage' && rejRampage++ < 3)) {
         cv(a.t + ' rejected: own king would be in check');
@@ -763,8 +871,12 @@ function main() {
       check(af.length === acts.filter(a => a.from === sq).length, 'actionsFrom agrees with legalActions', st);
     }
     // coverage of the tricky situations (so a PASS means they were actually exercised)
-    const o = opp(s), ks = kingSq(st.b, s);
-    const inChkNow = refAttacked(st.b, ks, o);
+    const o = opp(s), ks = kingSq(st.b, s), atomic = !!(st.opt && st.opt.atomic);
+    const inChkNow = refChecked(st.b, s, atomic);
+    if (atomic && ks >= 0 && kingSq(st.b, o) >= 0 && cheb(ks, kingSq(st.b, o)) === 1) {
+      cv('Atomic: the kings touch');
+      if (refAttacked(st.b, ks, o)) cv('Atomic: a king stands attacked beside the other king');
+    }
     const startR = s === 'w' ? 1 : 6, seventhR = s === 'w' ? 6 : 1;
     if (acts.some(a => a.ep)) cv('en passant available');
     if (st.last && st.last.t === 'charge' && acts.some(a => a.ep)) cv('en passant of a charged pawn available');
@@ -815,11 +927,20 @@ function main() {
     const rs = refStatus(st, ref);
     check(stt.check === rs.check, 'status.check agrees with reference attack test', st);
     check(api.inCheck(st) === rs.check, 'inCheck agrees with reference attack test', st);
-    check(api.inCheck(st, o) === refAttacked(st.b, kingSq(st.b, o), s), 'inCheck(other side) agrees', st);
+    check(api.inCheck(st, o) === refChecked(st.b, o, atomic), 'inCheck(other side) agrees', st);
     check(stt.over === rs.over && stt.reason === rs.reason && stt.result === rs.result,
       'status ' + JSON.stringify({ over: stt.over, result: stt.result, reason: stt.reason }) + ', expected ' + JSON.stringify({ over: rs.over, result: rs.result, reason: rs.reason }), st);
     if (rs.reason === 'stalemate') cv('stalemate (win for the side that delivered it)');
     if (rs.reason === 'checkmate') cv('checkmate');
+    if (rs.reason === 'hill') cv('a king on the hill');
+    if (st.opt && st.opt.hill && !rs.over && refInsufficient(st.b)) cv('bare kings play on with the hill');
+    if (st.opt && st.opt.hill && !rs.over) {
+      for (const a of acts) {
+        if (!HILL_SQ.includes(a.to) || typeOf(st.b[a.from]) !== 'K') continue;
+        cv('a king can reach the hill' + (a.t === 'blink' ? ' by Blink' : a.cap ? ' by a capture' : ''));
+        if (!a.cap && refAttacked(st.b, kingSq(st.b, s), opp(s))) cv('a king in check escapes onto the hill');
+      }
+    }
     // none of legalActions / apply / isLegal / notation / actionsFrom / status / inCheck may mutate the input state
     check(JSON.stringify(st) === snapshot, 'API calls left the input state unchanged', st);
     return acts;
@@ -834,10 +955,34 @@ function main() {
   const randomSet = () => {
     for (;;) { let x = ''; for (let i = 0; i < 6; i++) x += drng() < 0.5 ? 'B' : 'A'; if (x.includes('B')) return x; }
   };
-  for (let g = 0; g < GAMES + DRAFT_GAMES; g++) {
+  // then King of the hill games, from a generator of their own (so the games before them stay as they were): half of them
+  // with draft sets (each draft power for a side half the time, so Blink comes often), some with Surge and Shuffle
+  const HILL_GAMES = +(process.argv[5] || 80);
+  const hrng = makeRng(SEED * 53 + 11);
+  const hillSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += hrng() < 0.5 ? 'B' : 'A'; return x; };
+  // then Three-check games, from a generator of their own too: some with draft sets, Surge, Shuffle or the hill
+  const CHECK3_GAMES = +(process.argv[6] || 80);
+  const crng = makeRng(SEED * 97 + 17);
+  const checkSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += crng() < 0.5 ? 'B' : 'A'; return x; };
+  // last, Atomic games, from a generator of their own too: some with draft sets, Surge, Shuffle, the hill or Three-check
+  const ATOMIC_GAMES = +(process.argv[7] || 80);
+  const arng = makeRng(SEED * 61 + 23);
+  const atomSet = () => { let x = ''; for (let i = 0; i < 6; i++) x += arng() < 0.5 ? 'B' : 'A'; return x; };
+  for (let g = 0; g < GAMES + DRAFT_GAMES + HILL_GAMES + CHECK3_GAMES + ATOMIC_GAMES; g++) {
     stats.games++;
     let st = api.newGame();
-    if (g >= GAMES) {
+    if (g >= GAMES + DRAFT_GAMES + HILL_GAMES + CHECK3_GAMES) {
+      st = api.newGame({ atomic: true, pw: arng() < 0.4 ? { w: atomSet(), b: atomSet() } : null, surge: arng() < 0.3, shuffle: arng() < 0.3,
+        hill: arng() < 0.2, check3: arng() < 0.2, seed: g });
+      stats.atomicGames = (stats.atomicGames || 0) + 1;
+    } else if (g >= GAMES + DRAFT_GAMES + HILL_GAMES) {
+      st = api.newGame({ check3: true, pw: crng() < 0.4 ? { w: checkSet(), b: checkSet() } : null, surge: crng() < 0.3, shuffle: crng() < 0.3,
+        hill: crng() < 0.25, seed: g });
+      stats.check3Games = (stats.check3Games || 0) + 1;
+    } else if (g >= GAMES + DRAFT_GAMES) {
+      st = api.newGame({ hill: true, pw: hrng() < 0.5 ? { w: hillSet(), b: hillSet() } : null, surge: hrng() < 0.3, shuffle: hrng() < 0.3, seed: g });
+      stats.hillGames = (stats.hillGames || 0) + 1;
+    } else if (g >= GAMES) {
       st = api.newGame({ pw: { w: randomSet(), b: randomSet() }, surge: drng() < 0.3, shuffle: drng() < 0.3, seed: g });
       stats.draftGames = (stats.draftGames || 0) + 1;
     }
@@ -997,7 +1142,8 @@ function main() {
     return null;
   }
   {
-      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5);
+      const r2 = makeRng(SEED * 7919 + 13), r3 = makeRng(SEED * 104729 + 5), r4 = makeRng(SEED * 7 + 3), r5 = makeRng(SEED * 13 + 29);
+      const r6 = makeRng(SEED * 17 + 31);
     const tp = Date.now();
     for (let i = 0; i < RP && failMsgs.length < 25; i++) {
       const st = randomPosition(r2);
@@ -1007,6 +1153,37 @@ function main() {
         const set = () => { let x = ''; for (let k = 0; k < 6; k++) x += r3() < 0.5 ? 'B' : 'A'; return x.includes('B') ? x : 'BBBBBB'; };
         st.opt = { surge: false, shuffle: false, clock: null, pw: { w: set(), b: set() } };
         rcv('draft sets');
+      }
+      // a third of them are King of the hill positions (a king may already stand on the hill)
+      if (r4() < 0.33) {
+        st.opt = Object.assign(st.opt || { surge: false, shuffle: false, clock: null }, { hill: true });
+        rcv('hill');
+        if (HILL_SQ.includes(kingSq(st.b, 'w')) || HILL_SQ.includes(kingSq(st.b, 'b'))) rcv('a king on the hill');
+        else if (refLegal(st).some(a => HILL_SQ.includes(a.to) && typeOf(st.b[a.from]) === 'K')) rcv('a king can reach the hill');
+      }
+      // and a third of them are Three-check positions with random counts (a side may have its three already, never both)
+      if (r5() < 0.33) {
+        st.opt = Object.assign(st.opt || { surge: false, shuffle: false, clock: null }, { check3: true });
+        const count = () => [0, 1, 2, 2, 3][Math.floor(r5() * 5)];
+        st.chk = { w: count(), b: count() };
+        if (st.chk.w === 3 && st.chk.b === 3) st.chk.b = 2;
+        rcv(st.chk.w === 3 || st.chk.b === 3 ? 'Three-check: three checks given' : 'Three-check');
+      }
+      // and a third of them are Atomic positions, some with the side to move's king put beside the other one (touching
+      // kings are never in check; a king moved off its home square takes its side's castling rights)
+      if (r6() < 0.33) {
+        st.opt = Object.assign(st.opt || { surge: false, shuffle: false, clock: null }, { atomic: true });
+        rcv('Atomic');
+        if (r6() < 0.4) {
+          const k = kingSq(st.b, st.turn), near = jumps(kingSq(st.b, opp(st.turn)), KINGD).filter((x) => st.b[x] === '.' && x !== st.ep);
+          if (near.length) {
+            const to = near[Math.floor(r6() * near.length)], b = st.b.split('');
+            b[to] = b[k]; b[k] = '.';
+            st.b = b.join('');
+            st.cs = st.cs.replace(st.turn === 'w' ? /[KQ]/g : /[kq]/g, '');
+            rcv('Atomic: the kings touch');
+          }
+        }
       }
       rpDone++;
       const ks = kingSq(st.b, st.turn);
@@ -1060,6 +1237,26 @@ function main() {
     check(stats.chosen[t] > 0, 'coverage: no ' + t + ' was ever played in a game');
     check(rpCov[t + ' available'] > 0, 'coverage: no random position with a ' + t);
   }
+  // Three-check: checks by moves and by powers, third checks, and games won by them
+  check(stats.results.checks > 0, 'coverage: no game ended on a third check');
+  for (const k of ['Three-check: a move gives check', 'Three-check: a power gives check', 'Three-check: a third check']) {
+    check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  }
+  check(rpCov['Three-check'] > 0 && rpCov['Three-check: three checks given'] > 0, 'coverage: no random Three-check positions');
+  // Atomic: blasts from moves and powers, what they take, kings blown up, captures refused for the own king, touching kings
+  check(stats.results.explosion > 0, 'coverage: no game ended with a king blown up');
+  for (const k of ['Atomic: a move sets off a blast', 'Atomic: a power captures without a blast', 'Atomic: a blast takes pieces around',
+    'Atomic: a pawn stays beside a blast', 'Atomic: a blast takes the other king', 'Atomic: a capture that would blow up its own king rejected',
+    'Atomic: the kings touch', 'Atomic: a king stands attacked beside the other king', 'Atomic: an en passant blast',
+    'Atomic: a blast ends a castling right']) {
+    check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  }
+  check(rpCov['Atomic'] > 0 && rpCov['Atomic: the kings touch'] > 0, 'coverage: no random Atomic positions');
+  // and King of the hill, in its corners
+  check(stats.results.hill > 0, 'coverage: no game ended on the hill');
+  for (const k of ['a king on the hill', 'a king can reach the hill', 'a king can reach the hill by a capture', 'a king can reach the hill by Blink',
+    'a king in check escapes onto the hill', 'bare kings play on with the hill']) check(stats.cov[k] > 0, 'coverage: ' + k + ' was never reached');
+  check(rpCov['a king on the hill'] > 0 && rpCov['a king can reach the hill'] > 0, 'coverage: no random hill position with a king on or next to the hill');
 
   // COST table and power list (v3, and the draft powers of v4)
   guard('COST', () => {
@@ -1072,7 +1269,8 @@ function main() {
   });
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets), ' + stats.plies + ' plies, ' + stats.actionsChecked +
+  console.log('fuzz-engine: ' + stats.games + ' games (' + (stats.draftGames || 0) + ' with draft sets, ' + (stats.hillGames || 0) + ' King of the hill, ' +
+    (stats.check3Games || 0) + ' Three-check, ' + (stats.atomicGames || 0) + ' Atomic), ' + stats.plies + ' plies, ' + stats.actionsChecked +
     ' actions cross-checked against the reference, ' + checks + ' checks, ' + secs + 's');
   console.log('  game endings: ' + JSON.stringify(stats.results));
   console.log('  actions chosen: ' + JSON.stringify(stats.chosen));

@@ -1,14 +1,16 @@
 # Power Chess — game modes (rules version 4)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
-timed games (E), online play with options on protocol `v:5` (F), puzzles (G), and the mode dialog and header (H). The
-engine suites are `tests/modes-engine.js` (options, draft, `isStart`), `tests/edge-engine.js` (each draft power),
-`tests/fuzz-engine.js` (random draft sets against a reference) and `tests/puzzles-engine.js`; the page suites
-`tests/modes-page.js` (options, clocks, draft), `tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks,
-claims and the draft online). SPEC.md §1–4 describe what was built; the notes under each section below record the choices
-this file left open.
+timed games (E), online play with options on protocol `v:6` (F), puzzles (G), the mode dialog and header (H), King of the
+hill (I), Three-check (J) and Atomic (K). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the
+hill, Three-check, Atomic), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill,
+Three-check and Atomic games against a reference), `tests/bot-engine.js` (the bot in drafted, hill, Three-check and Atomic
+games) and `tests/puzzles-engine.js`; the page suites `tests/modes-page.js` (options, clocks, draft, the hill,
+Three-check, Atomic), `tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks, claims, the draft, the hill,
+Three-check and Atomic online).
+SPEC.md §1–4 describe what was built; the notes under each section below record the choices this file left open.
 
-Adds five options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
+Adds eight options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
 
 ## A. Options carried in the game state
@@ -106,10 +108,11 @@ Built as: `clock: {w, b, at}` in the save; a clock already out when the page ope
 dialogs that pause the clock (bot and two players) are the resign and new-game ones. The draws on time read "White ran out
 of time — a draw, as Black has only its king". Online, see F's notes.
 
-## F. Online with options (protocol v:5)
+## F. Online with options (protocol v:6)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
-  travel in `opt` inside `st`. Presence `v:5`; peers with another `v` get the "different version" message. Seats sign and
-  lock each other as in `v:4` (SPEC.md §4); the draft fields below are signed with the rest.
+  travel in `opt` inside `st`. Presence `v:6` (`v:5` until King of the hill, Three-check and Atomic, whose games a `v:5`
+  page can't read); peers with another `v` get the "different version" message. Seats sign and lock each other as in `v:4`
+  (SPEC.md §4); the draft fields below are signed with the rest.
 - Without draft: as before, the host's `st` is the game.
 - With draft: the host publishes `st` with `opt` but no game yet (`pre:true` in presence), and both players see the draft
   panel. Each publishes its picks as `dr: 'AABABA'`-style (one letter per P N B R Q K, A = standard, B = draft) and
@@ -123,7 +126,7 @@ Built as (SPEC.md §4 has every rule):
    + g, pw})`, the code's options never change, and each player's picks follow them to their side. So a new game
    (Rematch, or a draft's build) is accepted only if it is exactly that start: other options, another shuffle or not a
    start is refused. This also makes a Rematch pressed on both pages at once the same game.
-2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 5, code, role, side, g, s, opp, clk,
+2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 6, code, role, side, g, s, opp, clk,
    pre, dr, st]`. Fields that don't apply are left out, never sent as `null` or `false`.
 3. Clocks: each page times its own side; nothing runs before White's first action or, on the host's page, before the
    friend turns up; nothing pauses online. The receiver takes the other side's time from `clk`, capped at what that side
@@ -176,5 +179,115 @@ after Show solution isn't ticked. Hint names the piece first (with the puzzle's 
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
 
 Built as: the options sit in the bot and two-player panes and the online Create a game box. The summary keeps the order
-Surge · Shuffle · Draft · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on phones, where the
-full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
+Surge · Shuffle · Draft · Hill · 3-check · Atomic · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on
+phones, where the full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game
+becomes Retry.
+
+## I. King of the hill
+A switch under Game options, after Power draft: "King of the hill" ("A king that reaches a centre square (d4, e4, d5 or
+e5) wins at once."). It combines freely with the other options, in all three ways to play; puzzles never use it.
+- **The hill** is the four centre squares d4, e4, d5 and e5. A king that reaches one by its own side's action wins the game
+  at once: `status()` → `{over: true, result: that side's win, reason: 'hill'}`.
+- Only a legal action takes a king there: a step (onto an empty hill square, or taking an enemy piece on it that nothing
+  defends), or with the draft a Blink onto an empty hill square; never into check, like any king move. Castling never ends
+  on the hill, and no other action moves a king.
+- The hill comes first: a king that reaches it wins even if the same action checkmates, stalemates or reaches the 50-move
+  count (reason `hill`).
+- **No draw by insufficient material**: a lone king can still win by reaching the hill, so K v K, K+B v K and K+N v K play
+  on. The 50-move rule stays.
+- **Time-outs**: running out of time loses, even against a lone king (it could still reach the hill).
+- Engine: `newGame({hill: true})`; `state.opt.hill: true`, present only when on (`{surge, shuffle, clock, hill, pw?}`), so
+  every other game's state and encoding stay as they were. The bot knows the hill: a king on it ends a search line as a
+  win, a side that can put its king on it at a quiescence node has won, and the evaluation rewards a king near the hill
+  and, more, one that could reach it on its next turn.
+- Page: " · Hill" in the header summary, a brass frame round the four squares, square names with ", hill square", the
+  result "King of the hill — White wins" with "White’s king reached e4" under it (unless the line under it names the move
+  that got there), and Solve's reasons for the hill. The guide's "Game modes" block has an item on it.
+- Online: `opt.hill` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
+
+Built as:
+1. A state with a king on the hill is over, whichever side is to move: only a hand-made state has the side to move's king
+   there. Two kings never both stand on it, since its four squares all touch.
+2. As after a 50-move or material draw, `legalActions` still lists actions once a king has reached the hill; the page goes
+   by `status()` and locks the board.
+3. Solve says "Your king reaches the hill, so this wins" for the winning action, "keeps the black king off the hill" for an
+   action after which the other king can no longer reach it on its next turn (when it could have, had this side passed),
+   and, as a quiet action's reason, "threatens to reach the hill" for one after which this side's king could reach it on
+   its next turn.
+
+## J. Three-check
+A switch under Game options, after King of the hill: "Three-check" ("Give check three times to win."). It combines freely
+with the other options, in all three ways to play; puzzles never use it.
+- **A check** is an action after which the other side's king is attacked, by normal attacks as always. Any action counts,
+  a power too: a Leap, Step, Phase, Vault, Rampage or Pierce that lands where it attacks the king, a Charge, a Cannon,
+  Convert or Blink that opens a line, a Revive that brings back an attacker.
+- Each side's checks are counted in the state, `chk: {w, b}` (the checks White and Black have given; a count stops at 3).
+  A side that gives its third check wins at once: `status()` → `{over: true, result: that side's win, reason: 'checks'}`.
+  It comes before checkmate, stalemate and the 50-move rule on the same action (after the hill, when both options are on).
+- Checkmate and stalemate still win. **Insufficient material**: only bare kings are a draw, since a lone bishop or knight
+  can still give three checks. A time-out against a lone king is still a draw: a king never gives check.
+- Engine: `newGame({check3: true})`; `state.opt.check3: true` and `state.chk`, both present only when on, so every other
+  game's state and encoding stay as they were. The bot knows the count: a third check ends a search line as a win, a side
+  with two checks that can give check at a quiescence node has won, and the evaluation values the checks a side has
+  given.
+- Page: " · 3-check" in the header summary; in each panel, before the captures, three marks that light up for the checks
+  that side has given ("White has given 1 of 3 checks"); "Second check — your move" (or "White to move — second check");
+  the result "Third check — White wins" with "White gave a third check" under it (unless the line under it names the
+  move); Solve's reasons. The guide's "Game modes" block has an item on it.
+- Online: `opt.check3` travels in `st` like the other options and every game of a code keeps it; `chk` travels in `st`
+  with each action, and both pages count the same checks since each works them out with the engine.
+
+Built as:
+1. `chk` comes after `caps` in the state. `decode` rejects a `chk` in a game without the option, and counts outside 0..3; a
+   Three-check state without `chk` decodes with both counts 0.
+2. As after the hill, `legalActions` still lists actions once a side has given its third check; the page goes by
+   `status()` and locks the board.
+3. Solve says "Your third check, so this wins" for the winning action, and "gives check (2 of 3)" for a check that doesn't
+   end the game.
+
+## K. Atomic
+A switch under Game options, after Three-check: "Atomic" ("Normal captures explode and take the pieces around them,
+except pawns. Blow up the other king to win."). It combines freely with the other options, in all three ways to play;
+puzzles never use it.
+- **The blast**: a capture by a normal move explodes on its capture square, where the capturing piece lands (en passant
+  too: the capturing pawn's new square). The blast removes the captured piece, the capturing piece and every piece but a
+  pawn on the eight squares around, of either side, kings too. Pawns around stay.
+- **Powers never explode**: a power's capture takes only its target, as in every game, so a power still never takes a
+  king. (With every capture exploding, a Leap or a Pierce next to the king would blow it up: `forcedWin` finds White a
+  win in two moves from the start, 1. Nf3 and a Leap onto f7 or d7, and with Power Surge one in a single move, Pierce
+  Qd1×d7. With only normal captures exploding it finds no forced win within four moves, with or without Surge and the
+  draft, and Hard against Hard plays long games.)
+- **Kings**: a king never captures. A move whose blast would take your own king is illegal; one whose blast takes the
+  other king wins at once: `status()` → `{over: true, result: that side's win, reason: 'explosion'}`, before everything
+  else but `end`'s.
+- **Check** is as always, except while the two kings stand next to each other: then neither is in check, since a capture
+  of either would blow up both. A capture next to a king that would blow it up isn't check; a side may leave its king
+  where one could, and loses if the other side then makes it. With Three-check, checks count the same way. A piece next
+  to the other king is safe from normal captures (each would blow up the taker's own king), but not from powers.
+- **Lost pieces**: every piece a blast takes is lost by its side, as if captured: it joins the other side's captures (its
+  own blasts' too) and a Revive can bring it back. The capture earns +1 power once, however many pieces go, and resets the
+  50-move clock. A king or rook blown off its starting square takes its castling rights with it.
+- Checkmate and stalemate still win; the material draws and time-outs are as in a standard game (a lone king never
+  captures, so it can't win).
+- Engine: `newGame({atomic: true})`; `state.opt.atomic: true`, present only when on, so every other game's state and
+  encoding stay as they were. No other new field: the board holds everything. A finished game's board lacks the king its
+  last action blew up (the side to move's), which `decode` accepts only in an Atomic game. The bot plays the blasts out: a
+  blown-up king ends a search line, a side that can blow up the other king at a quiescence node has won, and such
+  captures are searched first.
+- Page: " · Atomic" in the header summary; with a piece selected, pointing at or focusing one of its normal captures
+  frames every piece the blast would take, and the capture square's name says it ("blast takes 2 of theirs and 1 of
+  yours", "blows up the black king"); an orange blast as the capturing piece lands; the result "King blown up — White
+  wins" with "White blew up the black king" under it (unless the line under it names the move); Solve's reasons. The
+  guide's "Game modes" block has an item on it.
+- Online: `opt.atomic` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
+
+Built as:
+1. In `make()` the blast saves each piece it takes (square, piece) for `unmake()`, which puts them back before undoing the
+   action itself; a blown-up king is marked gone, and the legality test reads that mark first.
+2. `apply()` lists the captured piece under the mover first, as always, then each piece the blast takes, the capturing
+   piece first and the others from a1 to h8, under its opponent; so both pages, and Revive's pool, agree.
+3. A capture that promotes still asks for its piece, which the blast then takes: all four are legal actions, so the
+   page keeps its picker.
+4. Solve names what a normal capture's blast takes of the other side's ("blows up the queen on d8 and the rook on e8")
+   and says "Blows up the black king, so this wins" for the winning move. It gives no quiet reason or power guard in an
+   Atomic game: both weigh captures as in standard chess, where taking costs nothing.

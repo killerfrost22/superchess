@@ -5,6 +5,12 @@
 //  5. The bot plans without knowing which piece a Revive will bring back (SPEC §2).
 //  6. Power draft (MODES.md D): Hard vs Easy with random draft sets for both sides (legal, within timeMs, Hard ahead), and
 //     the worst-case branching positions with every draft power.
+//  7. King of the hill (MODES.md I): Hard vs Easy, alone and with Surge, Blink or a shuffled start (legal, within timeMs,
+//     Hard ahead).
+//  8. Three-check (MODES.md J): Hard vs Easy, alone and with Surge, every draft power or a shuffled start (legal, within
+//     timeMs, Hard ahead).
+//  9. Atomic (MODES.md K): Hard vs Easy, alone and with Surge, every draft power or a shuffled start (legal, within
+//     timeMs, Hard ahead).
 // Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
 // Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
 'use strict';
@@ -212,6 +218,73 @@ for (const [name, fen] of stress) {
     if (!ok) problems.push('Hard returned an illegal action in ' + name + ' with the draft powers');
     if (ms > budget + 150) problems.push('Hard exceeded timeMs on ' + name + ' with the draft powers: ' + ms + 'ms');
   }
+}
+
+/* ---------- 7: King of the hill ---------- */
+{
+  const OPTS = [{ hill: true }, { hill: true, surge: true }, { hill: true, pw: { w: 'AAAAAB', b: 'AAAAAB' } }, { hill: true, shuffle: true, seed: 7 }];
+  const t7 = Date.now(), log = [];
+  let hard = 0, easy = 0, slowest = 0, hills = 0;
+  for (let g = 0; g < OPTS.length; g++) {
+    const hardIsWhite = g % 2 === 0;
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 200 + g, log, OPTS[g], 80);
+    slowest = Math.max(slowest, r.maxMs);
+    if (r.reason === 'hill') hills++;
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  hill ' + JSON.stringify(OPTS[g]) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies + ' plies');
+  }
+  console.log('\nKing of the hill, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + hills + ' won on the hill, slowest move ' +
+    slowest + 'ms, ' + ((Date.now() - t7) / 1000).toFixed(1) + 's');
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the King of the hill games (' + hard + ' - ' + easy + ')');
+}
+
+/* ---------- 8: Three-check ---------- */
+{
+  const OPTS = [{ check3: true }, { check3: true, surge: true }, { check3: true, pw: { w: 'BBBBBB', b: 'BBBBBB' } }, { check3: true, shuffle: true, seed: 7 }];
+  const t8 = Date.now(), log = [];
+  let hard = 0, easy = 0, slowest = 0, thirds = 0;
+  for (let g = 0; g < OPTS.length; g++) {
+    const hardIsWhite = g % 2 === 0;
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 300 + g, log, OPTS[g], 80);
+    slowest = Math.max(slowest, r.maxMs);
+    if (r.reason === 'checks') thirds++;
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  three-check ' + JSON.stringify(OPTS[g]) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies +
+      ' plies, checks ' + JSON.stringify(r.st.chk));
+  }
+  console.log('\nThree-check, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + thirds + ' won by a third check, slowest move ' +
+    slowest + 'ms, ' + ((Date.now() - t8) / 1000).toFixed(1) + 's');
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the Three-check games (' + hard + ' - ' + easy + ')');
+}
+
+/* ---------- 9: Atomic ---------- */
+{
+  const OPTS = [{ atomic: true }, { atomic: true, surge: true }, { atomic: true, pw: { w: 'BBBBBB', b: 'BBBBBB' } }, { atomic: true, shuffle: true, seed: 7 }];
+  const t9 = Date.now(), log = [];
+  let hard = 0, easy = 0, slowest = 0, blasts = 0;
+  for (let g = 0; g < OPTS.length; g++) {
+    const hardIsWhite = g % 2 === 0;
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 400 + g, log, OPTS[g], 80);
+    slowest = Math.max(slowest, r.maxMs);
+    if (r.reason === 'explosion') blasts++;
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  atomic ' + JSON.stringify(OPTS[g]) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies + ' plies');
+  }
+  console.log('\nAtomic, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + blasts + ' won by blowing up a king, slowest move ' +
+    slowest + 'ms, ' + ((Date.now() - t9) / 1000).toFixed(1) + 's');
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the Atomic games (' + hard + ' - ' + easy + ')');
 }
 
 if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }
