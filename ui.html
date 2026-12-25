@@ -48,6 +48,8 @@ html,body{height:100%}
   --focus:light-dark(#6e0f1f,#ebc77d);
   --warn:light-dark(#9a2b1f,#ffb3a2);
   --check-ink:light-dark(#b0152b,#ff8d99);
+  --blast:#ff7a1a;
+  --blast-soft:rgb(255 122 26 / .34);
   --shadow:light-dark(rgb(80 22 30 / .18),rgb(0 0 0 / .6));
   --ebony-halo:light-dark(rgb(0 0 0 / 0),rgb(246 222 178 / .62));
   --serif:"Cinzel",Georgia,"Times New Roman",serif;
@@ -186,6 +188,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 /* Pierce aim: the piece the queen would jump (the screen) for the target under the pointer / focus */
 .bg i.scr{outline:3px dashed var(--pw);outline-offset:-7px}
 .bg i.scr::after,.bg i.d.scr::after{background:var(--pw-soft)}
+/* Atomic: the pieces the blast of the capture under the pointer / focus would take */
+.bg i.blast{outline:3px dashed var(--blast);outline-offset:-7px}
+.bg i.blast::after,.bg i.d.blast::after{background:var(--blast-soft)}
 /* the other side's piece whose power the card shows (a drafted game) */
 .bg i.peek::after{box-shadow:inset 0 0 0 3px var(--brass),inset 0 0 0 5px rgb(40 14 0 / .35)}
 .bg i.chk::after{background:radial-gradient(circle at 50% 56%,rgb(255 80 80 / .95) 0,rgb(230 28 52 / .72) 34%,rgb(200 20 40 / 0) 74%)}
@@ -246,6 +251,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .fx-lance.core{stroke:#fff;stroke-width:4}
 @keyframes fxLance{0%{stroke-dashoffset:100px;opacity:1}32%{stroke-dashoffset:0;opacity:1}70%{opacity:.9}100%{stroke-dashoffset:0;opacity:0}}
 .fx-screen{fill:none;stroke:var(--pw);stroke-width:4;stroke-dasharray:9 7;opacity:0;animation:fxPop .75s .08s ease-out forwards}
+/* Atomic: the blast over the capture square and the squares around it */
+.fx-blast{fill:var(--blast-soft);stroke:var(--blast);stroke-width:6;opacity:0;animation:fxBlast .62s ease-out forwards}
+.fx-blast .core{fill:rgb(255 236 200 / .75);stroke:none}
+@keyframes fxBlast{0%{transform:scale(.25);opacity:1}55%{opacity:.85}100%{transform:scale(1.08);opacity:0}}
 /* Solve's arrow: brass for a normal move, the power's cyan for a power, with a dark edge so it reads on both square colours */
 .arrow{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;opacity:.9;color:#f4cf62}
 .arrow.pw{color:var(--pw)}
@@ -568,6 +577,8 @@ fieldset.seg .sw-d{margin-top:6px}
   .bg i.sel::after,.bg i.psel::after{background:none;box-shadow:inset 0 0 0 5px Highlight,inset 0 0 0 7px Canvas}
   .bg i.scr{outline-color:Highlight}
   .bg i.scr::after,.bg i.d.scr::after{background:none}
+  .bg i.blast{outline:5px double CanvasText;outline-offset:-8px}
+  .bg i.blast::after,.bg i.d.blast::after{background:none}
   /* check: Mark where the browser knows that system colour, else the first box-shadow (CanvasText) stays */
   .bg i.chk::after{background:none;box-shadow:inset 0 0 0 5px CanvasText,inset 0 0 0 7px Canvas;box-shadow:inset 0 0 0 5px Mark,inset 0 0 0 7px CanvasText}
   .sq.mv::after,.sq.on-d.mv::after,.sq.mv:hover::after,.sq.on-d.mv:hover::after{background:Highlight;box-shadow:0 0 0 2px Canvas}
@@ -786,6 +797,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
+            <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture to see what its blast would take.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -847,6 +859,10 @@ fieldset.seg .sw-d{margin-top:6px}
         <div class="sw">
           <label class="switch"><span>Three-check</span><input type="checkbox" role="switch" id="opt-check3" aria-describedby="opt-check3-d"></label>
           <p class="sw-d" id="opt-check3-d">Give check three times to win.</p>
+        </div>
+        <div class="sw">
+          <label class="switch"><span>Atomic</span><input type="checkbox" role="switch" id="opt-atomic" aria-describedby="opt-atomic-d"></label>
+          <p class="sw-d" id="opt-atomic-d">Normal captures explode and take the pieces around them, except pawns. Blow up the other king to win.</p>
         </div>
         <fieldset class="seg" aria-describedby="opt-clock-d"><legend>Clock</legend><div class="seg-row">
           <label><input type="radio" name="clock" value="off" checked><span>Off</span></label>
@@ -1000,10 +1016,11 @@ const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10
    (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
 const STD_PICKS = 'AAAAAA';
 const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
-  draft: false, hill: false, check3: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+  draft: false, hill: false, check3: false, atomic: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
 /* King of the hill (MODES.md I): the four centre squares, d4 e4 d5 e5 */
 const HILL = [27, 28, 35, 36];
 const hillGame = (s) => !!(s && s.opt && s.opt.hill);
+const atomicGame = (s) => !!(s && s.opt && s.opt.atomic);
 
 const D = {};
 ['play', 'board', 'bg', 'hill', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
@@ -1014,7 +1031,7 @@ const D = {};
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
   'dlg-confirm', 'dc-title', 'dc-text', 'dc-ok', 'dc-cancel',
-  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft', 'opt-hill', 'opt-check3',
+  'btn-hint', 'btn-claim', 'btn-draft', 'btn-redraft', 'arrow', 'game-opts', 'opt-surge', 'opt-shuffle', 'opt-draft', 'opt-hill', 'opt-check3', 'opt-atomic',
   'pgrid-draft', 'dlg-draft', 'dd-title', 'dd-lead', 'dd-list', 'dd-std', 'dd-rand', 'dd-go', 'dd-cancel', 'dd-close'
 ].forEach((id) => { D[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 
@@ -1154,7 +1171,9 @@ function validState(s) {
   if (!s.pw || !isInt(s.pw.w) || !isInt(s.pw.b) || s.pw.w < 0 || s.pw.b < 0 || s.pw.w > MAXP || s.pw.b > MAXP) return false;
   if (typeof s.cs !== 'string' || !isInt(s.ep)) return false;
   if (!isInt(s.half) || !isInt(s.ply) || s.ply < 0) return false;
-  if (s.b.split('K').length !== 2 || s.b.split('k').length !== 2) return false;
+  // one king each; a finished Atomic game lacks the one its last move blew up, the side to move's (the engine checks it)
+  const kings = { w: s.b.split('K').length - 1, b: s.b.split('k').length - 1 };
+  if (!(kings.w === 1 && kings.b === 1) && !(s.opt && s.opt.atomic && kings[s.turn] === 0 && kings[other(s.turn)] === 1)) return false;
   if (s.caps && (typeof s.caps.w !== 'string' || typeof s.caps.b !== 'string')) return false;
   if (s.end && s.end.reason !== 'resign' && s.end.reason !== 'time') return false;
   return true;
@@ -1205,6 +1224,7 @@ function cleanSettings(x) {
   o.draft = x.draft === true;
   o.hill = x.hill === true;
   o.check3 = x.check3 === true;
+  o.atomic = x.atomic === true;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1444,6 +1464,8 @@ function dropPiece(e, anim, delay) {
 }
 /* Pierce timing (ms): the lance draws first, then the queen slides onto the target, then the burst */
 const PIERCE = { ms: 620, hold: 0.44, hit: 470, burst: 0.5 };
+/* Atomic timing (ms): the blast goes off as the capturing piece lands (it slides in .18 s) */
+const BLAST = { ms: 160 };
 /* Convert timing (ms): the ring travels to the pawn, then its sprite cross-fades from enemy colours to yours */
 const CONVERT = { ms: 560, hold: 0.36 };
 function movePairs(a) {
@@ -1484,13 +1506,15 @@ function syncPieces(s, a) {
   const old = new Map(pieceEls);
   pieceEls.clear();
   const moving = [];
+  // Atomic: everything a normal capture's blast takes goes as the capturing piece lands
+  const boom = a && a.t === 'move' && a.cap && atomicGame(s) ? BLAST.ms : 0;
   if (a) {
     const got = [];
     for (const pr of movePairs(a)) { const e = old.get(pr[0]); if (e) got.push([e, pr]); }
     for (const g of got) old.delete(g[1][0]);
     for (const [e, pr] of got) {
       const v = old.get(pr[1]);
-      if (v) { old.delete(pr[1]); dropPiece(v, anim, pr[2] === 'pierce' ? PIERCE.hit : 0); }
+      if (v) { old.delete(pr[1]); dropPiece(v, anim, pr[2] === 'pierce' ? PIERCE.hit : boom); }
       pieceEls.set(pr[1], e);
       moving.push({ e, from: pr[0], to: pr[1], kind: pr[2], mid: pr[3] });
     }
@@ -1502,7 +1526,7 @@ function syncPieces(s, a) {
     const want = s.b[sq];
     const e = pieceEls.get(sq);
     if (want === '.') {
-      if (e) { pieceEls.delete(sq); dropPiece(e, anim, a && a.t === 'cannon' ? 150 : 0); }
+      if (e) { pieceEls.delete(sq); dropPiece(e, anim, a && a.t === 'cannon' ? 150 : boom); }
       continue;
     }
     if (!e) { const n = makePiece(want); D.pieces.appendChild(n); pieceEls.set(sq, n); created.push(n); continue; }
@@ -1648,6 +1672,11 @@ function playFx(a) {
     // the king fades out in a ring and lands in another
     const [x1, y1] = fxPos(a.from), [x2, y2] = fxPos(a.to);
     h = ring('fx-ring', x1, y1, 40) + ring('fx-land', x2, y2, 42);
+  } else if (a.t === 'move' && a.cap && isSq(a.to) && atomicGame(cur())) {
+    // Atomic: the blast flashes over the capture square and the squares around it as the capturing piece lands
+    const [x, y] = fxPos(a.to), o = 'transform-origin:' + x + 'px ' + y + 'px;animation-delay:' + (BLAST.ms / 1000) + 's';
+    h = '<g class="fx-blast" style="' + o + '"><rect x="' + (x - 150) + '" y="' + (y - 150) + '" width="300" height="300" rx="70"/>' +
+      '<circle class="core" cx="' + x + '" cy="' + y + '" r="58"/></g>';
   }
   if (!h) return;
   const g = document.createElementNS(SVGNS, 'g');
@@ -1657,12 +1686,29 @@ function playFx(a) {
 }
 
 /* ================= rendering ================= */
+/* Atomic (MODES.md K): what a normal capture's blast takes: the squares whose pieces go (the capturing piece's own square
+   included), how many of them are the other side's and the mover's, and whether the other king is among them */
+function blastOf(s, a) {
+  const after = E.apply(s, a), out = { sqs: new Set(), theirs: 0, yours: 0, king: false };
+  for (let q = 0; q < 64; q++) {
+    const p = s.b[q];
+    if (p === '.' || after.b[q] !== '.') continue;
+    out.sqs.add(q);
+    if (colorOf(p) === s.turn) out.yours++;
+    else { out.theirs++; if (U(p) === 'K') out.king = true; }
+  }
+  return out;
+}
+/* Atomic: the blast of each capture the selected piece can make by a normal move, by capture square (renderBoard) */
+const blastMap = new Map();
 function squareLabel(sq, p, mv, tg, hill) {
   let t = E.name(sq) + ', ' + (p === '.' ? 'empty' : CNAME[colorOf(p)].toLowerCase() + ' ' + PNAME[U(p)]);
   if (hill && HILL.includes(sq)) t += ', hill square';
   if (sq === ui.sel) t += ', selected';
   else if (ui.peek && sq === peekSq()) t += ', its power shown';
   if (mv.has(sq)) t += p !== '.' ? ', capture' : mv.get(sq).ep ? ', capture en passant' : ', legal move';
+  const bl = blastMap.get(sq);
+  if (bl) t += bl.king ? ', blows up the ' + CNAME[other(cur().turn)].toLowerCase() + ' king' : ', blast takes ' + bl.theirs + ' of theirs and ' + bl.yours + ' of yours';
   if (ui.tgt && tg.has(sq)) {
     const a = tg.get(sq);
     t += ', ' + ((POWT[ui.tgt] && POWT[ui.tgt].name) || 'power') + ' target';
@@ -1687,11 +1733,19 @@ function screenSq() {
   const a = ui.tgMap.get(ui.aim), q = a && (a.t === 'rampage' ? a.mid : a.over);
   return a && a.t === ui.tgt && isSq(q) ? q : -1;
 }
+/* Atomic: the squares whose pieces the blast of the capture under the pointer / keyboard focus would take */
+function blastSqs() {
+  const bl = ui.aim >= 0 ? blastMap.get(ui.aim) : null;
+  return bl ? bl.sqs : null;
+}
 function setAim(sq) {
   if (ui.aim === sq) return;
   ui.aim = sq;
-  const scr = screenSq();
-  for (let i = 0; i < 64; i++) bgCells[i].classList.toggle('scr', sqToDisp(i) === scr);
+  const scr = screenSq(), bl = blastSqs();
+  for (let i = 0; i < 64; i++) {
+    bgCells[i].classList.toggle('scr', sqToDisp(i) === scr);
+    bgCells[i].classList.toggle('blast', !!bl && bl.has(sqToDisp(i)));
+  }
 }
 function renderBoard(o) {
   const s = cur();
@@ -1718,7 +1772,10 @@ function renderBoard(o) {
     // Solve's power plays the way its arrow is drawn, not by another Leap path to the same square
     if (ui.tgt && tipSet()) tg.set(ui.tip.a.to ?? ui.tip.a.target, ui.tip.a);
   }
-  const scr = screenSq();
+  // Atomic: what each of the selected piece's normal captures would blow up
+  blastMap.clear();
+  if (atomicGame(s)) for (const [q, a] of mv) if (a.cap) blastMap.set(q, blastOf(s, a));
+  const scr = screenSq(), bl = blastSqs();
   const pk = peekSq();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
@@ -1729,7 +1786,7 @@ function renderBoard(o) {
     const sq = sqToDisp(i);
     const p = s.b[sq];
     const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
-    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '');
+    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '') + (bl && bl.has(sq) ? ' blast' : '');
     let cls = dark ? 'sq on-d' : 'sq';
     if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
     if (ui.tgt && tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
@@ -1868,6 +1925,7 @@ function overText(t) {
     case 'stalemate': return 'Stalemate — ' + who;
     case 'hill': return 'King of the hill — ' + who;
     case 'checks': return 'Third check — ' + who;
+    case 'explosion': return 'King blown up — ' + who;
     case 'fifty': return 'Draw by the 50-move rule';
     case 'material': return 'Draw — not enough material to mate';
     default: return t.result === '1/2-1/2' ? 'Draw' : 'Game over';
@@ -1943,6 +2001,10 @@ function statusInfo() {
       const win = t.result === '1-0' ? 'w' : 'b';
       out.sub = CNAME[win] + '’s king reached ' + E.name(s.b.indexOf(win === 'w' ? 'K' : 'k')) + ' · ' + out.sub;
     } else if (t.reason === 'checks') out.sub = CNAME[t.result === '1-0' ? 'w' : 'b'] + ' gave a third check · ' + out.sub;
+    else if (t.reason === 'explosion') {
+      const win = t.result === '1-0' ? 'w' : 'b';
+      out.sub = CNAME[win] + ' blew up the ' + CNAME[other(win)].toLowerCase() + ' king · ' + out.sub;
+    }
     if (ui.note) out.sub = ui.note + ' · ' + out.sub;
     return out;
   }
@@ -2266,7 +2328,7 @@ function optSummary(opt) {
   if (!opt) return '';
   const c = opt.clock;
   return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (opt.hill ? ' · Hill' : '') +
-    (opt.check3 ? ' · 3-check' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+    (opt.check3 ? ' · 3-check' : '') + (opt.atomic ? ' · Atomic' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
   const t = st();
@@ -2485,6 +2547,7 @@ function gameOpts(fromSettings) {
   if (set.shuffle) o.shuffle = true;
   if (set.hill) o.hill = true;
   if (set.check3) o.check3 = true;
+  if (set.atomic) o.atomic = true;
   if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
   return o;
 }
@@ -2950,6 +3013,8 @@ const hillNext = (x) => E.legalActions(x).some((r) => (r.t === 'move' || r.t ===
    can follow: a quiet action can still give something away. */
 function quietReason(s, a, after) {
   const me = s.turn;
+  // Atomic: what a capture wins there isn't what winnable() weighs (the taker always goes too)
+  if (atomicGame(s)) return '';
   if (hillGame(s) && hillNext(passTurn(after)) && !hillNext(s)) return 'threatens to reach the hill';
   const what = (q) => 'the ' + PNAME[U(s.b[q])] + ' on ' + E.name(q);
   const dearest = (x, y) => VAL[U(s.b[y])] - VAL[U(s.b[x])];
@@ -2980,6 +3045,7 @@ function powerGuarded(x) {
 /* The dearest piece the action leaves looking free that a power guards, one that didn't look so before it: why the action
    doesn't give it away ("Pierce guards the rook on a1"). '' if none. */
 function guardNote(s, after) {
+  if (atomicGame(s)) return '';
   const was = powerGuarded(passed(s, after));
   const now = [...powerGuarded(after)].filter(([q]) => !was.has(q)).sort(([x], [y]) => VAL[U(after.b[y])] - VAL[U(after.b[x])]);
   return now.length ? now[0][1] + ' guards the ' + PNAME[U(after.b[now[0][0]])] + ' on ' + E.name(now[0][0]) : '';
@@ -2994,6 +3060,7 @@ function reasons(s, a, info) {
   else if (end.reason === 'stalemate') does.push(CNAME[after.turn] + ' has no legal action left, so this wins');
   else if (end.reason === 'hill') does.push('your king reaches the hill, so this wins');
   else if (end.reason === 'checks') does.push('your third check, so this wins');
+  else if (end.reason === 'explosion') does.push('blows up the ' + CNAME[after.turn].toLowerCase() + ' king, so this wins');
   else if (end.over) does.push('ends the game in a draw');
   else {
     if (legalActions().length === 1) does.push('your only legal action');
@@ -3005,6 +3072,7 @@ function reasons(s, a, info) {
     else if ((a.t === 'pierce' || a.t === 'vault') && a.cap) does.push('jumps over ' + E.name(a.over) + ' and takes the ' + hit);
     else if (a.t === 'rampage' && a.cap) does.push('takes the ' + hit + ' by way of ' + E.name(a.mid));
     else if (a.t === 'phase' && a.cap) does.push('passes over pieces and takes the ' + hit);
+    else if (a.cap && a.t === 'move' && atomicGame(s)) does.push(blownWords(s, after));
     else if (a.cap) does.push(a.ep ? 'takes the pawn en passant' : 'takes the ' + hit);
     if (a.promo) does.push('promotes to a ' + PNAME[a.promo]);
     if (st().check) does.push('gets out of check');
@@ -3016,6 +3084,16 @@ function reasons(s, a, info) {
     if (!does.length) { const why = quietReason(s, a, after); if (why) does.push(why); }
   }
   return { does, told, after };
+}
+/* Atomic: what a normal capture blows up of the other side's, dearest first: "blows up the queen on d8 and the rook on
+   e8", "blows up the queen on d8, the rook on e8 and 2 more" */
+function blownWords(s, after) {
+  const gone = [];
+  for (let q = 0; q < 64; q++) if (s.b[q] !== '.' && after.b[q] === '.' && colorOf(s.b[q]) !== s.turn) gone.push(q);
+  gone.sort((x, y) => VAL[U(s.b[y])] - VAL[U(s.b[x])]);
+  const named = gone.slice(0, 2).map((q) => 'the ' + PNAME[U(s.b[q])] + ' on ' + E.name(q));
+  if (gone.length > 2) return 'blows up ' + named.join(', ') + ' and ' + (gone.length - 2) + ' more';
+  return 'blows up ' + named.join(' and ');
 }
 /* Solve's words: the action; the two most telling things it does that the board or the search can vouch for, then, where
    there is room, a piece it leaves looking free that a power guards (why it gives nothing away) and how the game then
@@ -4524,7 +4602,7 @@ function builtFrom(c, k, sNew) {
   return c.s === 0 ? E.encode(g0) === k : follows(g0, k, c.side, c.s);
 }
 /* the options of state s that every game of its code keeps (and New game and Play again keep): newGame's surge, shuffle,
-   clock, hill and check3 */
+   clock, hill, check3 and atomic */
 function optsOf(s) {
   const opt = s && s.opt, o = {};
   if (opt && opt.surge) o.surge = true;
@@ -4532,6 +4610,7 @@ function optsOf(s) {
   if (opt && opt.clock) o.clock = { base: opt.clock.base, inc: opt.clock.inc };
   if (opt && opt.hill) o.hill = true;
   if (opt && opt.check3) o.check3 = true;
+  if (opt && opt.atomic) o.atomic = true;
   return o;
 }
 /* each side's powers in state s, one letter per piece type P N B R Q K (A standard, B draft) */
@@ -5304,6 +5383,7 @@ function openModeDialog() {
   D.optDraft.checked = !!set.draft;
   D.optHill.checked = !!set.hill;
   D.optCheck3.checked = !!set.check3;
+  D.optAtomic.checked = !!set.atomic;
   for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
@@ -5405,8 +5485,9 @@ function bindEvents() {
     ui.focus = Number(b.dataset.sq);
     for (const h of hitCells) h.tabIndex = h === b ? 0 : -1;
   });
-  // Pierce: pointing at (or focusing) a target marks the piece the queen would jump
-  const aimAt = (e) => { const b = e.target.closest && e.target.closest('.sq'); setAim(b && ui.tgt ? Number(b.dataset.sq) : -1); };
+  // Pierce: pointing at (or focusing) a target marks the piece the queen would jump; Atomic: a capture marks what its
+  // blast would take
+  const aimAt = (e) => { const b = e.target.closest && e.target.closest('.sq'); setAim(b && (ui.tgt || blastMap.size) ? Number(b.dataset.sq) : -1); };
   D.hit.addEventListener('pointerover', aimAt);
   D.hit.addEventListener('focusin', aimAt);
   D.hit.addEventListener('pointerleave', () => setAim(-1));
@@ -5484,6 +5565,7 @@ function bindEvents() {
       set.draft = D.optDraft.checked;
       set.hill = D.optHill.checked;
       set.check3 = D.optCheck3.checked;
+      set.atomic = D.optAtomic.checked;
       set.flipped = false;
       closeDialog();
       const go = (picks) => {
@@ -5522,6 +5604,7 @@ function bindEvents() {
     set.draft = D.optDraft.checked;
     set.hill = D.optHill.checked;
     set.check3 = D.optCheck3.checked;
+    set.atomic = D.optAtomic.checked;
     createOnline(set.hostSide);
   })));
   D.onJoin.addEventListener('click', () => {

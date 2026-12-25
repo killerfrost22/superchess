@@ -8,8 +8,9 @@ function PowerChess() {
 
   // Rules version 3: a turn spent on a power earns no power; the King's Revive replaces v2's Royal swap.
   // Game options (MODES.md, rules version 4, engine part): state.opt carries Power Surge, Shuffle start, the clock, King of
-  // the hill (opt.hill), Three-check (opt.check3, with the checks each side has given in state.chk) and the power draft
-  // (opt.pw: one letter per piece type P N B R Q K and side, A = the standard power, B = the draft one).
+  // the hill (opt.hill), Three-check (opt.check3, with the checks each side has given in state.chk), Atomic (opt.atomic:
+  // a capture by a normal move explodes) and the power draft (opt.pw: one letter per piece type P N B R Q K and side, A =
+  // the standard power, B = the draft one).
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
   var MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP,   // Revive takes a full meter
@@ -156,6 +157,8 @@ function PowerChess() {
   var hill = 0;                   // King of the hill (state.opt.hill): a king on a centre square wins
   var check3 = 0;                 // Three-check (state.opt.check3): a side's third check wins
   var chk = [0, 0];               // Three-check: the checks White and Black have given (state.chk)
+  var atomic = 0;                 // Atomic (state.opt.atomic): a capture by a normal move explodes
+  var kgone = 0;                  // Atomic: the kings a blast has taken, 1 White's, 2 Black's (ksq keeps their last square)
   var ksq = [4, 60];
   var DEAD = new Int8Array(16);   // captured pieces by piece code: what a Revive can bring back
   var hlo = 0, hhi = 0;
@@ -169,6 +172,8 @@ function PowerChess() {
   var U_P1 = new Int32Array(USIZE), U_HL = new Int32Array(USIZE), U_HH = new Int32Array(USIZE);
   var U_CAP = new Int32Array(USIZE), U_CSQ = new Int32Array(USIZE);
   var U_GC = new Int8Array(USIZE);   // Three-check: the action gave check (and counted it)
+  // Atomic: the pieces each action's blast took (up to 9: the capture square, then the squares around), and kgone before it
+  var U_XN = new Int8Array(USIZE), U_XS = new Int8Array(USIZE * 9), U_XP = new Int8Array(USIZE * 9), U_KG = new Int8Array(USIZE);
   var usp = 0;
 
   function put(sq, pc) { bd[sq] = pc; var z = pc * 64 + sq; hlo ^= ZL[z]; hhi ^= ZH[z]; }
@@ -488,7 +493,7 @@ function PowerChess() {
           for (i = 0; i < lst.length; i++) {
             t = lst[i]; q = bd[t];
             if (q === 0) { if (!caps) MB[n++] = sq | (t << 6); }
-            else if ((q >> 3) === o && (q & 7) !== 6) MB[n++] = sq | (t << 6);
+            else if ((q >> 3) === o && (q & 7) !== 6 && !atomic) MB[n++] = sq | (t << 6);   // Atomic: a king never captures
           }
           if (!caps) {
             if (s === 0 && sq === 4) {
@@ -612,10 +617,14 @@ function PowerChess() {
     }
     if (cap !== 0) { DEAD[cap]++; nh = 0; }
     U_CAP[k] = cap; U_CSQ[k] = capSq;
+    // Atomic: a normal move's capture explodes on `to`, where the capturing piece landed (en passant too); a power's
+    // capture takes only its target, as in every game
+    U_XN[k] = 0; U_KG[k] = kgone;
+    if (atomic && cap !== 0 && kind === K_MOVE) blast(k, to);
     // Three-check: an action, whatever it was, that leaves the other king attacked is a check for the mover (the count
     // stops at 3, which has won)
     U_GC[k] = 0;
-    if (check3 && chk[s] < 3 && attacked(ksq[o], s)) { chk[s]++; U_GC[k] = 1; }
+    if (check3 && chk[s] < 3 && checked(o)) { chk[s]++; U_GC[k] = 1; }
     // (2) the mover gains +1 for a capture, and +1 for a turn spent on a normal move (a power earns none), (3) switch side
     // (Power Surge: +2 for a normal move)
     var gain = (cap !== 0 ? 1 : 0) + (kind === K_MOVE ? 1 + surge : 0);
@@ -628,6 +637,15 @@ function PowerChess() {
     var m = U_M[k], from = m & 63, to = (m >> 6) & 63, kind = kindOf(m);
     side ^= 1;
     var s = side, pc = U_PC[k], cap = U_CAP[k];
+    // Atomic: the blast's pieces go back first, so the action itself is undone from the board it left before the blast
+    if (U_XN[k] !== 0) {
+      for (var x = k * 9 + U_XN[k] - 1; x >= k * 9; x--) {
+        var xp = U_XP[x];
+        bd[U_XS[x]] = xp;
+        if ((xp & 7) !== 6) DEAD[xp]--;
+      }
+      kgone = U_KG[k];
+    }
     switch (kind) {
       case K_MOVE: {
         bd[to] = 0; bd[from] = pc;
@@ -653,8 +671,42 @@ function PowerChess() {
     hlo = U_HL[k]; hhi = U_HH[k]; ply--;
   }
 
-  // after make(): did the mover leave its own king attacked?
-  function moverExposed() { return attacked(ksq[side ^ 1], side); }
+  // Atomic: the blast on c takes the capturing piece standing there and every piece but a pawn on the squares around, kings
+  // too. Each is lost by its side (a Revive can bring it back), and a king or rook takes its castling rights with it.
+  // make() keeps them for unmake() in U_XS / U_XP.
+  function blast(k, c) {
+    var x = k * 9, lst = KG[c], i, t, q;
+    if (bd[c] !== 0) { U_XS[x] = c; U_XP[x] = bd[c]; x++; boom(c); }
+    for (i = 0; i < lst.length; i++) {
+      t = lst[i]; q = bd[t];
+      if (q !== 0 && (q & 7) !== 1) { U_XS[x] = t; U_XP[x] = q; x++; boom(t); }
+    }
+    U_XN[k] = x - k * 9;
+  }
+  function boom(t) {
+    var q = bd[t];
+    if ((q & 7) === 6) kgone |= 1 << (q >> 3); else DEAD[q]++;
+    cs &= CSM[t];
+    del(t);
+  }
+
+  // Is side s in check? Its king is attacked by normal attacks; in an Atomic game never while the kings touch (a capture
+  // of either would blow up both) or once a king is gone.
+  function checked(s) {
+    if (atomic !== 0 && (kgone !== 0 || cheb(ksq[0], ksq[1]) === 1)) return false;
+    return attacked(ksq[s], s ^ 1);
+  }
+
+  // after make(): did the mover leave its own king attacked? In an Atomic game: did its blast take its own king (always
+  // illegal), else the other one (a win, whatever else stands); touching kings are never in check.
+  function moverExposed() {
+    var s = side ^ 1;
+    if (atomic !== 0) {
+      if (kgone !== 0) return ((kgone >> s) & 1) !== 0;
+      if (cheb(ksq[0], ksq[1]) === 1) return false;
+    }
+    return attacked(ksq[s], side);
+  }
 
   function legalList(mode) {
     var start = msp, end = gen(start, mode), out = [];
@@ -684,11 +736,13 @@ function PowerChess() {
   // (a stalemate loses since v2, and quiescence cannot see it). Not in check, no enemy line runs through
   // the king, so attacked() with the king still in place is exact for its steps. Then a one-square
   // pawn push, checked for pins with make/unmake; else the full test.
+  // Atomic: a king beside the other king may stand attacked without being in check, and never captures.
   function mobile() {
     var s = side, o = s ^ 1, lst = KG[ksq[s]], i, t, q, sq, m, ok;
+    if (atomic !== 0 && attacked(ksq[s], o)) return hasLegal();
     for (i = 0; i < lst.length; i++) {
       t = lst[i]; q = bd[t];
-      if ((q === 0 || ((q >> 3) === o && (q & 7) !== 6)) && !attacked(t, o)) return true;
+      if ((q === 0 || (atomic === 0 && (q >> 3) === o && (q & 7) !== 6)) && !attacked(t, o)) return true;
     }
     var pawn = (s << 3) | 1, dir = s ? -8 : 8, promR = s ? 0 : 7;
     for (sq = 0; sq < 64; sq++) {
@@ -715,12 +769,38 @@ function PowerChess() {
     return true;
   }
 
-  /* ---------------- King of the hill and Three-check (MODES.md I, J) ---------------- */
-  // the side that has just acted has won by a game option: its king is on the hill, or it has given its third check
-  function optionWon() { var s = side ^ 1; return (hill !== 0 && HILLD[ksq[s]] === 0) || (check3 !== 0 && chk[s] >= 3); }
+  /* ---------------- King of the hill, Three-check and Atomic (MODES.md I, J, K) ---------------- */
+  // the side that has just acted has won by a game option: its blast took the other king, its king is on the hill, or it
+  // has given its third check
+  function optionWon() {
+    var s = side ^ 1;
+    return (atomic !== 0 && ((kgone >> side) & 1) !== 0) || (hill !== 0 && HILLD[ksq[s]] === 0) || (check3 !== 0 && chk[s] >= 3);
+  }
   // the game is over by a game option, whichever side won it (only a hand-made state has the side to move's king on the hill)
   function optionOver() {
-    return (hill !== 0 && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) || (check3 !== 0 && (chk[0] >= 3 || chk[1] >= 3));
+    return (atomic !== 0 && kgone !== 0) || (hill !== 0 && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) ||
+      (check3 !== 0 && (chk[0] >= 3 || chk[1] >= 3));
+  }
+
+  // Atomic: can the side to move blow up the other king now? A legal capture by a normal move on a square next to it (a
+  // piece of the other side there, or the en passant square). The caller has checked `atomic`.
+  function blastReach() {
+    var ek = ksq[side ^ 1], lst = KG[ek], i, q, near = false;
+    for (i = 0; i < lst.length && !near; i++) {
+      q = bd[lst[i]];
+      near = (q !== 0 && (q >> 3) !== side) || lst[i] === ep;
+    }
+    if (!near) return false;
+    var start = msp, end = gen(start, G_CAPS), ok = false;
+    msp = end;
+    for (i = start; i < end && !ok; i++) {
+      if (cheb((MB[i] >> 6) & 63, ek) !== 1) continue;
+      make(MB[i]);
+      ok = ((kgone >> side) & 1) !== 0 && !moverExposed();
+      unmake();
+    }
+    msp = start;
+    return ok;
   }
 
   // Three-check: can the side to move give check now? Any legal action after which the other king is attacked (make()
@@ -756,13 +836,13 @@ function PowerChess() {
 
   // For the evaluation: the hill squares side s, which has just acted (so it isn't in check, and attacked() is exact with
   // its king in place), could put its king on next turn: a step or a Blink as in hillReach, onto a square the side to move
-  // doesn't attack.
+  // doesn't attack (in an Atomic game only an empty one: a king never captures there).
   function hillThreats(s) {
     var k = ksq[s], blink = (DRAFT[s] & 64) !== 0 && pw[s] >= 2, n = 0, i, h, q, d;
     if (HILLD[k] > (blink ? 2 : 1)) return 0;
     for (i = 0; i < 4; i++) {
       h = HILLSQ[i]; q = bd[h]; d = cheb(k, h);
-      if (d === 1 ? q !== 0 && ((q >> 3) === s || (q & 7) === 6) : d !== 2 || !blink || q !== 0) continue;
+      if (d === 1 ? q !== 0 && (atomic !== 0 || (q >> 3) === s || (q & 7) === 6) : d !== 2 || !blink || q !== 0) continue;
       if (!attacked(h, s ^ 1)) n++;
     }
     return n;
@@ -796,13 +876,19 @@ function PowerChess() {
         if (c === 6) ksq[0] = sq; else if (c === 14) ksq[1] = sq;
       }
     }
-    if (ksq[0] < 0 || ksq[1] < 0) throw new Error('PowerChess: both kings are required');
+    side = st.turn === 'b' ? 1 : 0;
+    atomic = st.opt && st.opt.atomic ? 1 : 0;
+    kgone = 0;
+    if (ksq[0] < 0 || ksq[1] < 0) {
+      // Atomic: the other side's last action may have blown up the side to move's king (the game is over)
+      if (!atomic || ksq[side ^ 1] < 0 || ksq[side] >= 0) throw new Error('PowerChess: both kings are required');
+      kgone = 1 << side; ksq[side] = ksq[side ^ 1];
+    }
     // the pieces each side has lost (a Revive brings one back): White's in caps.b (taken by Black), Black's in caps.w
     DEAD.fill(0);
     var cw = (st.caps && st.caps.w) || '', cb = (st.caps && st.caps.b) || '';
     for (sq = 0; sq < cw.length; sq++) { c = CODE[cw.charAt(sq)] | 0; if (c > 8) DEAD[c]++; }
     for (sq = 0; sq < cb.length; sq++) { c = CODE[cb.charAt(sq)] | 0; if (c > 0 && c < 8) DEAD[c]++; }
-    side = st.turn === 'b' ? 1 : 0;
     pw[0] = clampP(st.pw && st.pw.w); pw[1] = clampP(st.pw && st.pw.b);
     surge = st.opt && st.opt.surge ? 1 : 0;
     hill = st.opt && st.opt.hill ? 1 : 0;
@@ -841,17 +927,18 @@ function PowerChess() {
    * A state carries `opt` only when some option is on, so a standard game's state, and its encoding, are exactly
    * what rules version 3 had. normOpt() returns a fresh, normalised copy, or null for the defaults. */
   var STD_BACK = 'RNBQKBNR', STD_PW = 'AAAAAA';
-  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B; opt.hill and
-  // opt.check3 are there only when on
+  // opt.pw keeps one letter per piece type (P N B R Q K) and side, and only when some letter is a B; opt.hill,
+  // opt.check3 and opt.atomic are there only when on
   function normOpt(o) {
     if (!o || typeof o !== 'object') return null;
     var clock = o.clock && typeof o.clock === 'object' ? { base: o.clock.base, inc: o.clock.inc } : null;
     var p = o.pw && typeof o.pw === 'object' ? o.pw : null;
     var pwOn = !!p && ((typeof p.w === 'string' && p.w.indexOf('B') >= 0) || (typeof p.b === 'string' && p.b.indexOf('B') >= 0));
-    if (!o.surge && !o.shuffle && !clock && !pwOn && !o.hill && !o.check3) return null;
+    if (!o.surge && !o.shuffle && !clock && !pwOn && !o.hill && !o.check3 && !o.atomic) return null;
     var r = { surge: !!o.surge, shuffle: !!o.shuffle, clock: clock };
     if (o.hill) r.hill = true;
     if (o.check3) r.check3 = true;
+    if (o.atomic) r.atomic = true;
     if (pwOn) r.pw = { w: typeof p.w === 'string' ? p.w : STD_PW, b: typeof p.b === 'string' ? p.b : STD_PW };
     return r;
   }
@@ -1221,6 +1308,8 @@ function PowerChess() {
       var kind = kindOf(m), to = (m >> 6) & 63, from = m & 63, promo = promoOf(m), sc, v;
       // King of the hill: the king's step or Blink onto the hill wins at once
       if (hill && HILLD[to] === 0 && (kind === K_MOVE || kind === K_BLINK) && (bd[from] & 7) === 6) { SB[i] = 29000000; continue; }
+      // Atomic: a normal capture next to the other king blows it up (unless it takes the mover's own too)
+      if (atomic && kind === K_MOVE && cheb(to, ksq[side ^ 1]) === 1 && (bd[to] !== 0 || flagOf(m) === F_EP)) { SB[i] = 29000000; continue; }
       if (kind === K_MOVE) {
         v = flagOf(m) === F_EP ? 1 : (bd[to] & 7);
         if (v) sc = 20000000 + VAL[v] * 16 - (bd[from] & 7) + (promo === 5 ? 8000 : 0);
@@ -1271,23 +1360,23 @@ function PowerChess() {
   function qsearch(alpha, beta, pl, qd) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
-    // King of the hill and Three-check: the side that has just acted has won, or the side to move wins now (its king onto
-    // the hill, or its third check)
-    if (hill || check3) {
+    // King of the hill, Three-check and Atomic: the side that has just acted has won, or the side to move wins now (its
+    // king onto the hill, its third check, or a blast that takes the other king)
+    if (hill || check3 || atomic) {
       if (optionWon()) return -MATE + pl;
-      if ((hill && hillReach()) || (check3 && chk[side] >= 2 && checkReach())) return MATE - pl - 1;
+      if ((hill && hillReach()) || (check3 && chk[side] >= 2 && checkReach()) || (atomic && blastReach())) return MATE - pl - 1;
     }
     var stand = evaluate();
     if (stand >= beta || pl >= MAXPLY - 4) return stand;
     if (stand > alpha) alpha = stand;
-    var us = side, start = msp, end = gen(start, G_POW | G_CAPS | (qd < QFIRST ? G_QFIRST : 0));
+    var start = msp, end = gen(start, G_POW | G_CAPS | (qd < QFIRST ? G_QFIRST : 0));
     msp = end;
     scoreMoves(start, end, 0, pl);
     var best = stand;
     for (var i = start; i < end; i++) {
       var m = pick(i, end);
       make(m);
-      if (attacked(ksq[us], side)) { unmake(); continue; }
+      if (moverExposed()) { unmake(); continue; }
       var sc = -qsearch(-beta, -alpha, pl + 1, qd + 1);
       unmake();
       if (stopS) { msp = start; return 0; }
@@ -1303,9 +1392,9 @@ function PowerChess() {
   function search(depth, alpha, beta, pl) {
     if ((++nodes & 1023) === 0 && Date.now() >= deadline) stopS = true;
     if (stopS) return 0;
-    if ((hill || check3) && optionWon()) return -MATE + pl;   // the side that has just acted won by the hill or a third check
-    var us = side, them = us ^ 1;
-    var inChk = attacked(ksq[us], them);
+    // the side that has just acted won by the hill, a third check or a blast that took the other king
+    if ((hill || check3 || atomic) && optionWon()) return -MATE + pl;
+    var inChk = checked(side);
     if (inChk && pl < MAXPLY - 8) depth++;
     // repetition inside the search line: no rule ends the game, but such a cycle can only end in a
     // 50-move draw, so score it as a draw (lets the side ahead avoid perpetual-check loops)
@@ -1346,7 +1435,7 @@ function PowerChess() {
       var m = pick(i, end);
       var quiet = isQuiet(m);
       make(m);
-      if (attacked(ksq[us], side)) { unmake(); continue; }
+      if (moverExposed()) { unmake(); continue; }
       legal++;
       var sc;
       if (legal === 1) sc = -search(depth - 1, -beta, -alpha, pl + 1);
@@ -1512,24 +1601,24 @@ function PowerChess() {
   var FWK = new Int32Array(16);                         // per ply from the root: the last refutation / win found there
   var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline
 
-  // the side to move has lost: the other side won by the hill or its third check, or the side to move has no legal action
-  // (mobile() is exact only when not in check)
-  function noAction() { return optionWon() || (attacked(ksq[side], side ^ 1) ? !hasLegal() : !mobile()); }
+  // the side to move has lost: the other side won by a blast, the hill or its third check, or the side to move has no
+  // legal action (mobile() is exact only when not in check)
+  function noAction() { return optionWon() || (checked(side) ? !hasLegal() : !mobile()); }
   function drawn() { return half >= 100 || insufficient(); }
-  // the loaded position is over: won by the hill or a third check, no legal action, or a draw
+  // the loaded position is over: won by a blast, the hill or a third check, no legal action, or a draw
   function fwOver() { return optionOver() || !hasLegal() || drawn(); }
 
   // the attacker to move with k actions left: does one of them force the win?
   function fwAtt(k, pl) {
     if ((++fwNodes & 255) === 0 && Date.now() > fwStop) fwAbort = true;
     if (fwAbort) return false;
-    var start = msp, end = gen(start, G_POW), us = side, kil = FWK[pl], ok = false, i, m = 0;
+    var start = msp, end = gen(start, G_POW), kil = FWK[pl], ok = false, i, m = 0;
     msp = end;
     if (kil) for (i = start; i < end; i++) if (MB[i] === kil) { MB[i] = MB[start]; MB[start] = kil; break; }
     for (i = start; i < end && !ok; i++) {
       m = MB[i];
       make(m);
-      if (!attacked(ksq[us], side)) ok = fwAfter(k - 1, pl + 1);
+      if (!moverExposed()) ok = fwAfter(k - 1, pl + 1);
       unmake();
     }
     msp = start;
@@ -1547,12 +1636,12 @@ function PowerChess() {
   // the defender to move, the attacker k actions after it: true iff every reply loses. Replies that refute fast come
   // first: the last refutation at this ply, then checks, then captures (and Convert, Revive, promotions).
   function fwDef(k, pl) {
-    var start = msp, end = gen(start, G_POW), us = side, kil = FWK[pl], ok = true, i, m, q;
+    var start = msp, end = gen(start, G_POW), kil = FWK[pl], ok = true, i, m, q;
     msp = end;
     for (i = start; i < end; i++) {
       m = MB[i]; q = isQuiet(m);
       make(m);
-      SB[i] = attacked(ksq[us], side) ? -1 : m === kil ? 8 : (attacked(ksq[side], us) ? 4 : 0) + (q ? 0 : 2);
+      SB[i] = moverExposed() ? -1 : m === kil ? 8 : (checked(side) ? 4 : 0) + (q ? 0 : 2);
       unmake();
     }
     for (i = start; i < end; i++) {
@@ -1709,14 +1798,14 @@ function PowerChess() {
     return r * 8 + f;
   }
 
-  // newGame(opts?): opts = { surge, shuffle, seed, pw, hill, check3, clock: null | {base, inc} } (MODES.md A-E, I, J). No
-  // opts: the standard game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or
+  // newGame(opts?): opts = { surge, shuffle, seed, pw, hill, check3, atomic, clock: null | {base, inc} } (MODES.md A-E,
+  // I-K). No opts: the standard game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or
   // {P: 'sidestep', ...}. With check3 the state counts the checks each side gives (chk).
   function newGame(opts) {
     var pwIn = opts && opts.pw !== undefined && opts.pw !== null ? opts.pw : null;
     if (pwIn !== null && (typeof pwIn !== 'object' || Array.isArray(pwIn))) throw new Error('PowerChess: bad pw');
     var opt = normOpt(opts && {
-      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock, hill: opts.hill, check3: opts.check3,
+      surge: opts.surge, shuffle: opts.shuffle, clock: opts.clock, hill: opts.hill, check3: opts.check3, atomic: opts.atomic,
       pw: pwIn ? { w: pwLetters(pwIn.w), b: pwLetters(pwIn.b) } : null
     });
     var back = STD_BACK;
@@ -1773,9 +1862,15 @@ function PowerChess() {
     var act = toAction(m);
     var mover = side;
     make(m);
-    var cap = U_CAP[usp - 1];
+    var k = usp - 1, cap = U_CAP[k], x, q;
     var caps = { w: (st.caps && st.caps.w) || '', b: (st.caps && st.caps.b) || '' };
     if (cap) { if (mover === 0) caps.w += PCH.charAt(cap); else caps.b += PCH.charAt(cap); }
+    // Atomic: each piece the blast took (the capturing piece first, then from a1 to h8) is lost by its side: it joins the
+    // other side's captures, kings never
+    for (x = k * 9; x < k * 9 + U_XN[k]; x++) {
+      q = U_XP[x];
+      if ((q & 7) !== 6) { if (q < 8) caps.b += PCH.charAt(q); else caps.w += PCH.charAt(q); }
+    }
     if (act.t === 'revive') {
       // the piece is back on the board, so it leaves the opponent's captures
       var ck = mover === 0 ? 'b' : 'w', ch = mover === 0 ? act.piece : act.piece.toLowerCase(), ci = caps[ck].lastIndexOf(ch);
@@ -1787,13 +1882,15 @@ function PowerChess() {
   function inCheck(st, s) {
     load(st);
     var who = s === undefined || s === null ? side : (s === 'b' || s === 1 ? 1 : 0);
-    return attacked(ksq[who], who ^ 1);
+    return checked(who);
   }
 
   function status(st) {
     load(st);
-    var check = attacked(ksq[side], side ^ 1);
+    var check = checked(side);
     if (st.end) return { over: true, result: st.end.result, reason: st.end.reason === 'time' ? 'time' : 'resign', check: check };
+    // Atomic: a blast took the side to move's king, before anything else
+    if (atomic && kgone) return { over: true, result: kgone & 1 ? '0-1' : '1-0', reason: 'explosion', check: false };
     // King of the hill: a king on it has won for its side (it got there by its own action), before anything else
     if (hill && (HILLD[ksq[0]] === 0 || HILLD[ksq[1]] === 0)) {
       return { over: true, result: HILLD[ksq[0]] === 0 ? '1-0' : '0-1', reason: 'hill', check: check };
@@ -1955,11 +2052,11 @@ function PowerChess() {
     } else if (!isInt(a.target, 0, 63)) return false;
     return true;
   }
-  // state.opt: booleans surge / shuffle / hill / check3, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b} of 6 A/B
-  // letters each; nothing else
+  // state.opt: booleans surge / shuffle / hill / check3 / atomic, clock null or {base: 1..36000 s, inc: 0..600 s}, pw {w, b}
+  // of 6 A/B letters each; nothing else
   function validOpt(o) {
     if (typeof o !== 'object' || Array.isArray(o)) return false;
-    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'hill', 'check3', 'pw'].indexOf(k) < 0) return false;
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && ['surge', 'shuffle', 'clock', 'hill', 'check3', 'atomic', 'pw'].indexOf(k) < 0) return false;
     if (o.pw !== undefined && o.pw !== null) {
       if (typeof o.pw !== 'object' || Array.isArray(o.pw)) return false;
       for (k in o.pw) if (Object.prototype.hasOwnProperty.call(o.pw, k) && k !== 'w' && k !== 'b') return false;
@@ -1969,6 +2066,7 @@ function PowerChess() {
     if (o.shuffle !== undefined && typeof o.shuffle !== 'boolean') return false;
     if (o.hill !== undefined && typeof o.hill !== 'boolean') return false;
     if (o.check3 !== undefined && typeof o.check3 !== 'boolean') return false;
+    if (o.atomic !== undefined && typeof o.atomic !== 'boolean') return false;
     if (o.clock !== undefined && o.clock !== null &&
       (typeof o.clock !== 'object' || !isInt(o.clock.base, 1, 36000) || !isInt(o.clock.inc, 0, 600))) return false;
     return true;
@@ -1977,7 +2075,9 @@ function PowerChess() {
     if (!o || typeof o !== 'object') return false;
     if (typeof o.b !== 'string' || o.b.length !== 64 || !/^[.PNBRQKpnbrqk]{64}$/.test(o.b)) return false;
     var wk = o.b.split('K').length - 1, bk = o.b.split('k').length - 1;
-    if (wk !== 1 || bk !== 1) return false;
+    if (wk > 1 || bk > 1) return false;
+    // Atomic: a finished game lacks the king the last action blew up, the side to move's
+    if (wk + bk < 2 && !(wk + bk === 1 && o.opt && o.opt.atomic === true && (o.turn === 'w' ? wk : bk) === 0)) return false;
     if (/[Pp]/.test(o.b.slice(0, 8)) || /[Pp]/.test(o.b.slice(56))) return false;
     if (o.turn !== 'w' && o.turn !== 'b') return false;
     if (!o.pw || !isInt(o.pw.w, 0, MAXP) || !isInt(o.pw.b, 0, MAXP)) return false;
