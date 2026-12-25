@@ -1,8 +1,8 @@
-// The opening titles (SPEC §3) through the real page: a new tab opens on them and they run the studio, References,
-// Acknowledgements and the title, then end by themselves; the ways to end them sooner, none of which reaches the board; a
-// reload, ?intro=off and storage the page can't use go straight to the board; Credits plays them again and takes the focus
-// back; the credit lines only some pages show; every slide on phones, short screens and at 200% zoom; without motion; a tap;
-// forced colours (Chromium only). Screenshots go to shots/intro-*.png.
+// The opening titles (SPEC §3) through the real page: the web page opens on the board, and Credits plays them and takes the
+// focus back; the desktop version (?shell=desktop) opens on them and they run the studio, References, Acknowledgements and
+// the title, then end by themselves; the ways to end them sooner, none of which reaches the board; a reload, ?intro=off and
+// storage the page can't use go straight to the board; the credit lines only some pages show; every slide on phones, short
+// screens and at 200% zoom; without motion; a tap; forced colours (Chromium only). Screenshots go to shots/intro-*.png.
 // Run: node tests/intro-page.js   (PW_BROWSER=chromium|firefox|webkit; exits non-zero on any failure)
 'use strict';
 const { launch, NAME } = require('./browser');
@@ -13,6 +13,7 @@ const { pathToFileURL } = require('url');
 
 const FILE = path.resolve(__dirname, '../index.html');
 const URL = pathToFileURL(FILE).href;
+const DESK = URL + '?shell=desktop'; // the desktop version's page, which opens on the titles
 const SHOTS = path.resolve(__dirname, '../shots', NAME === 'chromium' ? '' : NAME); // other browsers keep their own shots
 fs.mkdirSync(SHOTS, { recursive: true });
 const STUB = () => { window.claude = { use: async () => null }; };
@@ -40,7 +41,7 @@ async function context(browser, o = {}) {
   for (const s of o.init || []) await ctx.addInitScript({ content: s });
   return ctx;
 }
-// A new tab, whose sessionStorage is its own, so it plays the titles. `clock` holds the page's timers for clock.runFor.
+// A new tab, whose sessionStorage is its own, so the desktop version's page plays the titles. `clock` holds the page's timers for clock.runFor.
 async function open(ctx, tag, url, clock) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
@@ -77,9 +78,21 @@ async function plays(page) {
 (async () => {
   const browser = await launch();
   try {
-    await step('A new tab opens on the titles, which run to the board by themselves (1280x800)', async () => {
+    await step('The web page opens on the board, on a phone too', async () => {
+      for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 664 }]) {
+        const ctx = await context(browser, { viewport });
+        const p = await open(ctx, 'web' + viewport.width);
+        check(viewport.width + ': no titles in a new tab, nothing inert, nothing focused', !(await playing(p)) && (await shown(p)) === 'none' &&
+          (await inert(p)).every((x) => !x) && (await focusedId(p)) === 'body', [await shown(p), await inert(p), await focusedId(p)]);
+        check(viewport.width + ': the board plays at once: e2-e4', await plays(p), await label(p, 'e4'));
+        check(viewport.width + ': a file:// page credits neither the relay\'s brokers nor the desktop version', await p.evaluate(() => document.getElementById('intro-relay').hidden && document.getElementById('intro-desktop').hidden));
+        await ctx.close();
+      }
+    });
+
+    await step('The desktop version opens on the titles, which run to the board by themselves (1280x800)', async () => {
       const ctx = await context(browser);
-      const page = await open(ctx, 'run');
+      const page = await open(ctx, 'run', DESK);
       const t0 = Date.now();
       check('they cover the whole page', await page.evaluate(() => {
         const el = document.getElementById('intro'), r = el.getBoundingClientRect(), root = document.documentElement;
@@ -92,7 +105,6 @@ async function plays(page) {
       check('the studio first', (await shown(page)) === 'studio', await shown(page));
       const mark = await page.evaluate(() => { const s = document.querySelector('.it-tts'), r = s.getBoundingClientRect(); return { role: s.getAttribute('role'), name: s.getAttribute('aria-label'), w: r.width, h: r.height }; });
       check('its wordmark is an image named Two Turtles Studio, 5 screen pixels to each of its own', mark.role === 'img' && mark.name === 'Two Turtles Studio' && mark.w === 730 && mark.h === 130, mark);
-      check('a file:// page credits neither the relay\'s brokers nor the desktop version', await page.evaluate(() => document.getElementById('intro-relay').hidden && document.getElementById('intro-desktop').hidden));
       const seen = [['studio', 0]];
       while (Date.now() - t0 < 26000) {
         const s = await shown(page);
@@ -108,8 +120,8 @@ async function plays(page) {
       await page.reload();
       await page.waitForSelector('#sq-e2');
       check('a reload goes straight to the board, with the game', !(await playing(page)) && /white pawn/.test(await label(page, 'e4')), await label(page, 'e4'));
-      const other = await open(ctx, 'other');
-      check('another tab plays them again', await playing(other));
+      const other = await open(ctx, 'other', DESK);
+      check('another window plays them again', await playing(other));
       await ctx.close();
     });
 
@@ -123,31 +135,29 @@ async function plays(page) {
         ['a click on Skip', (p) => p.click('#intro-skip')],
         ['a click on the board under them', async (p) => { const [x, y] = await centre(p, 'e2'); await p.mouse.click(x, y); }],
       ]) {
-        const p = await open(ctx, how);
+        const p = await open(ctx, how, DESK);
         await act(p);
         check(how + ' ends them', await gone(p), await shown(p));
         check(how + ': nothing has the focus, nothing is picked up, the page hasn\'t scrolled',
           (await focusedId(p)) === 'body' && await untouched(p) && await p.evaluate(() => scrollY === 0), [await focusedId(p), await label(p, 'e2')]);
         await p.close();
       }
-      const held = await open(ctx, 'held');
+      const held = await open(ctx, 'held', DESK);
       await held.keyboard.down('Escape');
       await held.waitForTimeout(200);
       check('a key held down: they play on until it comes up', (await shown(held)) === 'studio');
       await held.keyboard.up('Escape');
       check('…and then they end', await gone(held));
       await held.close();
-      const keep = await open(ctx, 'keep');
+      const keep = await open(ctx, 'keep', DESK);
       for (const k of ['Tab', 'Shift+Tab', 'Shift', 'Control+c']) await keep.keyboard.press(k);
       check('Tab, Shift+Tab, Shift alone and a shortcut leave them playing, with the focus on Skip', (await shown(keep)) === 'studio' && (await focusedId(keep)) === 'intro-skip', [await shown(keep), await focusedId(keep)]);
       await ctx.close();
     });
 
-    await step('Credits in the footer plays them again and takes the focus back', async () => {
+    await step('Credits in the footer plays them and takes the focus back', async () => {
       const ctx = await context(browser);
       const p = await open(ctx, 'credits');
-      await p.keyboard.press('Escape');
-      await gone(p);
       await p.focus('#btn-credits');
       await p.keyboard.press('Enter');
       check('Enter on Credits plays them from the studio, Skip focused, the page inert', (await shown(p)) === 'studio' && (await focusedId(p)) === 'intro-skip' && (await inert(p)).every(Boolean), [await shown(p), await focusedId(p)]);
@@ -166,11 +176,11 @@ async function plays(page) {
 
     await step('Straight to the board: ?intro=off, and storage the page can\'t use', async () => {
       const ctx = await context(browser);
-      const p = await open(ctx, 'off', URL + '?intro=off');
-      check('?intro=off: no titles', !(await playing(p)) && await p.evaluate(() => getComputedStyle(document.getElementById('intro')).display === 'none'));
+      const p = await open(ctx, 'off', DESK + '&intro=off');
+      check('?shell=desktop&intro=off: no titles', !(await playing(p)) && await p.evaluate(() => getComputedStyle(document.getElementById('intro')).display === 'none'));
       await ctx.close();
       const blocked = await context(browser, { init: [BLOCK_STORAGE] });
-      const q = await open(blocked, 'blocked');
+      const q = await open(blocked, 'blocked', DESK);
       check('storage blocked: no titles, which would otherwise play at every reload', !(await playing(q)));
       check('and the board plays', await plays(q), await label(q, 'e4'));
       await blocked.close();
@@ -178,7 +188,7 @@ async function plays(page) {
 
     await step('The credit lines only some pages show', async () => {
       const ctx = await context(browser);
-      const d = await open(ctx, 'desktop', URL + '?shell=desktop');
+      const d = await open(ctx, 'desktop', DESK);
       check('the desktop version (?shell=desktop over file://) credits Electron and steamworks.js, not the brokers',
         await d.evaluate(() => !document.getElementById('intro-desktop').hidden && document.getElementById('intro-relay').hidden));
       await ctx.close();
@@ -187,7 +197,10 @@ async function plays(page) {
       try {
         const web = await context(browser, { stub: false });
         const w = await open(web, 'http', 'http://127.0.0.1:' + server.address().port + '/');
-        check('a page served over http without Claude plays them and credits the relay\'s brokers, not the desktop version',
+        check('a page served over http opens on the board, with ?shell=desktop too', !(await playing(w)) &&
+          !(await playing(await open(web, 'http-shell', w.url() + '?shell=desktop'))));
+        await w.click('#btn-credits');
+        check('without Claude, its Credits name the relay\'s brokers, not the desktop version',
           await playing(w) && await w.evaluate(() => !document.getElementById('intro-relay').hidden && document.getElementById('intro-desktop').hidden));
         await web.close();
       } finally {
@@ -199,7 +212,7 @@ async function plays(page) {
     await step('Every slide on phones, short screens and at 200% zoom', async () => {
       for (const [w, h, dsf] of [[360, 740, 1], [390, 844, 1], [640, 360, 1], [844, 390, 1], [1280, 800, 1], [640, 400, 2], [1600, 1000, 1]]) {
         const ctx = await context(browser, { viewport: { width: w, height: h }, dsf, reducedMotion: 'reduce' });
-        const p = await open(ctx, w + 'x' + h, URL + '?shell=desktop', true); // the desktop version's acknowledgements are the longest
+        const p = await open(ctx, w + 'x' + h, DESK, true); // the desktop version's acknowledgements are the longest
         await p.evaluate(() => document.fonts.ready);
         const size = w + 'x' + h + (dsf > 1 ? ' (1280x800 at 200%)' : '');
         for (let i = 0; i < ORDER.length; i++) {
@@ -229,7 +242,7 @@ async function plays(page) {
 
     await step('Without motion: the slides still change, and end at once', async () => {
       const ctx = await context(browser, { reducedMotion: 'reduce' });
-      const p = await open(ctx, 'still');
+      const p = await open(ctx, 'still', DESK);
       check('the studio, then References', (await shown(p)) === 'studio' &&
         await until(p, () => { const h = document.querySelector('#intro .it-slide.on h2'); return !!h && h.textContent === 'References'; }, null, MS[0] + 1500), await shown(p));
       const moving = await p.evaluate(() => document.getAnimations().length);
@@ -241,7 +254,7 @@ async function plays(page) {
 
     await step('A tap on a phone ends them, without reaching the board (390x844)', async () => {
       const ctx = await context(browser, { viewport: { width: 390, height: 844 }, hasTouch: true });
-      const p = await open(ctx, 'tap');
+      const p = await open(ctx, 'tap', DESK);
       const [x, y] = await centre(p, 'e2');
       await p.touchscreen.tap(x, y);
       check('a tap on the board under them ends them', await gone(p), await shown(p));
@@ -251,7 +264,7 @@ async function plays(page) {
 
     if (NAME === 'chromium') await step('Forced colours: the title in system colours, the wordmark and the crest in their own', async () => {
       const ctx = await context(browser, { forcedColors: 'active', reducedMotion: 'reduce' });
-      const p = await open(ctx, 'forced', URL, true);
+      const p = await open(ctx, 'forced', DESK, true);
       const mark = await p.evaluate(() => getComputedStyle(document.querySelector('.it-tts')).forcedColorAdjust);
       check('the studio\'s wordmark keeps its colours', mark === 'none', mark);
       await p.clock.runFor(MS[0] + MS[1] + MS[2]);

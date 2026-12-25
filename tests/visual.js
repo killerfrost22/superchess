@@ -1066,6 +1066,33 @@ function reportContrast(label, rows) {
     }
   });
 
+  await step('Stacked layouts: whose turn it is, the last move and Hint are on the first screen, also when a game ends', async () => {
+    // the bot's Leap with a capture: the longest line a move against the bot gives
+    const B0 = mk(['rnbqkbnr', 'ppp.pppp', '........', '...P....', '........', '........', 'PPPP.PPP', 'RNBQKBNR'], { turn: 'b', pw: { w: 1, b: 3 } });
+    const leap = E.actionsFrom(B0, sq('g8')).find((a) => a.t === 'leap' && a.to === sq('d5'));
+    const seed = saveData('bot', [B0, E.apply(B0, leap)]);
+    // the sizes a phone's browser leaves with its bars showing (iPhone 14, 15 and Pro Max, Pixel, small Androids), a tall
+    // phone, a chat's side pane and tablets upright
+    for (const [w, h] of [[360, 640], [390, 664], [393, 659], [430, 740], [412, 732], [360, 740], [390, 844], [500, 664], [720, 900], [768, 954], [820, 1106]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'turn' + w, seed });
+      const at = (ids) => page.evaluate((list) => list.map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { id, top: Math.round(q.top), bottom: Math.round(q.bottom), vh: innerHeight }; }), ids);
+      const seen = (list) => list.every((q) => q.bottom > q.top && q.top >= 0 && q.bottom <= q.vh);
+      const said = [await txt(page, '#st-msg'), await txt(page, '#st-sub')];
+      check(w + 'x' + h + ': the status line says whose turn it is and the bot\'s last move', said[0] === 'Your move' && said[1] === 'Medium bot played Leap Ng8–f6×d5', said);
+      const line = await at(['board', 'panel-bottom', 'st-msg', 'st-sub', 'btn-hint']);
+      check(w + 'x' + h + ': the board, your panel, the turn, the last move and Hint are all in view', seen(line), line);
+      const board = await page.evaluate(() => ({ w: document.getElementById('frame').getBoundingClientRect().width, vw: innerWidth }));
+      check(w + 'x' + h + ': the board keeps its size (>= 88% of a phone\'s width)', w > 440 ? board.w >= 370 : board.w >= 0.88 * board.vw, board);
+      await shot(page, 'ux-turn-' + w + 'x' + h);
+      await page.click('#btn-resign');
+      await page.click('#dc-ok');
+      await page.waitForFunction(() => document.activeElement.id === 'btn-again');
+      const end = await at(['board', 'st-msg', 'btn-again']);
+      check(w + 'x' + h + ': the game over, Play again has the focus and the page has not moved', seen(end) && await page.evaluate(() => scrollY === 0), end);
+      await ctx.close();
+    }
+  });
+
   await step('Stacked layouts: selecting a piece never moves the board, and its action shows without scrolling', async () => {
     // Safari's visible area on an iPhone SE, a small Android phone with the browser's bars showing, the smallest phone,
     // then phones and tablets upright, and phones on their side.
@@ -1225,20 +1252,24 @@ function reportContrast(label, rows) {
   await step('Legal-move dots and capture rings are visible on both square colours', async () => {
     // e4 pawn vs d5 pawn: from e4 there is a quiet move to e5 and a capture on d5; knight g1 dots on f3 (light) / h3 (light) / e2...
     const POS = mk(['....k...', '........', '........', '...p....', '....P...', '........', '........', '....K.N.'], { pw: { w: 0, b: 0 } });
+    // the d4 pawn can take a pawn on e5, a dark square; or, after e7-e5, on a dark square that also has the last move's tint
+    const DARK = mk(['....k...', '........', '........', '....p...', '...P....', '........', '........', '....K...'], { pw: { w: 0, b: 0 } });
+    const TINT0 = mk(['....k...', '....p...', '........', '........', '...P....', '........', '........', '....K...'], { pw: { w: 0, b: 0 }, turn: 'b' });
+    const TINT = E.apply(TINT0, E.actionsFrom(TINT0, sq('e7')).find((a) => a.t === 'move' && a.to === sq('e5')));
     for (const theme of ['light', 'dark']) {
       const { ctx, page } = await newPage(browser, Object.assign({ viewport: { width: 1280, height: 800 }, tag: 'dots' + theme, seed: saveData('local', [POS]) }, themeOpts(theme)));
       await installAudit(page);
-      const sample = async (sqName) => {
-        const box = await page.locator('#sq-' + sqName).boundingBox();
-        const buf = await page.screenshot({ clip: box, animations: 'disabled' });
-        return page.evaluate(async (b64) => {
+      const sample = async (sqName, on = page) => {
+        const box = await on.locator('#sq-' + sqName).boundingBox();
+        const buf = await on.screenshot({ clip: box, animations: 'disabled' });
+        return on.evaluate(async (b64) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
           const px = (fx, fy) => { const d = x.getImageData(Math.floor(img.width * fx), Math.floor(img.height * fy), 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: 1 }; };
           const A = window.__au;
-          const centre = px(0.5, 0.5), corner = px(0.06, 0.5), mid = px(0.27, 0.5), base = px(0.5, 0.97);
+          const centre = px(0.5, 0.5), corner = px(0.07, 0.5), edge = px(0.11, 0.5), mid = px(0.2, 0.5), base = px(0.5, 0.97);
           const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('');
-          return { dot: Math.round(A.ratio(centre, base) * 100) / 100, ring: Math.round(A.ratio(corner, mid) * 100) / 100, centre: hex(centre), corner: hex(corner), base: hex(base) };
+          return { dot: Math.round(A.ratio(centre, base) * 100) / 100, ring: Math.round(A.ratio(corner, mid) * 100) / 100, edge: Math.round(A.ratio(edge, mid) * 100) / 100, centre: hex(centre), corner: hex(corner), base: hex(base) };
         }, buf.toString('base64'));
       };
       await clickSq(page, 'g1');
@@ -1251,9 +1282,22 @@ function reportContrast(label, rows) {
       note(theme + ' move dot on light f3 ' + JSON.stringify(onLight) + ', on dark e5 ' + JSON.stringify(dotDark) + ', capture ring on light d5 ' + JSON.stringify(capLight));
       check(theme + ': move dot on a light square >= 3:1 against the square', onLight.dot >= 3, onLight);
       check(theme + ': move dot on a dark (walnut) square >= 3:1 against the square', dotDark.dot >= 3, dotDark);
+      check(theme + ': capture ring on a light square >= 3:1 against the square', capLight.ring >= 3, capLight);
       await page.locator('#frame').screenshot({ path: path.join(SHOTS, 'review-dots-' + theme + '.png') });
       void onDark;
       await ctx.close();
+      for (const [what, states] of [['a dark (walnut) square', [DARK]], ['a dark square with the last move\'s tint', [TINT0, TINT]]]) {
+        const d = await newPage(browser, Object.assign({ viewport: { width: 1280, height: 800 }, tag: 'ring' + theme, seed: saveData('local', states) }, themeOpts(theme)));
+        await installAudit(d.page);
+        await clickSq(d.page, 'd4');
+        await d.page.mouse.move(2, 2);
+        check(theme + ': d4 can take on e5', /\bcap\b/.test(await d.page.getAttribute('#sq-e5', 'class')));
+        const ring = await sample('e5', d.page);
+        note(theme + ' capture ring on ' + what + ' ' + JSON.stringify(ring));
+        check(theme + ': capture ring on ' + what + ' >= 3:1 against the square, by its cream or its dark edge', (states.length > 1 ? Math.max(ring.ring, ring.edge) : ring.ring) >= 3, ring);
+        await d.page.locator('#frame').screenshot({ path: path.join(SHOTS, 'review-ring-' + (states.length > 1 ? 'tint-' : 'dark-') + theme + '.png') });
+        await d.ctx.close();
+      }
     }
   });
 

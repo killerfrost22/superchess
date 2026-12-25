@@ -162,10 +162,22 @@ async function fullGame(o) {
   await openOnline(B);
   await B.fill('#opt-name', 'Bo');
   if (o.codeChecks) {
+    const inView = (sel) => B.evaluate((s) => {
+      const r = document.querySelector(s).getBoundingClientRect(), d = document.querySelector('#dlg-mode .dialog');
+      return d.scrollTop === 0 && r.height > 0 && r.top >= 0 && r.bottom <= d.getBoundingClientRect().bottom;
+    }, sel);
+    const size = B.viewportSize();
+    for (const [w, h, sel] of [[390, 664, '.on-box h3'], [390, 844, '#on-join']]) {
+      await B.setViewportSize({ width: w, height: h });
+      await B.evaluate(() => { document.querySelector('#dlg-mode .dialog').scrollTop = 0; });
+      check(L + ': ' + w + 'x' + h + ': Join a game comes first and needs no scrolling (' + sel + ')', (await txt(B, '.on-box h3')) === 'Join a game' && await inView(sel), await B.evaluate((s) => document.querySelector(s).getBoundingClientRect().toJSON(), sel));
+    }
+    if (size) await B.setViewportSize(size);
     await B.fill('#opt-code', '');
     await B.locator('#opt-code').pressSequentially('kx ql');
     check(L + ': code field uppercases and drops spaces as you type, keeps L', (await B.inputValue('#opt-code')) === 'KXQL', await B.inputValue('#opt-code'));
     check(L + ': typing L says "' + ILO + '"', (await txt(B, '#on-err')) === ILO, await txt(B, '#on-err'));
+    check(L + ': …in the Join box, under its button', await B.evaluate(() => document.getElementById('on-err').parentNode === document.getElementById('on-join').parentNode));
     await B.click('#on-join');
     check(L + ': Join with that code does not join', (await shown(B, '#on-form')) && (await modeLabel(B)) === 'Medium bot' && (await txt(B, '#on-err')) === ILO, await modeLabel(B));
     await B.fill('#opt-code', '');
@@ -432,6 +444,7 @@ async function connectTimeout() {
   await A.fill('#opt-name', 'Ada');
   await A.click('#on-create');
   check(L + ': "Connecting…" right away', /^Connecting…/.test((await pane(A)).wait), (await pane(A)).wait);
+  check(L + ': …under Create game, where the error will be too', await A.evaluate(() => ['on-wait', 'on-err'].every((id) => document.getElementById(id).parentNode === document.getElementById('on-create').parentNode)));
   await wait(8000);
   let p = await pane(A);
   check(L + ': still connecting at 8 s, no failure yet; the lines count seconds', /^Connecting…/.test(p.wait) && p.err === '' && /^connecting… [789]s$/.test(p.room) && /^connecting… [789]s$/.test(p.db), p);

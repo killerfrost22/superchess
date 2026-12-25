@@ -76,13 +76,13 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   Online seat keys are also kept per game code in `powerchess.seats` (localStorage), so a seat can be taken back with Join.
   The player's theme choice, if any, is `powerchess.theme` (localStorage). Solved and generated puzzles are
   `powerchess.puzzles` (localStorage). A timed game saves its clocks in `powerchess.v1` (`clock: {w, b, at}`).
-  A tab that has shown the opening titles is marked `powerchess.intro` (sessionStorage), so a reload skips them.
+  The desktop version marks that it has shown the opening titles in `powerchess.intro` (sessionStorage), so a reload skips them.
 - **Workers**: the bot, Hint, puzzles (`forcedWin`/`defence`) and Fresh puzzle (`makePuzzle`) each search in a Web Worker
   of their own, built from `PowerChess.toString()`, so none of them holds up another or touches the positions the bot's
   engine remembers. The message's `op` picks the call; each falls back to the main thread if its Worker fails.
-- **Opening titles**: a new tab opens on full-screen titles over the loading page: Two Turtles Studio's wordmark, References,
-  Acknowledgements, then the game's title. Any key, click or tap ends them, and Credits in the footer plays them again. The
-  query `intro=off` (the desktop app's `--no-intro`) leaves them out. SPEC.md §3 "Opening titles" has the rest.
+- **Opening titles**: Credits in the footer plays full-screen titles over the page: Two Turtles Studio's wordmark, References,
+  Acknowledgements, then the game's title. Any key, click or tap ends them. The web page opens straight on the
+  board; only the desktop version (`shell=desktop` over file://) opens on them, unless the query has `intro=off` (its `--no-intro`). SPEC.md §3 "Opening titles" has the rest.
 - **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It counts only when signed by a
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
@@ -143,7 +143,7 @@ The suites that `npm test` runs:
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
 | `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, also what a piece attacks by its power and a quiet reason after a check, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
-| `tests/intro-page.js` | The opening titles: a new tab plays them through to the board, every way to end them sooner (none reaches the board), a reload, `intro=off` and blocked storage going straight to the board, Credits playing them again, the credit lines only a relay page or the desktop version shows, every slide on phones, short screens and at 200% zoom, no motion, a tap, forced colours. |
+| `tests/intro-page.js` | The opening titles: the web page opening on the board, the desktop version's playing them through to the board, every way to end them sooner (none reaches the board), a reload, `intro=off` and blocked storage going straight to the board, Credits playing them, the credit lines only a relay page or the desktop version shows, every slide on phones, short screens and at 200% zoom, no motion, a tap, forced colours. |
 | `tests/modes-page.js` | Game options through the page: the options group, the header's summary, a shuffled start, Surge meters, clocks (display, increment, time-outs and the draw against a lone king, the bot's thinking counted, no Undo, pauses in dialogs, a reload with time passed, on Playwright's fake clock), the power draft (the panel, the bot's picks, passing the device, Their power, the draft powers' labels, effects and Solve), King of the hill (the switch, the frame, square names, the win, the bot taking the hill, Solve's reasons, no material draw, time-outs against a lone king, forced colours, phones), Three-check (the switch, the panels' check marks, "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones), Atomic (the switch, the blast preview and its words, a blast, a blown-up king and a reload after it, the bot's, a king that can't capture, Solve's reasons, forced colours, phones) and none of it online. |
 | `tests/puzzles-page.js` | The puzzles mode: the pane, starting a puzzle, a wrong move taken back, a winning line through the defence, Hint and Show solution, Retry and Next, reloads, Fresh puzzle (its real search, and giving up), 360 px in both themes. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
@@ -165,7 +165,7 @@ How the browser tests work:
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
   `__mock.injectHere(id, presence)` / `__mock.removeHere(id)` add or drop a peer that only that page sees.
 - Every context opens its tabs as ones that have shown the opening titles (`SEEN_INTRO` from `tests/browser.js`), so each
-  test meets the board at once. Only `intro-page.js` plays them; the desktop tests launch the app with `--no-intro`, except
+  test meets the board at once, with `?shell=desktop` too. Only `intro-page.js` plays them; the desktop tests launch the app with `--no-intro`, except
   their opening-titles check. `SEEN_INTRO` answers the page's read of the mark rather than writing sessionStorage: an init
   script that writes sessionStorage made Chromium on CI's Linux runners drop some of a tab's later writes, so reloads in the
   online and release suites restored older games.
