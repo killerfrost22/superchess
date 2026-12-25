@@ -212,6 +212,16 @@ test('decode rejects malformed options and end reasons', () => {
   assert.strictEqual(api.encode(api.decode(Object.assign({}, base, { opt: { surge: false, shuffle: false, clock: null } }))), V3_START);
 });
 
+test('newGame: a clock decode would refuse throws; none, or an off one, means no clock', () => {
+  for (const clock of [{ base: 300 }, { base: 0, inc: 0 }, { base: 300.5, inc: 2 }, { base: '300', inc: 3 }, { base: 36001, inc: 0 },
+    { base: 300, inc: 601 }, [300, 3], 300, 'fast']) {
+    assert.throws(() => api.newGame({ clock }), /invalid clock/, JSON.stringify(clock));
+  }
+  for (const clock of [null, undefined, false, 0]) assert.strictEqual(api.encode(api.newGame({ clock })), V3_START, String(clock));
+  const g = api.newGame({ clock: { base: 36000, inc: 600 } });
+  assert.deepStrictEqual(api.decode(api.encode(g)).opt.clock, { base: 36000, inc: 600 });
+});
+
 test('options round-trip, stay small and are fresh copies', () => {
   const g = api.newGame({ surge: true, shuffle: true, seed: 9, clock: { base: 600, inc: 5 } });
   const e = api.encode(g);

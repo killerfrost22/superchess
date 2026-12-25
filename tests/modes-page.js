@@ -9,7 +9,7 @@
 // Time is Playwright's fake clock (page.clock), so the clock checks are exact.
 // Run: node tests/modes-page.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -42,6 +42,7 @@ function saveData(mode, states, extra) {
 // o: { mode, states, extra (more save fields), viewport, theme, fake (pause the page's clock at T0 + 10 s after loading) }
 async function open(browser, o) {
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.addInitScript(STUB);
   if (o.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
@@ -376,21 +377,23 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
-  await step('The clock stops while a dialog or the promotion picker is open', async () => {
+  await step('The clock stops while a dialog, the opening titles or the promotion picker is open', async () => {
     const promo = timed('8/4P2k/8/8/8/8/8/4K3 w - - 0 5', { base: 300, inc: 3 }); // move 5: a game in progress, so New game asks
     const { ctx, page } = await open(browser, { fake: true, mode: 'local', states: [promo], extra: { clock: { w: 60000, b: 60000, at: T0 + 10000 } }, tag: 'pause' });
     check('White has 1:00', (await clockOf(page, 'w')).t === '1:00');
-    for (const [what, openIt] of [
-      ['the resign confirm', async () => { await page.click('#btn-resign'); }],
-      ['the new-game confirm', async () => { await page.click('#btn-new'); }],
-      ['the mode dialog', async () => { await page.click('#btn-mode'); }]
+    for (const [what, openIt, ms] of [
+      ['the resign confirm', async () => { await page.click('#btn-resign'); }, 30000],
+      ['the new-game confirm', async () => { await page.click('#btn-new'); }, 30000],
+      ['the mode dialog', async () => { await page.click('#btn-mode'); }, 30000],
+      // Credits plays the opening titles again; they end by themselves after 19 s
+      ['the opening titles', async () => { await page.click('#btn-credits'); }, 15000]
     ]) {
       const before = await clockOf(page, 'w');
       await openIt();
-      await page.clock.runFor(30000);
+      await page.clock.runFor(ms);
       const during = await clockOf(page, 'w');
       await page.keyboard.press('Escape');
-      check(what + ': 30 s pass with no time off White\'s clock', during.t === before.t, [before.t, during.t]);
+      check(what + ': ' + ms / 1000 + ' s pass with no time off White\'s clock', during.t === before.t, [before.t, during.t]);
       await page.clock.runFor(1000);
       check(what + ': closed, the clock runs on', (await clockOf(page, 'w')).t !== before.t, (await clockOf(page, 'w')).t);
     }
@@ -401,7 +404,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     check('the promotion picker: no time passes', (await clockOf(page, 'w')).t === before, [(await clockOf(page, 'w')).t, before]);
     await page.click('#promo-Q');
     const c = (await saved(page)).clock;
-    check('promoted: White lost only the 3 s the dialogs were closed, then got the 3 s increment', c.w === 60000 && c.b === 60000, c);
+    check('promoted: White lost only the 4 s the dialogs and titles were closed, then got the 3 s increment', c.w === 59000 && c.b === 60000, c);
     await ctx.close();
   });
 
@@ -555,6 +558,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await c2.close();
     // forced colours: the frame is drawn in system colours
     const fc = await browser.newContext({ forcedColors: 'active', viewport: { width: 900, height: 900 } });
+    await fc.addInitScript(SEEN_INTRO);
     await fc.addInitScript(STUB);
     const p3 = await fc.newPage();
     await p3.goto(URL); await p3.waitForSelector('#sq-e2');
@@ -645,6 +649,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await c2.close();
     // forced colours: the marks keep their shapes in system colours
     const fc = await browser.newContext({ forcedColors: 'active', viewport: { width: 900, height: 900 } });
+    await fc.addInitScript(SEEN_INTRO);
     await fc.addInitScript(STUB);
     const p3 = await fc.newPage();
     await p3.goto(URL); await p3.waitForSelector('#sq-e2');
@@ -816,6 +821,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
     // reduced motion: no effects
     const rm = await browser.newContext({ reducedMotion: 'reduce' });
+    await rm.addInitScript(SEEN_INTRO);
     await rm.addInitScript(STUB);
     const p2 = await rm.newPage();
     await p2.goto(URL); await p2.waitForSelector('#sq-e2');

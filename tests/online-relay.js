@@ -6,6 +6,7 @@
    Usage: node tests/online-relay.js      ONLY=play,split to run some cases. Exit code 0 = all checks passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -42,7 +43,7 @@ const shown = (page, sel) => page.evaluate((s) => {
   return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? el.textContent.replace(/\s+/g, ' ').trim() : '';
 }, sel);
 const hostSaid = (code) => 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.';
-// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatFree: held and pending, the exact
+// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatInUse: held and pending, the exact
 // name). Polled from Node: waitForFunction doesn't wait for an async predicate's promise, which is always truthy.
 async function lockGone(page, name) {
   const t0 = Date.now();
@@ -185,6 +186,7 @@ const dialed = (brokers, who) => HOSTS.map((h) => brokers.get(h).dials[who] || 0
 let browser, base;
 async function relayContext(who, brokers, permissions) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, permissions: permissions || [] });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.routeWebSocket(/.*/, (ws) => {
     const b = brokers.get(new URL(ws.url()).host);
     if (b) b.attach(ws, who); else ws.close().catch(() => {});

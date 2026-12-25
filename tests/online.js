@@ -4,6 +4,7 @@
    Set ONLY=1,3 to run selected scenarios. SHOTS=1 writes screenshots to tests/shots/. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -178,6 +179,7 @@ let browser;
 async function newCtx(init, opts) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }, opts || {}));
   for (const s of [].concat(init || [])) await ctx.addInitScript({ content: s });
+  await ctx.addInitScript(SEEN_INTRO);
   return ctx;
 }
 async function pair(errs) {

@@ -4,7 +4,7 @@
 //      node tests/visual.js --quick    (skips the full-page screenshots)
 // Screenshots go to shots/review-*.png. Every check prints "ok" or "FAIL"; "note" lines are measurements only.
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -107,6 +107,7 @@ async function newPage(browser, o) {
     colorScheme: o.colorScheme || 'light', reducedMotion: o.reducedMotion || 'no-preference'
   });
   await ctx.addInitScript(() => { window.claude = { use: async () => null }; });
+  await ctx.addInitScript(SEEN_INTRO);
   if (o.theme === 'light' || o.theme === 'dark') {
     await ctx.addInitScript((t) => {
       const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };

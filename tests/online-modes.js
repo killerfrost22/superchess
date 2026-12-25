@@ -18,6 +18,7 @@ const { pathToFileURL } = require('url');
 const { subtle } = globalThis.crypto;
 const E = require('../engine.js')();
 const { MOCK_CLAUDE } = require('./mock-claude.js');
+const { SEEN_INTRO } = require('./browser');
 const { seat, signedPc, signedDoc, sigText, pageSeat, PROTO } = require('./seats');
 
 const PAGE = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href;
@@ -136,6 +137,7 @@ const contexts = [];
 async function context() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   contexts.push(ctx);
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.addInitScript({ content: MOCK_CLAUDE });
   await ctx.clock.install({ time: T0 }); // the pages' time: it flows, and the test jumps it forward
   return ctx;
@@ -703,6 +705,9 @@ async function security() {
   await part('a seat taken back', async (L) => {
     // 4b. a seat taken back through the ring, its friend locked: the friend's game must have the code's options
     const { A, code, pub, say } = await withGil({ clock: '3+2' }, L, errs, 'room=1');
+    // the ring has locked Gil; he leaves the room, so his game 1 isn't there to take when Ada comes back
+    check(L + ': the ring locks Gil', await until(A, (c) => { try { return !!JSON.parse(localStorage.getItem('powerchess.seats'))[c].opp; } catch (e) { return false; } }, code, 4000));
+    await A.evaluate(() => window.__mock.remove('gil'));
     await leaveAndBack(A, code);
     await say(await pub(startOf(code, 2, { surge: true, clock: { base: 180, inc: 2 } }), 0, { w: 180000, b: 180000 }, { g: 2, side: 'w' }));
     await wait(700);

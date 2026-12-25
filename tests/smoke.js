@@ -1,7 +1,7 @@
 // End-to-end smoke test for the built index.html (engine + UI together).
 // Run: node tests/smoke.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -74,6 +74,7 @@ const V1_SAVE = JSON.stringify(require('./fixtures/v1-save.json'));
 const errors = [];
 async function newPage(browser, opts) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: opts.reducedMotion || 'no-preference' });
+  await ctx.addInitScript(SEEN_INTRO);
   if (opts.stub !== false) await ctx.addInitScript(STUB);
   if (opts.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
@@ -335,6 +336,11 @@ async function contrastReport(page, selectors) {
     };
     await dragSq('g1', 'g4');
     check('mouse drag onto a non-target: no move, the knight stays selected', (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', await selectedSq(page));
+    // a drag of 8px or more is no click, even when it ends back on the piece's own square
+    const [kx, ky] = await centre('g1');
+    await page.mouse.move(kx - 10, ky); await page.mouse.down();
+    await page.mouse.move(kx + 10, ky, { steps: 4 }); await page.mouse.up();
+    check('a 20px drag of the selected knight back onto g1: it stays selected', (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', await selectedSq(page));
     await dragSq('g1', 'f3');
     check('mouse drag g1 to f3 plays Nf3', (await histLen(page)) === 4 && (await curState(page)).b[sq('f3')] === 'N', await histLen(page));
     await dragSq('b8', 'c6');
@@ -628,6 +634,38 @@ async function contrastReport(page, selectors) {
     check('log shows e8=N', /e8=N/.test(await text(page, '#moves')));
     check('picker closed', !(await visible(page, '#promo')));
     await checkScreenMatches(page, s, 'after promotion');
+    await ctx.close();
+  });
+
+  await step('Promotion picker opened just before the board turns (Flip board each turn)', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'promo-flip' });
+    const P = mk(['....k...', '........', '........', '........', '........', '........', '.p......', '....K..R'], { pw: { w: 0, b: 0 } });
+    await seed(page, saveData('local', [P], { flipEach: true }));
+    await clickSq(page, 'h1'); await clickSq(page, 'h2'); // White: Rh2, and the board turns 750 ms later
+    await clickSq(page, 'b2'); await clickSq(page, 'b1'); // Black at once: b1 opens the picker before the turn
+    await page.focus('#promo-N'); // a keyboard player moves on to the knight meanwhile
+    const turned = await page.waitForFunction(() => document.getElementById('board').dataset.orient === 'b', null, { timeout: 3000 }).then(() => true, () => false);
+    check('the board turned to Black with the picker open', turned && await visible(page, '#promo'));
+    // the picker sits next to its square: just above or just below it, across its column
+    const by = await page.evaluate(() => {
+      const r = document.getElementById('sq-b1').getBoundingClientRect(), c = document.getElementById('promo-card').getBoundingClientRect();
+      const gap = c.top >= r.bottom ? c.top - r.bottom : r.top - c.bottom;
+      return { gap: Math.round(gap), across: c.left < r.right && c.right > r.left };
+    });
+    check('the picker still sits by b1 after the turn', by.gap >= 0 && by.gap <= 12 && by.across, by);
+    check('focus stays on the knight', await page.evaluate(() => document.activeElement && document.activeElement.id === 'promo-N'));
+    await ctx.close();
+  });
+
+  await step('A flash from one game doesn\'t show in the next', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'flash-new' });
+    // a bot whose Worker never answers keeps thinking over its first move (until its time-out), however fast the machine
+    await ctx.addInitScript(() => { window.Worker = class { postMessage() {} terminate() {} }; });
+    await seed(page, saveData('bot', [E.newGame()], { diff: 'hard', human: 'b', sideChoice: 'b' }));
+    await clickSq(page, 'e2'); // while the bot thinks over its first move
+    check('a click while the bot thinks: "Wait — the bot is thinking"', (await text(page, '#st-msg')) === 'Wait — the bot is thinking', await text(page, '#st-msg'));
+    await page.click('#btn-mode'); await page.click('#mo-local'); await page.click('#start-local');
+    check('a new two-player game reads "White to move" at once', (await text(page, '#st-msg')) === 'White to move', await text(page, '#st-msg'));
     await ctx.close();
   });
 
@@ -1024,6 +1062,7 @@ async function contrastReport(page, selectors) {
     // no data-theme: dark by default, even on a system set to light
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_INTRO);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push('default pageerror: ' + e.message));
     await page.goto(URL); await page.waitForSelector('#sq-e2');
@@ -1039,6 +1078,7 @@ async function contrastReport(page, selectors) {
     const LIGHT = 'rgb(251, 247, 242)', DARK = 'rgb(20, 10, 13)';
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
     await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_INTRO);
     // the scheme on <html> when <body> first exists: a saved choice must be there before anything paints
     await ctx.addInitScript(() => {
       new MutationObserver((r, mo) => { if (document.body) { window.__schemeAtBody = document.documentElement.dataset.scheme || ''; mo.disconnect(); } }).observe(document, { childList: true, subtree: true });

@@ -12,6 +12,7 @@
    Usage: node tests/review-online.js        ONLY=guestfirst,hostreload  to run some cases.  Exit 0 = every check passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
@@ -337,6 +338,7 @@ async function friend(tag, cfg, errs, query, blockStorage) {
   contexts.push(ctx);
   if (blockStorage) await ctx.addInitScript({ content: "for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } });" });
   await ctx.addInitScript({ content: PAGE_MOCK });
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.exposeBinding('__hub', (src, m) => hub.handle(src.page, m));
   const page = await tab(ctx, tag, cfg, errs, query);
   return { ctx, page, url: PAGE + (query ? '?' + query : '') };
@@ -1524,6 +1526,185 @@ async function reloadSaved() {
   await closeAll();
 }
 
+/* 25. New game before anyone has moved: the new game has the board the other page already holds, and it still takes it (a
+   higher g), on the side opposite the sender's, over each transport */
+async function newGameAtStart() {
+  for (const [name, cfg] of [['room+db', { room: true, db: true }], ['db only', { db: true }], ['room only', { room: true }]]) {
+    const L = 'New game at the start (' + name + ')';
+    const errs = [];
+    const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+    await startPair(A, B, L);
+    await closeDlg(A.page);
+    await A.page.click('#btn-new'); await A.page.click('#dc-ok');
+    check(L + ': Ada plays Black in the new game', await until(A.page, () => document.getElementById('panel-bottom').dataset.side === 'b', null, 4000), await bottomSide(A.page));
+    check(L + ': Bo takes it as White, his move', await until(B.page, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
+      document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(B.page));
+    const games = await Promise.all([A.page, B.page].map((p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.g)));
+    check(L + ': both pages are in game 2', games.join() === '2,2', games);
+    await mv(B.page, A.page, E.newGame(), 'move', 'e2', 'e4', L);
+    await noErrors(errs, [A.page, B.page], L);
+    await closeAll();
+  }
+}
+
+/* 26. Bo joins through the saved game while Ada's tab is away; Mallory, whose page was in the live room first, is then told
+   the game has two players. Ada's tab comes back: it plays Bo, whose signed update locked her key, not the first guest the
+   live room lists, and Mallory only watches */
+async function reloadViewer() {
+  const L = 'host back, a refused viewer in the room';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs);
+  const code = await create(A.page, 'Ada');
+  check(L + ': host created a code', /^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/.test(code || ''), code);
+  await closeDlg(A.page);
+  for (let i = 0; i < 50 && !hub.peek('games/' + code); i++) await wait(100);
+  await A.page.goto('about:blank');
+  const M = await friend('mallory', cfg, errs);
+  await openOnline(M.page);
+  const B = await friend('bo', cfg, errs);
+  await join(B.page, 'Bo', code);
+  check(L + ': Bo is seated from the saved game', await seated(B.page, 'Ada', 8000), await statusLine(B.page));
+  await M.page.fill('#opt-name', 'Mallory'); await M.page.fill('#opt-code', code); await M.page.click('#on-join');
+  const full = 'Game ' + code + ' already has two players';
+  check(L + ': Mallory is told the game has two players', await until(M.page, (m) => document.getElementById('st-msg').textContent === m, full, 6000), await statusLine(M.page));
+  await A.page.goto(A.url);
+  check(L + ': Ada\'s tab comes back playing Bo', await until(A.page, () => /^Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 8000), await statusLine(A.page));
+  await mv(A.page, B.page, E.newGame(), 'move', 'e2', 'e4', L);
+  check(L + ': Mallory still only watches', !((hub.presenceOf(M.page) || {}).pc || {}).side && (await stMsg(M.page)) === full, await statusLine(M.page));
+  await noErrors(errs, [A.page, B.page, M.page], L);
+  await closeAll();
+}
+
+/* 27. Bo plays Nc6 and resigns while Ada's tab is away: back, her page gets both in one update, and logs and saves both */
+async function moveResign() {
+  const L = 'move and resignation in one update';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+  await A.page.goto('about:blank');
+  exp = await mv(B.page, null, exp, 'move', 'b8', 'c6', L);
+  await B.page.click('#btn-resign'); await B.page.click('#dc-ok');
+  for (let i = 0; i < 50 && (hub.peek('games/' + code) || {}).s !== 5; i++) await wait(100);
+  await A.page.goto(A.url);
+  check(L + ': Ada is told Bo resigned', await until(A.page, () => /resigned/.test(document.getElementById('st-msg').textContent), null, 8000), await statusLine(A.page));
+  const log = await A.page.evaluate(() => [...document.querySelectorAll('#moves li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+  check(L + ': her log has Bo\'s last move, Nc6', log.some((r) => /Nc6/.test(r)), log);
+  const hist = await A.page.evaluate(() => JSON.parse(localStorage.getItem('powerchess.v1')).history);
+  check(L + ': her saved game has the position after Nc6, then the resignation', hist.length === 6 && E.decode(hist[4]).b === exp.b && !!E.decode(hist[5]).end, hist.length);
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
+/* 28. Two tabs of Ada's seat play different first moves at the same moment, and Bo takes one. Neither tab takes the other's,
+   and the saved game must not become a tug of war (Bo's page and the other tab writing over each other). The tab whose
+   move Bo didn't take gives way to its other tab's, and once the tab Bo follows closes, the game goes on in it */
+async function twinTabs() {
+  const L = 'two tabs of one seat act at once';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  await startPair(A, B, L);
+  const A2 = await tab(A.ctx, 'ada2', cfg, errs); // a new tab takes the last save: Ada's seat
+  await wait(2500);
+  for (const p of [A.page, A2]) hub.cfg(p, { roomLag: 1500, snapLag: 1500 }); // each tab hears of the other late
+  await clickMove(A.page, 'e2', 'e4');
+  await clickMove(A2, 'd2', 'd4');
+  await wait(3000);
+  for (const p of [A.page, A2]) hub.cfg(p, { roomLag: 0, snapLag: 0 });
+  await wait(1000);
+  let n0 = hub.writes.length;
+  await wait(3000);
+  check(L + ': the saved game settles', hub.writes.length - n0 < 4, hub.writes.slice(n0).map((w) => w.tag).join(','));
+  const g0 = E.newGame(), e4 = E.apply(g0, act(g0, 'move', 'e2', 'e4')), d4 = E.apply(g0, act(g0, 'move', 'd2', 'd4'));
+  const bb = await boardOf(B.page);
+  check(L + ': Bo took one of the two moves', bb === e4.b || bb === d4.b, bb);
+  const [kept, gave, first, lost] = bb === e4.b ? [A.page, A2, e4, 'd4'] : [A2, A.page, d4, 'e4'];
+  check(L + ': the other tab takes that move too', await waitBoard(gave, first.b, 6000), await boardOf(gave));
+  const sub = await stSub(gave);
+  check(L + ': and says its own move gave way', sub.startsWith('Your ' + lost + ' wasn\'t played — your other tab acted first'), sub);
+  await kept.close();
+  n0 = hub.writes.length;
+  await wait(3000);
+  check(L + ': the saved game stays settled with one tab left', hub.writes.length - n0 < 4, hub.writes.slice(n0).map((w) => w.tag).join(','));
+  const e5 = E.apply(first, act(first, 'move', 'e7', 'e5'));
+  await clickMove(B.page, 'e7', 'e5');
+  check(L + ': the tab left takes Bo\'s reply', await waitBoard(gave, e5.b, 6000), await statusLine(gave));
+  check(L + ': and it is Ada\'s move', (await stMsg(gave)) === 'Your move', await statusLine(gave));
+  await noErrors(errs, [gave, B.page], L);
+  await closeAll();
+}
+
+/* 29. A second tab of Ada's game took her seat from the last save. Bo, who shares the browser, presses Leave there, then
+   Join with the code. Leave marked the seat left, but Ada's first tab still plays it (and holds its lock): he joins as the
+   guest instead of taking her seat */
+async function leftButHeld() {
+  const L = 'Join in a tab whose seat another tab still plays';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs);
+  const code = await create(A.page, 'Ada');
+  await closeDlg(A.page);
+  const T = await tab(A.ctx, 'bo', cfg, errs);
+  await wait(1500);
+  await openOnline(T);
+  await T.click('#on-leave');
+  if (!(await T.evaluate(() => document.getElementById('dlg-confirm').hidden))) await T.click('#dc-ok');
+  await wait(500);
+  await join(T, 'Bo', code);
+  check(L + ': Bo is seated, playing Ada', await seated(T, 'Ada', 8000), await statusLine(T));
+  const role = await T.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.role);
+  check(L + ': as the guest', role === 'guest', role);
+  await mv(A.page, T, E.newGame(), 'move', 'e2', 'e4', L);
+  await noErrors(errs, [A.page, T], L);
+  await closeAll();
+}
+
+/* 30. Bo leaves three moves in and joins again with the code: his page has the game from there on, and its empty move log
+   says the earlier moves aren't shown instead of "No moves yet." */
+async function logComeback() {
+  const L = 'a game taken up again mid-game';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
+  await openOnline(B.page);
+  await B.page.click('#on-leave');
+  if (!(await B.page.evaluate(() => document.getElementById('dlg-confirm').hidden))) await B.page.click('#dc-ok');
+  await wait(500);
+  await join(B.page, 'Bo', code);
+  check(L + ': Bo is back, his move', await until(B.page, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(B.page));
+  const empty = await B.page.evaluate(() => { const el = document.getElementById('log-empty'); return el.hidden ? '' : el.textContent; });
+  check(L + ': the empty log says the earlier moves aren\'t shown', empty === 'Earlier moves aren\'t shown here.', empty);
+  exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
+  const log = await B.page.evaluate(() => [...document.querySelectorAll('#moves li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+  check(L + ': his next move is logged, numbered as in the game', log.length === 1 && log[0] === '2.…Nc6', log);
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
+/* 31. A name from another player cut to the name field's 24 units keeps no half of a character: here a host in the live
+   room whose 24th and 25th units are one emoji */
+async function emojiName() {
+  const L = 'a long name ending in an emoji';
+  const errs = [];
+  const B = await friend('bo', { room: true }, errs);
+  hub.inject('emoji-host', await signedPc(await seat(), { code: 'NNNN', role: 'host', side: 'w', name: 'a'.repeat(23) + '😀', g: 1, s: 0, st: E.encode(E.newGame()) }), 'ada');
+  await join(B.page, 'Bo', 'NNNN');
+  check(L + ': Bo plays the host, named without the emoji it had no room for', await seated(B.page, 'a'.repeat(23), 6000), await topName(B.page));
+  await noErrors(errs, [B.page], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 const CASES = [
   ['guestfirst', 'guest joins before the host creates (room+db)', () => guestFirst('room+db')],
@@ -1568,7 +1749,14 @@ const CASES = [
   ['comeback', 'leave and come back with the code', comeBack],
   ['killed', 'the online tab is killed; another tab of the browser takes the seat back', killedTab],
   ['refusedjoin', 'a refused Join in a second tab doesn\'t replace the seat', refusedJoin],
-  ['reloadsaved', 'a reloaded host whose friend leaves the live room still saves its moves', reloadSaved]
+  ['reloadsaved', 'a reloaded host whose friend leaves the live room still saves its moves', reloadSaved],
+  ['newgamestart', 'New game before anyone has moved', newGameAtStart],
+  ['reloadviewer', 'a host back while a refused viewer waits in the live room', reloadViewer],
+  ['moveresign', 'a move and a resignation reach the page in one update', moveResign],
+  ['twintabs', 'two tabs of one seat act at the same moment', twinTabs],
+  ['leftheld', 'Join in a tab whose seat another tab still plays', leftButHeld],
+  ['logcomeback', 'the move log of a game taken up again mid-game', logComeback],
+  ['emojiname', 'a long name from another player ending in an emoji', emojiName]
 ];
 (async () => {
   const t0 = Date.now();
