@@ -4,8 +4,9 @@
 // under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
 // while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
 // with options (protocol v:5), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
-// material draw, time-outs against a lone king, the bot taking the hill) and Three-check (the switch, the panels' marks,
-// "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones).
+// material draw, time-outs against a lone king, the bot taking the hill), Three-check (the switch, the panels' marks,
+// "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones) and Atomic (the switch, the
+// blast preview and its words, a blast, a blown-up king, the bot's, a king that can't capture, Solve, forced colours, phones).
 // Time is Playwright's fake clock (page.clock), so the clock checks are exact.
 // Run: node tests/modes-page.js   (exits non-zero on any failure)
 'use strict';
@@ -91,7 +92,8 @@ async function startFromDialog(page, mode, o) {
   await page.click('#btn-mode');
   await page.click(mode === 'local' ? '#mo-local' : '#mo-bot');
   if (o.side) await page.click('#pane-bot label:has(input[name=side][value="' + o.side + '"])');
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill], ['#opt-check3', !!o.check3]]) {
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill], ['#opt-check3', !!o.check3],
+    ['#opt-atomic', !!o.atomic]]) {
     if ((await page.isChecked(id)) !== on) await page.click(id);
   }
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
@@ -120,6 +122,13 @@ const marks = (page) => page.evaluate(() => ['w', 'b'].map((sd) => {
   const c = document.querySelector('.panel[data-side=' + sd + '] .caps .chk');
   return c ? { on: c.querySelectorAll('i.on').length, n: c.children.length, say: c.getAttribute('aria-label'), role: c.getAttribute('role'), first: c === c.parentNode.firstChild } : null;
 }));
+// an Atomic position
+const onAtomic = (fen, pw) => E.decode(E.encode(Object.assign(E.fromFEN(fen, pw || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock: null, atomic: true } })));
+// the squares the blast preview marks, a1..h8
+const blastMarks = (page) => page.evaluate(() => {
+  const sq = [...document.querySelectorAll('#hit .sq')];
+  return [...document.querySelectorAll('#bg i')].map((c, i) => (c.classList.contains('blast') ? sq[i].id.slice(3) : null)).filter(Boolean).sort();
+});
 // a drafted position: each side's picks as 'AABAAB' (P N B R Q K; B = the draft power)
 const drafted = (fen, meters, w, b) => E.decode(E.encode(Object.assign(E.fromFEN(fen, meters || { w: 0, b: 0 }), { opt: { surge: false, shuffle: false, clock: null, pw: { w, b } } })));
 const DRAFT_NAMES = E.POWERS.filter((p) => !p.std).map((p) => p.name);
@@ -457,8 +466,8 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
   await step('The guide explains the game modes', async () => {
     const { ctx, page } = await open(browser, { tag: 'guide' });
     const g = await page.evaluate(() => [...document.querySelectorAll('#ex-modes h3, #ex-modes li b')].map((e) => e.textContent));
-    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, King of the hill, Three-check, Clocks and Puzzles',
-      g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|King of the hill:|Three-check:|Clocks:|Puzzles:', g);
+    check('a "Game modes" block on Power Surge, Shuffle start, Power draft, King of the hill, Three-check, Atomic, Clocks and Puzzles',
+      g.join('|') === 'Game modes|Power Surge:|Shuffle start:|Power draft:|King of the hill:|Three-check:|Atomic:|Clocks:|Puzzles:', g);
     const d = await page.evaluate(() => ({ h: document.getElementById('draft-h').textContent, tag: document.getElementById('draft-h').tagName,
       cards: [...document.querySelectorAll('#pgrid-draft .pcard')].map((c) => [c.querySelector('h4').textContent, c.querySelector('.pc-kind').textContent, c.querySelector('p').textContent]),
       std: document.querySelectorAll('#pgrid .pcard').length, cap: document.getElementById('ex-capture').textContent }));
@@ -664,6 +673,118 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
         marks: [...document.querySelectorAll('.caps .chk')].map((c) => { const r = c.getBoundingClientRect(); return r.right <= 360 && r.width >= 40 && r.height >= 12; }) }));
       check(theme + ', 360 px: both panels\' marks in view beside their captures, no sideways scroll', geo.sw <= 360 && geo.marks.length === 2 && geo.marks.every(Boolean), geo);
       await p4.screenshot({ path: path.join(SHOTS, 'modes-check3-360-' + theme + '.png') });
+      await c4.close();
+    }
+  });
+
+  await step('Atomic: the switch, the header, the blast preview and its words, a blast, a blown-up king, Play again', async () => {
+    const { ctx, page } = await open(browser, { tag: 'atomic' });
+    await page.click('#btn-mode');
+    const snap = await page.locator('#game-opts').ariaSnapshot();
+    check('an "Atomic" switch, off, described', /switch "Atomic"/.test(snap) && !(await page.isChecked('#opt-atomic')) &&
+      (await txt(page, '#opt-atomic-d')) === 'Normal captures explode and take the pieces around them, except pawns. Blow up the other king to win.', snap);
+    await page.focus('#opt-check3');
+    await page.keyboard.press('Tab');
+    check('Tab goes from Three-check to it', (await page.evaluate(() => document.activeElement.id)) === 'opt-atomic');
+    await page.keyboard.press('Escape');
+    await startFromDialog(page, 'local', { atomic: true });
+    const s0 = (await states(page))[0];
+    check('the new game\'s state has opt.atomic and nothing else new', JSON.stringify(s0.opt) === JSON.stringify({ surge: false, shuffle: false, clock: null, atomic: true }) &&
+      !('chk' in s0) && s0.b === E.newGame().b, s0.opt);
+    check('the settings remember it', (await saved(page)).settings.atomic === true);
+    check('the header says "Two players · Atomic"', (await modeLabel(page)) === 'Two players · Atomic', await modeLabel(page));
+    // Nxe5 would blow up the black knight and bishop, and White's own knight and rook; the pawns stay
+    await seed(page, saveData('local', [onAtomic('k7/8/3bpR2/4n3/3P4/5N2/8/7K w - - 0 1')]));
+    await page.click('#sq-f3');
+    await page.hover('#sq-e5');
+    check('pointing at a capture marks every piece its blast would take', JSON.stringify(await blastMarks(page)) === JSON.stringify(['d6', 'e5', 'f3', 'f6']), await blastMarks(page));
+    check('…and its square says so: "blast takes 2 of theirs and 2 of yours"', (await label(page, 'e5')) === 'e5, black knight, capture, blast takes 2 of theirs and 2 of yours', await label(page, 'e5'));
+    await page.hover('#sq-g5');
+    check('a quiet move marks nothing', (await blastMarks(page)).length === 0, await blastMarks(page));
+    await page.mouse.move(2, 2);
+    await page.focus('#sq-e5');
+    check('focusing the capture marks the same squares', JSON.stringify(await blastMarks(page)) === JSON.stringify(['d6', 'e5', 'f3', 'f6']), await blastMarks(page));
+    await page.screenshot({ path: path.join(SHOTS, 'modes-atomic-preview.png') });
+    await page.click('#sq-e5');
+    const after = (await states(page)).pop();
+    check('the capture blows them all up', E.toFEN(after) === 'k7/8/4p3/8/3P4/8/8/7K b - - 0 1', E.toFEN(after));
+    check('"Black to move", "White played Nxe5"', (await status(page)) === 'Black to move | White played Nxe5', await status(page));
+    const caps = await page.evaluate(() => ['w', 'b'].map((sd) => [...document.querySelectorAll('.panel[data-side=' + sd + '] .caps .grp')].map((g) => g.getAttribute('aria-label')).join(', ')));
+    check('each side\'s panel lists what it lost to the blast under the other side', caps[0] === 'Captured one black bishop, Captured one black knight' &&
+      caps[1] === 'Captured one white rook, Captured one white knight', caps);
+    // Rxd7 blows up the black king
+    await seed(page, saveData('local', [onAtomic('4k3/3p4/8/8/8/8/8/3RK3 w - - 0 1')]));
+    await page.click('#sq-d1');
+    await page.hover('#sq-d7');
+    check('a capture next to the black king: "blows up the black king"', (await label(page, 'd7')) === 'd7, black pawn, capture, blows up the black king' &&
+      JSON.stringify(await blastMarks(page)) === JSON.stringify(['d1', 'd7', 'e8']), [await label(page, 'd7'), await blastMarks(page)]);
+    await page.click('#sq-d7');
+    await sleep(120);
+    await page.screenshot({ path: path.join(SHOTS, 'modes-atomic-blast.png') });
+    check('"King blown up — White wins"', (await status(page)) === 'King blown up — White wins | White played Rxd7 · Result 1–0', await status(page));
+    check('the log ends with it', (await txt(page, '#moves li.res')) === '1–0 · King blown up — White wins', await txt(page, '#moves li.res'));
+    check('the board is locked, the black king gone', (await page.$$eval('#hit .sq.own', (e) => e.length)) === 0 && !(await states(page)).pop().b.includes('k'));
+    await page.reload();
+    await page.waitForSelector('#sq-e2');
+    check('a reload keeps the finished game', (await status(page)) === 'King blown up — White wins | White played Rxd7 · Result 1–0' && (await states(page)).length === 2,
+      await status(page));
+    await page.click('#btn-again');
+    const s1 = await states(page);
+    check('Play again keeps Atomic', s1.length === 1 && s1[0].opt.atomic === true && (await modeLabel(page)) === 'Two players · Atomic', s1[0].opt);
+    await startFromDialog(page, 'local', {});
+    check('switched off: no opt', !('opt' in (await states(page))[0]));
+    await ctx.close();
+  });
+
+  await step('Atomic against the bot: your blast, the bot\'s, a king that can\'t capture, Solve, forced colours and phones', async () => {
+    const { ctx, page } = await open(browser, { tag: 'atomic-bot', mode: 'bot', states: [onAtomic('4k3/3p4/8/8/8/8/8/3RK3 w - - 0 1')] });
+    await move(page, 'd1', 'd7');
+    check('your blast: "King blown up — you win", "White blew up the black king"', (await status(page)) === 'King blown up — you win | White blew up the black king · Result 1–0', await status(page));
+    // the bot (Black) blows up White's king with Rxd2
+    await seed(page, saveData('bot', [onAtomic('3rk3/8/8/8/8/8/3P4/4K3 b - - 0 1')]));
+    await page.waitForFunction(() => /^King blown up/.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    check('the bot\'s blast: "King blown up — Medium bot wins"', (await status(page)) === 'King blown up — Medium bot wins | Medium bot played Rxd2 · Result 0–1', await status(page));
+    // a king never captures: the pawn checking it isn't a target
+    await seed(page, saveData('bot', [onAtomic('4k3/8/8/8/8/8/3p4/4K3 w - - 0 1')]));
+    await page.click('#sq-e1');
+    check('a king never captures: the pawn on d2 is no capture', !(await page.getAttribute('#sq-d2', 'class')).includes('cap') && (await label(page, 'd2')) === 'd2, black pawn',
+      await label(page, 'd2'));
+    await ctx.close();
+    // Hint and Solve: the winning blast, and what a capture's blast takes
+    const { ctx: c2, page: p2 } = await open(browser, { mode: 'local', states: [onAtomic('4k3/3p4/8/8/8/8/8/3RK3 w - - 0 1')], tag: 'atomic-hint' });
+    const solve = async () => {
+      await p2.click('#btn-hint');
+      await p2.waitForFunction(() => /^Try the /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+      await p2.click('#btn-hint');
+      await p2.waitForFunction(() => /^Play /.test(document.getElementById('st-msg').textContent), null, { timeout: 8000 });
+      return status(p2);
+    };
+    check('Solve: "Blows up the black king, so this wins"', (await solve()) === 'Play Rxd7 | Blows up the black king, so this wins · choose d7 to play it', await status(p2));
+    // White's only legal action, Nxg5, blows up the queen and the rook beside it
+    await seed(p2, saveData('local', [onAtomic('3n1b2/8/4N3/6q1/7r/3k3K/8/8 w - - 0 21')]));
+    check('Solve: "blows up the queen on g5 and the rook on h4"', (await solve()) === 'Play Nxg5 | Your only legal action · blows up the queen on g5 and the rook on h4 · choose g5 to play it',
+      await status(p2));
+    await c2.close();
+    // forced colours: the preview is a double frame in a system colour
+    const fc = await browser.newContext({ forcedColors: 'active', viewport: { width: 900, height: 900 } });
+    await fc.addInitScript(STUB);
+    const p3 = await fc.newPage();
+    await p3.goto(URL); await p3.waitForSelector('#sq-e2');
+    await seed(p3, saveData('local', [onAtomic('k7/8/3bpR2/4n3/3P4/5N2/8/7K w - - 0 1')]));
+    await p3.click('#sq-f3');
+    await p3.hover('#sq-e5');
+    const fcs = await p3.evaluate(() => { const c = [...document.querySelectorAll('#bg i.blast')][0]; return c ? getComputedStyle(c).outlineStyle + ' ' + getComputedStyle(c).outlineColor : null; });
+    check('under forced colours the blast preview is a double frame', !!fcs && fcs.startsWith('double'), fcs);
+    await p3.screenshot({ path: path.join(SHOTS, 'modes-atomic-forced.png') });
+    await fc.close();
+    for (const theme of ['dark', 'light']) {
+      const { ctx: c4, page: p4 } = await open(browser, { viewport: { width: 360, height: 740 }, theme, mode: 'local',
+        states: [onAtomic('k7/8/3bpR2/4n3/3P4/5N2/8/7K w - - 0 1')], tag: 'atomic-' + theme });
+      await p4.click('#sq-f3');
+      await p4.hover('#sq-e5');
+      const geo = await p4.evaluate(() => ({ sw: document.documentElement.scrollWidth, n: document.querySelectorAll('#bg i.blast').length }));
+      check(theme + ', 360 px: the preview shows, no sideways scroll', geo.sw <= 360 && geo.n === 4, geo);
+      await p4.screenshot({ path: path.join(SHOTS, 'modes-atomic-360-' + theme + '.png') });
       await c4.close();
     }
   });

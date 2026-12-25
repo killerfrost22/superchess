@@ -701,5 +701,170 @@ test('Three-check: forcedWin and defence know the count; the bot plays legal Thr
   }
 });
 
+/* ---------------- Atomic (MODES.md K) ---------------- */
+// a hand-made Atomic position, o = any other options
+const atomic = (fen, pw, o) => withOpt(api.fromFEN(fen, pw || { w: 0, b: 0 }), Object.assign({ surge: false, shuffle: false, clock: null, atomic: true }, o || {}));
+// does the action blow up the other king?
+const blowsUp = (st, a) => api.status(api.apply(st, a)).reason === 'explosion';
+
+test('Atomic: newGame({atomic: true}) is the standard start with the option; nothing else changes in the state', () => {
+  const g = api.newGame({ atomic: true });
+  assert.deepStrictEqual(g.opt, { surge: false, shuffle: false, clock: null, atomic: true });
+  assert.deepStrictEqual(Object.keys(g), ['b', 'turn', 'pw', 'cs', 'ep', 'frz', 'wd', 'half', 'ply', 'caps', 'last', 'end', 'opt'], 'key order');
+  assert.strictEqual(g.b, api.newGame().b);
+  assert.strictEqual(api.isStart(g), true);
+  assert.strictEqual(api.encode(api.newGame({ atomic: false })), V3_START);
+  const all = api.newGame({ surge: true, shuffle: true, seed: 4, clock: { base: 300, inc: 3 }, hill: true, check3: true, atomic: true, pw: { w: 'BAAAAB', b: 'AAAAAA' } });
+  assert.deepStrictEqual(Object.keys(all.opt), ['surge', 'shuffle', 'clock', 'hill', 'check3', 'atomic', 'pw'], 'option order');
+  assert.strictEqual(api.isStart(all), true);
+});
+
+test('Atomic: a capture blows up the capturing piece and every piece but a pawn around it, of both sides', () => {
+  // Nxe5: the knight and the captured knight go, so do the bishop on d6 and White's own rook on f6; the pawns on d4 and e6 stay
+  const st = atomic('k7/8/3bpR2/4n3/3P4/5N2/8/7K w - - 0 1');
+  const a = find(st, { t: 'move', from: S('f3'), to: S('e5') });
+  assert.strictEqual(a.cap, true);
+  const n = api.apply(st, a);
+  assert.strictEqual(api.toFEN(n), 'k7/8/4p3/8/3P4/8/8/7K b - - 0 1');
+  // the captured knight under White first; then the capturing knight, then the others from a1 to h8, each under its opponent
+  assert.deepStrictEqual(n.caps, { w: 'nb', b: 'NR' });
+  assert.deepStrictEqual(n.pw, { w: 2, b: 0 }, '+1 for the move, +1 for the capture, however many pieces go');
+  assert.strictEqual(n.half, 0);
+  // the same capture without the option takes one knight
+  assert.strictEqual(api.toFEN(api.apply(api.fromFEN('k7/8/3bpR2/4n3/3P4/5N2/8/7K w - - 0 1', { w: 0, b: 0 }), a)), 'k7/8/3bpR2/4N3/3P4/8/8/7K b - - 0 1');
+  // a capture next to the black king blows it up: White wins at once
+  const k = atomic('4k3/3p4/8/8/8/8/8/3RK3 w - - 0 1');
+  const won = api.apply(k, find(k, { t: 'move', from: S('d1'), to: S('d7') }));
+  assert.deepStrictEqual(api.status(won), { over: true, result: '1-0', reason: 'explosion', check: false });
+  assert.ok(!won.b.includes('k'));
+  assert.deepStrictEqual(won.caps, { w: 'p', b: 'R' }, 'kings never join the captures');
+  assert.deepStrictEqual(api.legalActions(won), []);
+});
+
+test('Atomic: en passant blows up where the pawn lands; powers take only their target; a castling right goes with its rook', () => {
+  // exd6 e.p.: the blast is on d6, where the pawn lands: the knight on c7 and the bishop on e7 go, the pawn on c6 stays
+  const ep = atomic('k7/2n1b3/2p5/3pP3/8/8/8/7K w - d6 0 2');
+  assert.strictEqual(api.toFEN(api.apply(ep, find(ep, { t: 'move', from: S('e5'), to: S('d6') }))), 'k7/8/2p5/8/8/8/8/7K b - - 0 2');
+  // a Cannon next to its target destroys it and nothing else
+  const near = atomic('k7/8/8/8/2Bn4/3R4/8/7K w - - 0 1', { w: 4, b: 0 });
+  const shot = api.apply(near, find(near, { t: 'cannon', from: S('d3'), target: S('d4') }));
+  assert.deepStrictEqual([api.toFEN(shot), shot.caps], ['k7/8/8/8/2B5/3R4/8/7K b - - 0 1', { w: 'n', b: '' }]);
+  // a Leap onto f7 takes the pawn and stands next to the black king, which stays: a power never blows anything up
+  const leap = atomic('4k3/5p2/8/4p3/8/5N2/8/4K3 w - - 0 1', { w: 2, b: 0 });
+  const landed = api.apply(leap, find(leap, { t: 'leap', from: S('f3'), mid: S('g5'), to: S('f7') }));
+  assert.deepStrictEqual([api.toFEN(landed), api.status(landed).over], ['4k3/5N2/8/4p3/8/8/8/4K3 b - - 0 1', false]);
+  // Bxg2 blows up the rook on h1: White can no longer castle short; Black gets +2 for the capturing move, White a rook to revive
+  const cs = atomic('4k3/1b6/8/8/8/8/6P1/4K2R b K - 0 1');
+  const n = api.apply(cs, find(cs, { t: 'move', from: S('b7'), to: S('g2') }));
+  assert.deepStrictEqual([n.cs, n.caps, n.pw], ['', { w: 'b', b: 'PR' }, { w: 0, b: 2 }]);
+  const full = Object.assign({}, n, { pw: { w: 10, b: 2 } });
+  assert.ok(api.legalActions(full).some((x) => x.t === 'revive' && x.piece === 'R'), 'the blown-up rook can come back');
+});
+
+test('Atomic: a king never captures, and no action may blow up its own king', () => {
+  // the king in check by the pawn on d2 can't take it
+  const kc = atomic('4k3/8/8/8/8/8/3p4/4K3 w - - 0 1');
+  assert.deepStrictEqual(api.legalActions(kc).map((a) => api.notation(kc, a)).sort(), ['Kd1', 'Ke2', 'Kf1', 'Kf2']);
+  // Rxd2 would blow up White's own king; without the option it is legal
+  const own = '4k3/8/8/8/8/8/3n4/3RK3 w - - 0 1';
+  assert.strictEqual(api.isLegal(atomic(own), { t: 'move', from: S('d1'), to: S('d2') }), false);
+  assert.strictEqual(api.isLegal(api.fromFEN(own, { w: 0, b: 0 }), { t: 'move', from: S('d1'), to: S('d2') }), true);
+  // a piece next to the other king can't be taken by a normal move, whose blast would take the taker's own king, but a
+  // power may take it: Black's Cannon shoots the knight off f7
+  const guard = atomic('4k3/5N2/8/8/5r2/8/8/4K3 b - - 0 1', { w: 0, b: 4 });
+  assert.strictEqual(api.isLegal(guard, { t: 'move', from: S('f4'), to: S('f7') }), false);
+  const shot = api.apply(guard, find(guard, { t: 'cannon', from: S('f4'), target: S('f7') }));
+  assert.deepStrictEqual([api.toFEN(shot), api.status(shot).over], ['4k3/8/8/8/5r2/8/8/4K3 w - - 0 2', false]);
+  // and a blast that would take both kings
+  const both = atomic('8/4R3/8/8/8/5k2/4n3/3K4 w - - 0 1');
+  assert.strictEqual(api.isLegal(both, { t: 'move', from: S('e7'), to: S('e2') }), false);
+});
+
+test('Atomic: touching kings are never in check; a capture next to a king isn\'t check', () => {
+  // the rook on a2 attacks e2, but the kings touch
+  const t = atomic('8/8/8/8/8/4k3/r3K3/8 w - - 0 1');
+  assert.deepStrictEqual([api.inCheck(t), api.inCheck(t, 'b'), api.status(t).check], [false, false, false]);
+  // so the king may step onto an attacked square beside the other king, and not onto one away from it
+  const step = atomic('8/8/8/8/8/4k3/r7/4K3 w - - 0 1');
+  const moves = api.legalActions(step).map((a) => api.notation(step, a)).sort();
+  assert.ok(moves.includes('Kd2') && moves.includes('Ke2') && moves.includes('Kf2'), moves.join(' '));
+  assert.ok(!api.legalActions(api.fromFEN('8/8/8/8/8/4k3/r7/4K3 w - - 0 1', { w: 0, b: 0 })).some((a) => a.to === S('e2')), 'not without the option');
+  // Black's rook can take the knight beside White's king, which would blow it up: that is no check
+  const threat = atomic('4r2k/8/8/8/8/8/4N3/4K3 w - - 0 1');
+  assert.strictEqual(api.status(threat).check, false);
+  const black = Object.assign({}, threat, { turn: 'b' });
+  assert.ok(blowsUp(black, find(black, { t: 'move', from: S('e8'), to: S('e2') })), 'Rxe2 blows up the white king');
+  // Three-check: a rook move along the black king's rank is no check while the kings touch
+  const c3 = withOpt(api.fromFEN('8/8/4k3/4K3/8/8/8/R7 w - - 0 1', { w: 0, b: 0 }), { surge: false, shuffle: false, clock: null, check3: true, atomic: true });
+  c3.chk = { w: 0, b: 0 };
+  assert.deepStrictEqual(api.apply(c3, find(c3, { t: 'move', from: S('a1'), to: S('a6') })).chk, { w: 0, b: 0 });
+  c3.opt = { surge: false, shuffle: false, clock: null, check3: true };
+  assert.deepStrictEqual(api.apply(c3, { t: 'move', from: S('a1'), to: S('a6') }).chk, { w: 1, b: 0 }, 'counted without Atomic');
+});
+
+test('Atomic: blowing up the other king wins at once, even out of check; it comes first in status()', () => {
+  // White is in check from the rook on a8, but Rxg8 blows up the black king
+  const st = atomic('r5nk/8/8/8/8/8/8/K5R1 w - - 0 1');
+  const a = find(st, { t: 'move', from: S('g1'), to: S('g8') });
+  assert.strictEqual(api.isLegal(api.fromFEN('r5nk/8/8/8/8/8/8/K5R1 w - - 0 1', { w: 0, b: 0 }), a), false, 'not without the option');
+  const won = api.apply(st, a);
+  assert.deepStrictEqual(api.status(won), { over: true, result: '1-0', reason: 'explosion', check: false });
+  // with the hill and Three-check on, a blast that takes the king is still an explosion, before anything else
+  const all = withOpt(api.fromFEN('r5nk/8/8/8/8/8/8/K5R1 w - - 0 1', { w: 0, b: 0 }), { surge: false, shuffle: false, clock: null, hill: true, check3: true, atomic: true });
+  all.chk = { w: 2, b: 0 };
+  assert.strictEqual(api.status(api.apply(all, a)).reason, 'explosion');
+  // a resignation crossing it is still a resignation
+  assert.strictEqual(api.status(api.resign(won, 'b')).reason, 'resign');
+});
+
+test('Atomic: decode accepts a missing king only in a finished Atomic game', () => {
+  const won = api.apply(atomic('4k3/3p4/8/8/8/8/8/3RK3 w - - 0 1'), { t: 'move', from: S('d1'), to: S('d7') });
+  const e = api.encode(won);
+  assert.strictEqual(api.encode(api.decode(e)), e);
+  assert.deepStrictEqual([api.inCheck(won), api.inCheck(won, 'w'), api.bestAction(won, PRESETS.easy)], [false, false, null]);
+  assert.deepStrictEqual(api.forcedWin(won, 1), { win: false, moves: [] });
+  const o = JSON.parse(e);
+  for (const bad of [Object.assign({}, o, { opt: { surge: false, shuffle: false, clock: null, hill: true } }),   // no Atomic
+    Object.assign({}, o, { turn: 'w' }),                                                                        // the mover's king gone
+    Object.assign({}, o, { b: o.b.replace('K', '.') }),                                                         // both gone
+    Object.assign({}, JSON.parse(V3_START), { opt: { atomic: 'yes' } })]) {
+    assert.throws(() => api.decode(JSON.stringify(bad)), /invalid state/, JSON.stringify(bad).slice(0, 80));
+  }
+  assert.throws(() => api.legalActions(Object.assign({}, o, { opt: null })), /both kings/);
+  assert.strictEqual(api.encode(api.decode(Object.assign(JSON.parse(V3_START), { opt: { surge: false, shuffle: false, clock: null, atomic: false } }))), V3_START);
+});
+
+test('Atomic: every preset blows up the king when it can, and keeps its own out of reach', () => {
+  const win = atomic('r5nk/8/8/8/8/8/8/K5R1 w - - 0 1');
+  // Black's rook threatens Rxf1, which would blow up White's king beside the bishop
+  const def = atomic('5r1k/8/8/8/8/8/8/4KB2 w - - 0 1');
+  const safe = api.legalActions(def).filter((a) => { const n = api.apply(def, a); return !api.legalActions(n).some((r) => blowsUp(n, r)); });
+  assert.ok(safe.length > 0 && safe.length < api.legalActions(def).length, safe.map((a) => api.notation(def, a)).join(' '));
+  for (const [name, p] of Object.entries(PRESETS)) {
+    for (const seed of [1, 2]) {
+      const a = api.bestAction(win, Object.assign({ seed }, p));
+      assert.ok(blowsUp(win, a), name + ' played ' + api.notation(win, a));
+      const d = api.bestAction(def, Object.assign({ seed }, p));
+      assert.ok(safe.some((x) => x.t === d.t && x.from === d.from && x.to === d.to), name + ' played ' + api.notation(def, d));
+    }
+  }
+});
+
+test('Atomic: forcedWin and defence know blasts; the bot plays legal Atomic games', () => {
+  const win = atomic('r5nk/8/8/8/8/8/8/K5R1 w - - 0 1');
+  const fw = api.forcedWin(win, 1);
+  assert.ok(fw.win && fw.moves.length > 0 && fw.moves.every((a) => blowsUp(win, a)), JSON.stringify(fw.moves));
+  const over = api.apply(win, fw.moves[0]);
+  assert.deepStrictEqual(api.forcedWin(over, 2), { win: false, moves: [] });
+  assert.strictEqual(api.defence(over, 1), null);
+  let g = api.newGame({ atomic: true, surge: true });
+  for (let i = 0; i < 12 && !api.status(g).over; i++) {
+    const a = api.bestAction(g, { depth: 2, timeMs: 300, noise: 0, seed: i });
+    assert.ok(api.isLegal(g, a), 'illegal bot action ' + JSON.stringify(a));
+    g = api.apply(g, a);
+    assert.strictEqual(g.opt.atomic, true);
+  }
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

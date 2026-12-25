@@ -4,9 +4,9 @@
    late; the page it was made against agrees, also when it left while waiting), a false claim refused, crossings with
    time-outs and claims, and New game keeping the options with a fresh shuffle while an invalid new game is refused; the
    power draft over the wire (pre-game drafts, signed picks, the host's build and the guest's checks of it, Rematch keeping
-   the picks, Re-draft, crossings, a reload, saved games alone); King of the hill and Three-check over the wire (the guest
-   taking the option, a king reaching the hill or a third check on both pages, Rematch keeping it, a new game without it
-   refused).
+   the picks, Re-draft, crossings, a reload, saved games alone); King of the hill, Three-check and Atomic over the wire (the
+   guest taking the option, a king reaching the hill, a third check or a blown-up king on both pages, Rematch keeping it, a
+   new game without it refused).
    Two pages share one browser context (tests/mock-claude.js: the live room and saved games over BroadcastChannel) and
    Playwright's clock, so minutes pass in a moment; a scripted seat (tests/seats.js) stands in for a friend where a test
    needs one that never answers by itself.
@@ -90,12 +90,13 @@ async function openOnline(page) {
   if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await page.click('#btn-mode');
   await page.click('#mo-online');
 }
-/* Create with the given options in the Create box (o: { surge, shuffle, draft, hill, check3, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
+/* Create with the given options in the Create box (o: { surge, shuffle, draft, hill, check3, atomic, clock: 'off' | '3+2' | '5+3' | '10+5' }) */
 async function create(page, name, o) {
   await openOnline(page);
   await until(page, () => !/connecting/.test(document.getElementById('on-conn').textContent), null, 4000);
   await page.fill('#opt-name', name);
-  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill], ['#opt-check3', !!o.check3]]) {
+  for (const [id, on] of [['#opt-surge', !!o.surge], ['#opt-shuffle', !!o.shuffle], ['#opt-draft', !!o.draft], ['#opt-hill', !!o.hill], ['#opt-check3', !!o.check3],
+    ['#opt-atomic', !!o.atomic]]) {
     if ((await page.isChecked(id)) !== on) await page.click(id);
   }
   await page.click('#game-opts label:has(input[name=clock][value="' + (o.clock || 'off') + '"])');
@@ -929,6 +930,56 @@ async function check3() {
   await closeAll();
 }
 
+/* ======================================================================
+   Atomic between two pages: the switch in the Create box, the guest taking the option, a blast that takes the other king
+   ending the game on both pages (with the same board and captures), Rematch keeping it, and a new game without it refused
+   ====================================================================== */
+async function atomic() {
+  const L = 'atomic';
+  const errs = [];
+  const ctx = await context();
+  const A = await page(ctx, 'A', errs), B = await page(ctx, 'B', errs);
+  await openOnline(A);
+  check(L + ': the Atomic switch is in the Create a game box', await A.isVisible('#opt-atomic') &&
+    await A.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-atomic'))));
+  await A.keyboard.press('Escape');
+  const code = await create(A, 'Ada', { atomic: true });
+  const s1 = startOf(code, 1, { atomic: true });
+  const pa = await mine(A);
+  check(L + ': the host publishes game 1 with Atomic, signed', pa.st === E.encode(s1) && s1.opt.atomic === true && await verifies(code, pa), pa.st && pa.st.slice(-90));
+  check(L + ': header "Online · ' + code + ' · Atomic"', (await modeLabel(A)) === 'Online · ' + code + ' · Atomic', await modeLabel(A));
+  await join(B, 'Bo', code);
+  check(L + ': guest seated', await seated(B, 'Ada'), await status(B));
+  check(L + ': the guest holds the host\'s game with Atomic, and its header shows it', E.encode(await last(B)) === E.encode(s1) &&
+    (await modeLabel(B)) === 'Online · ' + code + ' · Atomic', await modeLabel(B));
+  // 1. Nf3 a6 2. Ng5 a5 3. Nxf7: the blast on f7 takes the black king
+  let exp = s1;
+  for (const [P, Q, from, to] of [[A, B, 'g1', 'f3'], [B, A, 'a7', 'a6'], [A, B, 'f3', 'g5'], [B, A, 'a6', 'a5'], [A, B, 'g5', 'f7']]) exp = await mv(P, Q, exp, from, to, L);
+  check(L + ': Nxf7 blows up the black king: "King blown up — you win" / "— Ada wins"', E.status(exp).reason === 'explosion' && !exp.b.includes('k') &&
+    await until(A, () => document.getElementById('st-msg').textContent === 'King blown up — you win', null, 4000) &&
+    await until(B, () => document.getElementById('st-msg').textContent === 'King blown up — Ada wins', null, 4000), [await status(A), await status(B)]);
+  check(L + ': both pages hold that state, the blast\'s captures too', E.encode(await last(A)) === E.encode(exp) && E.encode(await last(B)) === E.encode(exp) &&
+    exp.caps.w === 'pbn' && exp.caps.b === 'N', exp.caps);
+  // Rematch: game 2, sides swapped, still Atomic
+  await B.click('#btn-again');
+  const s2 = startOf(code, 2, { atomic: true });
+  check(L + ': Rematch: game 2 with Atomic on both pages', await onG(A, 2) && await onG(B, 2) && E.encode(await last(A)) === E.encode(s2) &&
+    E.encode(await last(B)) === E.encode(s2) && (await bottomSide(A)) === 'b', (await last(A)).opt);
+  // a new game without Atomic, signed with the friend's own key, is refused; the one both pages would start is taken
+  // (after a move: an unshuffled game's start is the same state in every game, which a page holding it takes as nothing new)
+  await mv(B, A, s2, 'e2', 'e4', L + ' g2');
+  const bk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
+  const g3 = async (st) => signedPc(bk, { code, role: 'guest', side: 'b', name: 'Bo', g: 3, s: 0, st: E.encode(st), opp: ak });
+  await A.evaluate((p) => window.__mock.injectHere('forger', p), await g3(startOf(code, 3, {})));
+  await wait(500);
+  check(L + ': a new game without Atomic is refused', (await pageSeat(A)).g === 2 && (await pageSeat(A)).s === 1, (await pageSeat(A)).g);
+  await A.evaluate((p) => window.__mock.injectHere('forger', p), await g3(startOf(code, 3, { atomic: true })));
+  check(L + ': game 3 with Atomic is taken', await onG(A, 3) && E.encode(await last(A)) === E.encode(startOf(code, 3, { atomic: true })), (await pageSeat(A)).g);
+  await A.evaluate(() => window.__mock.removeHere('forger'));
+  await noErrors(errs, [A, B], L);
+  await closeAll();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
@@ -936,7 +987,8 @@ async function check3() {
   const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim],
     ['draft', 'The power draft online', draft], ['draftdoc', 'The power draft through saved games only', draftDoc],
     ['draftcross', 'Draft crossings with a scripted host', draftCross], ['security', 'A cheating friend', security],
-    ['redraftcross', 'Re-draft crossing a Rematch', redraftCross], ['hill', 'King of the hill online', hill], ['check3', 'Three-check online', check3]];
+    ['redraftcross', 'Re-draft crossing a Rematch', redraftCross], ['hill', 'King of the hill online', hill], ['check3', 'Three-check online', check3],
+    ['atomic', 'Atomic online', atomic]];
   for (const [id, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(id)) continue;
     scen = name;

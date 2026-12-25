@@ -9,6 +9,8 @@
 //     Hard ahead).
 //  8. Three-check (MODES.md J): Hard vs Easy, alone and with Surge, every draft power or a shuffled start (legal, within
 //     timeMs, Hard ahead).
+//  9. Atomic (MODES.md K): Hard vs Easy, alone and with Surge, every draft power or a shuffled start (legal, within
+//     timeMs, Hard ahead).
 // Every bot action is checked with isLegal. Each bot side uses its own engine instance, like the UI worker.
 // Usage: node tests/bot-engine.js [games=10]   (exits non-zero on an illegal action, a slow search or a losing Hard score)
 'use strict';
@@ -261,6 +263,28 @@ for (const [name, fen] of stress) {
   console.log('\nThree-check, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + thirds + ' won by a third check, slowest move ' +
     slowest + 'ms, ' + ((Date.now() - t8) / 1000).toFixed(1) + 's');
   if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the Three-check games (' + hard + ' - ' + easy + ')');
+}
+
+/* ---------- 9: Atomic ---------- */
+{
+  const OPTS = [{ atomic: true }, { atomic: true, surge: true }, { atomic: true, pw: { w: 'BBBBBB', b: 'BBBBBB' } }, { atomic: true, shuffle: true, seed: 7 }];
+  const t9 = Date.now(), log = [];
+  let hard = 0, easy = 0, slowest = 0, blasts = 0;
+  for (let g = 0; g < OPTS.length; g++) {
+    const hardIsWhite = g % 2 === 0;
+    const r = playGame(hardIsWhite ? 'hard' : 'easy', hardIsWhite ? 'easy' : 'hard', 400 + g, log, OPTS[g], 80);
+    slowest = Math.max(slowest, r.maxMs);
+    if (r.reason === 'explosion') blasts++;
+    const hs = hardIsWhite ? '1-0' : '0-1';
+    if (r.result === hs) hard++;
+    else if (r.result === '1/2-1/2') { hard += 0.5; easy += 0.5; }
+    else if (r.result !== '*') easy++;
+    else if ((hardIsWhite ? 1 : -1) * material(r.st) > 0) hard += 0.5;   // unfinished at the cap: ahead in material
+    console.log('  atomic ' + JSON.stringify(OPTS[g]) + ': Hard ' + (hardIsWhite ? 'White' : 'Black') + ' -> ' + r.result + ' ' + r.reason + ' after ' + r.plies + ' plies');
+  }
+  console.log('\nAtomic, Hard vs Easy (cap 80 plies): Hard ' + hard + ' - Easy ' + easy + ', ' + blasts + ' won by blowing up a king, slowest move ' +
+    slowest + 'ms, ' + ((Date.now() - t9) / 1000).toFixed(1) + 's');
+  if (hard <= easy) problems.push('Hard did not come out ahead of Easy in the Atomic games (' + hard + ' - ' + easy + ')');
 }
 
 if (problems.length) { console.log('\nFAIL:\n  ' + problems.join('\n  ')); process.exit(1); }
