@@ -4,6 +4,7 @@ An original chess variant: normal chess, plus every piece type has one special p
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
 (Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
 (Power Surge, Shuffle start, a power draft, King of the hill, Three-check, Atomic, clocks), or solve puzzles.
+New to the powers? A short playable story teaches all six.
 
 ## Play
 
@@ -13,6 +14,10 @@ Online play with a friend works on the GitHub Pages site and on the published cl
 player creates a game and sends the other its 4-letter code. On GitHub Pages it goes through public
 MQTT brokers (anyone can see the moves go by, nobody can play them for you); opened as a local file,
 the page has no online play.
+
+**Learn**, beside the title, plays *The Fall of the Queens*: ten short parts in which you are the black king and the powers wake
+one by one. You can skip a part or leave at any time, and your own game comes back when you do. It is in the mode menu too, as
+**Story**.
 
 Stuck against the bot, or on a shared device? **Hint**, beside the turn line, picks the piece to use and says
 whether to move it or use its power; **Solve** then draws the whole action on the board and says why it helps,

@@ -121,10 +121,10 @@ publish: until you do, the game can't unlock any. On the store page, tick Steam 
 `npm run make-art` draws both pictures each one needs, earned and not yet earned (`_locked`), in `dist/steam/achievements/`.
 To change a name or text, change it in `steam/achievements.js` too.
 
-A solved puzzle earns no achievement, not even Over the Board.
+A solved puzzle earns no achievement, not even Over the Board, and neither does the story.
 
 For rich presence, what friends see next to the player's name ("Playing against the Hard bot", "Playing with two players
-on one device", "Solving puzzles"), upload `steam/rich_presence_english.vdf` under **Community > Rich Presence**.
+on one device", "Solving puzzles", "Playing the story"), upload `steam/rich_presence_english.vdf` under **Community > Rich Presence**.
 [Valve's test page](https://steamcommunity.com/dev/testrichpresence) shows the result.
 
 ## 6. Controllers

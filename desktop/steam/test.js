@@ -275,6 +275,7 @@ step('achievements', () => {
     ['two players, resigning', save([start, E.resign(start, 'w')], { mode: 'local' }), []],
     // a solved puzzle ends in mate or a stalemate win, against the engine: it earns nothing, not even Over the Board
     ['a solved puzzle', save([before, mate], { mode: 'puzzle' }), []],
+    ['the story', { mode: 'story', history: [], settings: {}, story: { i: 9, kept: null } }, []],
     ['a puzzle solved with a power', save([before, { ...mate, last: { ...mate.last, t: 'charge' } }], { mode: 'puzzle' }), []],
     ['the bot runs out of time', save([start, E.flag(start, 'b')]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_NO_POWERS']],
     ['running out of time against the bot', save([start, E.flag(start, 'w')]), []],
@@ -303,6 +304,7 @@ step('rich presence', () => {
     ['against Hard', { mode: 'bot', settings: { diff: 'hard' } }, 'Playing against the Hard bot'],
     ['two players', { mode: 'local', settings: {} }, 'Playing with two players on one device'],
     ['puzzles', { mode: 'puzzle', settings: { diff: 'hard' } }, 'Solving puzzles'],
+    ['the story', { mode: 'story', history: [], settings: { diff: 'hard' } }, 'Playing the story'],
   ]) check(name + ': "' + want + '"', shown(save) === want, shown(save));
 });
 

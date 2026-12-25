@@ -586,8 +586,9 @@ fieldset.seg .sw-d{margin-top:6px}
 .play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
 .play.sy .st-msg{font-size:17px;line-height:1.25}
 .play.sy .status.tip .st-msg{font-size:15.5px;font-weight:500}
-/* a step that is a normal move has no use for the powers */
-.play.sy.plain .powers{display:none}
+#sy-next{padding:0 13px}
+/* the Powers card is there only for a piece about to use its power */
+.play.sy:not(.pick) .powers,.play.sy.plain .powers{display:none}
 .play.sy .st-sub:empty{display:none}
 .bg i.cue::after{background:rgb(236 186 58 / .3);box-shadow:inset 0 0 0 4px #e9b93c,inset 0 0 0 6px rgb(40 14 0 / .5);animation:cuePulse 1.6s ease-in-out infinite}
 @keyframes cuePulse{50%{background:rgb(236 186 58 / .62)}}
@@ -687,7 +688,7 @@ fieldset.seg .sw-d{margin-top:6px}
    where that side's power counts (.foe) its panel shows in place of yours. The board gives up the height the words need. */
 @media (max-width:959px) and (orientation:portrait), (max-width:959px) and (min-height:541px){
   .sy-on .tools{display:none}
-  .play.sy{--bw:min(100%,max(288px,calc(100svh - 314px)));gap:6px}
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 318px)));gap:6px}
   .story,.play.sy .status,.play.sy .powers{width:min(100%,max(var(--bw),440px))}
   .play.sy.pick{grid-template-areas:"story" "board" "status" "card"}
   .play.sy .status,.play.sy.pick .powers{margin-top:0}
@@ -699,7 +700,9 @@ fieldset.seg .sw-d{margin-top:6px}
   #btn-learn{padding:0 10px}
   #btn-learn .ic,.brand .crest{display:none} /* the title, Learn and the theme button share a row 360px wide */
   claude-header{column-gap:6px;padding-inline:9px}
+  .play.sy .status.tip .st-msg{font-size:15px;line-height:1.22}
 }
+@media (max-width:380px){.sy-text{font-size:15.5px;line-height:1.28}}
 @media (max-width:349px){#btn-learn{display:none}} /* the mode menu has the story too */
 @media (max-width:440px) and (min-height:781px){
   .play.sy{--bw:min(100%,max(288px,calc(100svh - 372px)));gap:10px}
@@ -1045,8 +1048,8 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
-      <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
       <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Story</span><span class="mo-d">Learn all six powers, one short part at a time.</span></button>
+      <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
     </div>
     <div class="pane" id="pane-story" hidden>
       <div class="sy-go">
@@ -6231,51 +6234,51 @@ function bindPuzzle() {
 /*story:start*/
 const STORY = [
   { id: 'queens', name: 'The two queens', fen: '4Q1k1/5ppp/1p6/1Bp5/4q3/8/5PPP/3RBNK1', pw: { w: 4, b: 2 }, ply: 61, beats: [
-    { say: 'You are the black king. The war has lasted for years, and now the white queen has you cornered. Only your queen can stop her.',
+    { say: 'You are the black king. After years of war, the white queen has you cornered. Only your queen can stop her.',
       want: { t: 'move', from: 'e4', to: 'e8' }, ask: 'Take the white queen on e8.' },
     { play: { t: 'move', from: 'b5', to: 'e8' } },
     { say: 'She saved you. A moment later, on the same square, she was taken too.', tip: 'You play Black, from the bottom of the board. Each turn is one move or one power.' } ] },
   { id: 'spark', name: 'The spark', fen: '4Bk2/5ppp/1p6/2p5/8/8/5PPP/3RBNK1', pw: { w: 4, b: 6 }, ply: 65, beats: [
-    { say: 'You are furious. You go after the white army yourself, piece by piece. With each one you take, a spark grows inside you.',
+    { say: 'You are furious. You go after the white army yourself, piece by piece. Each one you take feeds a spark inside you.',
       want: { t: 'move', from: 'f8', to: 'e8' }, ask: 'Take the bishop on e8.' },
     { play: { t: 'move', from: 'd1', to: 'd8' } },
     { say: 'A white rook comes for you. Take it too.', want: { t: 'move', from: 'e8', to: 'd8' }, ask: 'Take the rook on d8.' },
-    { say: 'The spark fills you. You could bring someone back. You have never had a power like this.', tip: 'The bolt is your power. A move earns 1, a capture earns 1 more, and the meter holds 10.' } ] },
+    { say: 'The spark fills you. You could bring someone back. You have never had a power like this.', tip: 'The bolt is your power. A move earns 1, a capture 1 more, and the meter holds 10.' } ] },
   { id: 'revive', name: 'Reaching for her', fen: '3k4/5ppp/1p6/2p5/8/5N2/5PPP/4B1K1', pw: { w: 5, b: 10 }, ply: 75, lost: 'QRBNPP', beats: [
     { say: 'You use it at once. You reach for your queen.', want: { t: 'revive', from: 'd8' }, ask: 'Choose a square next to your king.' },
-    { say: 'A knight stands up beside you instead.', tip: 'Revive takes the whole meter. You choose the square, but the game picks the piece at random.' } ] },
+    { say: 'A knight stands up beside you instead.', tip: 'Revive takes the whole meter. You pick the square, the game picks the piece at random.' } ] },
   { id: 'leap', name: 'The second jump', fen: '3k4/4nppp/1p6/2p5/5N2/8/5PPP/4B1K1', pw: { w: 5, b: 4 }, ply: 79, beats: [
-    { say: 'It fell one jump away from saving a friend. Now it can jump twice in one turn. The white knight thinks it is out of reach.',
+    { say: 'It fell one jump from saving a friend. Now it can jump twice in one turn. The white knight thinks it is safe.',
       want: { t: 'leap', from: 'e7', to: 'f4' }, ask: 'Choose the knight on f4.' },
-    { say: 'Two jumps, and the white knight is yours.', tip: 'Leap costs 2. The first jump lands on an empty square, and the second can take a piece.' } ] },
+    { say: 'Two jumps, and the white knight is yours.', tip: 'Leap costs 2. The first jump lands on an empty square, the second can take a piece.' } ] },
   { id: 'convert', name: 'A quiet word', fen: '4k3/2n2ppp/1p3b2/2p1P3/3P4/8/5PPP/4B1K1', pw: { w: 5, b: 5 }, ply: 95, beats: [
     { say: 'You reach for her again, and a bishop stands up. A white pawn attacks it, and another pawn guards that one.',
       want: { t: 'convert', from: 'f6', to: 'e5' }, ask: 'Choose the pawn on e5.', no: 'Take it, and the other pawn takes your bishop.' },
-    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', tip: 'Convert costs 4. It turns an enemy pawn that touches the bishop diagonally. The bishop stays put.' } ] },
+    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', tip: 'Convert costs 4. An enemy pawn touching the bishop diagonally becomes yours.' } ] },
   { id: 'charge', name: 'The last pawns', fen: '2r1k3/5ppp/1p2nb2/2p1p3/8/4P3/3K1PPP/4B3', pw: { w: 4, b: 3 }, ply: 113, beats: [
     { say: 'Your knight, your bishop and your rook are back. Your last pawns see it, and they stop being afraid.',
       want: { t: 'charge', from: 'c5', to: 'c3' }, ask: 'Choose the square c3.' },
-    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', tip: 'Charge costs 1. A pawn runs two squares straight ahead, even from the middle of the board.' } ] },
+    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', tip: 'Charge costs 1. A pawn runs two squares ahead, even from the middle of the board.' } ] },
   { id: 'queen', name: 'One more time', fen: '2r1k3/5ppp/1p2nb2/4p3/8/4P3/5PPP/4B1K1', pw: { w: 6, b: 10 }, ply: 131, lost: 'QPPP', beats: [
     { say: 'Only one is still missing. The spark fills you, and you reach for her one more time.', want: { t: 'revive', from: 'e8' }, ask: 'Choose a square next to your king.' },
-    { say: 'There she is.', tip: 'Only your queen was left to bring back, so it had to be her. Revive never brings back pawns.' } ] },
+    { say: 'There she is.', tip: 'Only your queen was left to bring back, so it had to be her. Pawns never come back.' } ] },
   { id: 'pierce', name: 'Nothing in her way', fen: '2rqk3/5ppp/1p2nb2/4p3/3P4/4P3/3B1PPP/6K1', pw: { w: 7, b: 5 }, ply: 139, beats: [
-    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn and thinks it is safe.',
+    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn.',
       want: { t: 'pierce', from: 'd8', to: 'd2' }, ask: 'Choose the bishop on d2.' },
-    { say: 'She goes straight over the pawn and takes the one hiding behind it.', tip: 'Pierce costs 3. The queen jumps exactly one piece, yours or theirs, and takes the enemy behind it.' } ] },
+    { say: 'She goes straight over the pawn and takes the one hiding behind it.', tip: 'Pierce costs 3. The queen jumps exactly one piece and takes the enemy behind it.' } ] },
   { id: 'white', name: 'The other king', foe: true, fen: '2rqk3/5ppp/1p2nb2/4p3/8/4P3/5PPP/6K1', pw: { w: 10, b: 6 }, ply: 153, took: 'QRBBNNPPP', beats: [
     { say: 'With her beside you, the war is almost won. One more move, and the white king has nowhere to go.',
       want: { t: 'move', from: 'd8', to: 'd1' }, ask: 'Move her to d1.' },
     { play: { t: 'revive', from: 'g1', to: 'f1' } },
-    { say: 'A ring of light, just like yours. A white rook stands up to shield its king. You know that rook. You took it yourself.', tip: 'The white king has Revive too. It spent its whole meter to block your check.' },
-    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his queen too.', tip: 'Both sides have all six powers, so watch the other side’s meter as well as yours.' } ] },
+    { say: 'A ring of light, just like yours. A white rook stands up. You know that rook. You took it yourself.', tip: 'The white king has Revive too. It spent its whole meter to block your check.' },
+    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his too.', tip: 'Both sides have all six powers, so watch the other side’s meter too.' } ] },
   { id: 'cannon', name: 'Four squares away', foe: true, fen: '4k3/2q2ppp/1p2n3/4b3/8/8/5PPP/r3RK2', turn: 'w', pw: { w: 5, b: 6 }, ply: 166, beats: [
     { say: 'The war starts again. The white rook stands far away, and your bishop feels safe.', tip: 'It is White’s turn.' },
     { play: { t: 'cannon', from: 'e1', to: 'e5' } },
-    { say: 'Your bishop is gone, and no one came near it. The rook never moved. But yours came back with the same power. Fire back.',
+    { say: 'Your bishop is gone. No one came near it, and the rook never moved. But yours has the same power. Fire back.',
       want: { t: 'cannon', from: 'a1', to: 'e1' }, ask: 'Choose the rook on e1.', no: 'Take it that way, and the king takes your rook.' },
-    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', tip: 'Cannon costs 4. It destroys the first piece in line, up to four squares away, without moving.' },
-    { say: 'The two kingdoms still meet on the board today. It’s your move.', tip: 'In a normal game both sides have every power from the first move, and you can play White or Black.' } ] }
+    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', tip: 'Cannon costs 4. It destroys the first piece in line, up to four squares away.' },
+    { say: 'The two kingdoms still meet on the board today. It’s your move.', tip: 'In a normal game both sides have every power from the first move. Play White or Black.' } ] }
 ];
 /*story:end*/
 /* TL: the part being played: i: its number, at: its beat, n: the board's place in S as the beat began, kept: the save of the

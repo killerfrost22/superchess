@@ -38,8 +38,8 @@ STORY.forEach((p, i) => {
   for (const [k, b] of p.beats.entries()) {
     const n = 'beat ' + (k + 1) + ': ', kinds = ['want', 'play', 'tip'].filter((x) => b[x]);
     check(n + 'is one of an action to make, White\'s action or a lesson', kinds.length === 1, kinds);
-    if (b.say) check(n + 'the words fit the card (125 characters)', b.say.length <= 125, b.say.length + ': ' + b.say);
-    if (b.tip) check(n + 'the lesson fits the status line (100 characters)', b.tip.length <= 100, b.tip.length + ': ' + b.tip);
+    if (b.say) check(n + 'the words fit the card (115 characters)', b.say.length <= 115, b.say.length + ': ' + b.say);
+    if (b.tip) check(n + 'the lesson fits the status line (90 characters)', b.tip.length <= 90, b.tip.length + ': ' + b.tip);
     check(n + 'no dash, no double space', !/[—–]|  /.test((b.say || '') + (b.tip || '') + (b.ask || '') + (b.no || '')));
     const w = b.want || b.play;
     if (!w) continue;

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "test": "bash tests/run-all.sh",
-    "test:engine": "node test-engine.js && node tests/edge-engine.js && node tests/modes-engine.js && node tests/puzzles-engine.js && node tests/playtest-engine.js && node tests/fuzz-engine.js && node tests/bot-engine.js"
+    "test:engine": "node test-engine.js && node tests/edge-engine.js && node tests/modes-engine.js && node tests/puzzles-engine.js && node tests/story-engine.js && node tests/playtest-engine.js && node tests/fuzz-engine.js && node tests/bot-engine.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"

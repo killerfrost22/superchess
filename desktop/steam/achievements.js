@@ -43,6 +43,7 @@ const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 function presence(save) {
   if (save && save.mode === 'local') return { steam_display: '#TwoPlayers' };
   if (save && save.mode === 'puzzle') return { steam_display: '#Puzzles' };
+  if (save && save.mode === 'story') return { steam_display: '#Story' };
   // level first: Steam shows nothing while a text's %level% isn't set
   return { level: LEVELS[save && save.settings && save.settings.diff] || LEVELS.medium, steam_display: '#Bot' };
 }
