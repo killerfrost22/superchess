@@ -9,15 +9,17 @@ screenshots and the trailer have to match the game.
 - **The name.** Steam doesn't let you change it once the page has passed
   [review](https://partner.steamgames.com/doc/store/editing/name). Sierra sold a PC game called Power Chess in 1996, so check that
   you may use the name before you submit the page. A new name also has to go into the game, its save folder and these pictures.
-- **The price and the release date.**
-- **The developer and publisher names** shown on the page. They can differ from your legal name.
 - **A support contact:** an email address or a website. Steam requires one.
+
+Already settled: Power Chess is free, which you set when you create the app ([STEAM.md](STEAM.md), section 1), so there is
+no price to enter. It comes out as soon as Valve allows, in the order that section gives.
 
 ## Basic Info
 
 | Field | Enter |
 |---|---|
 | Name | Power Chess |
+| Developer, Publisher | Two Turtles Studio, as in the game's opening titles |
 | Genres | Strategy, Casual, Indie |
 | Languages | English, interface only. The game has no sound or speech. |
 | Players | Single-player, Shared/Split Screen PvP |
@@ -55,6 +57,9 @@ Menus and Playable without Vision until someone has played with a real screen re
 | Memory | 4 GB RAM | 4 GB RAM | 4 GB RAM |
 | Graphics | Any | Any | Any |
 | Storage | 400 MB | 600 MB | 400 MB |
+
+Fill in the macOS column only if the Mac version ships: Steam needs it signed and notarized first ([STEAM.md](STEAM.md),
+Not done yet).
 
 ## Description
 

@@ -8,13 +8,32 @@ Steam features have only been tested against a stand-in for Steam.
 ## 1. Create the app
 
 1. [Join Steamworks](https://partner.steamgames.com/steamdirect), fill in the identity and tax forms and pay the
-   [app fee](https://partner.steamgames.com/doc/gettingstarted/appfee).
-2. Put the app ID in `steam/steam.json` as `appId`. The upload and the game itself both use it.
+   [app fee](https://partner.steamgames.com/doc/gettingstarted/appfee). Valve takes 15 to 30 days to check the forms, and
+   Steamworks opens once it has.
+2. Create the app with the app credit, signed in as the Steam account that paid the fee: no other account can use it.
+   Under Options, tick **This is a free product**. Steam then asks for no price and lists the store package as free.
+   Making a paid app free later takes a [support ticket](https://partner.steamgames.com/doc/store/freetoplay#switching)
+   and a week's notice to players.
+3. Put the app ID in `steam/steam.json` as `appId`. The upload and the game itself both use it.
 
-Plan ahead: the store page has to be public as "coming soon" for at least two weeks before release. Valve reviews the
-store page first (usually 3 to 5 business days), then the build
-([release process](https://partner.steamgames.com/doc/store/releasing)). The text, settings and pictures for the page are in
-[STORE.md](STORE.md). Settle the name before you submit it: Steam doesn't let you change it after the review.
+### Release as soon as Valve allows
+
+Power Chess can come out once 21 days have passed since you paid the fee, the store page has been public as "coming soon"
+for two weeks, and Valve has approved the build ([Steam Direct](https://partner.steamgames.com/steamdirect),
+[release process](https://partner.steamgames.com/doc/store/releasing)). To get there soonest:
+
+1. The day Steamworks opens, fill in the store page from [STORE.md](STORE.md), trailer included. Settle the name first:
+   Steam doesn't let you change it after the review.
+2. Set the release date on the app's landing page: an exact date, which players don't see, three weeks from then, shown
+   as "Coming Soon" or as its month. It can be changed until two weeks before it
+   ([release dates](https://partner.steamgames.com/doc/store/release_dates)).
+3. Press **Mark as ready for review**. Valve takes 3 to 5 business days.
+4. Meanwhile, work through sections 2 to 7, set the build live on the `default` branch and mark it ready for review too.
+   Valve takes the build only once the page has been submitted with its trailer.
+5. When the page is approved, press **Post as Coming Soon** the same day. The two weeks start then.
+6. Once they are up, the build is approved and section 8's tests pass, press **Release App**. Steam never releases a game
+   by itself. Posting the page and releasing both need the "Manage pricing and discounts" permission, so use your own
+   account for them, not the upload account from section 7.
 
 ## 2. Depots
 
@@ -170,4 +189,4 @@ text, the wording and that the game fits the Deck's screen, and plays with a sta
   new Mac games. It takes an Apple Developer Program membership and a Developer ID certificate. Until then, ship Windows
   and Linux only (`"macos": false`).
 - **Windows code signing.** Not required by Steam.
-- **Store page:** [STORE.md](STORE.md) has everything but the price, the release date and your contact details.
+- **Store page:** [STORE.md](STORE.md) has everything but a support contact, and the name still needs checking.
