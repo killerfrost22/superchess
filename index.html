@@ -479,6 +479,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .mo-ic .ic{width:24px;height:24px}
 .mo-t{font-weight:700;font-size:17px;line-height:1.2}
 .mo-d{font-size:15px;color:var(--ink-2);line-height:1.3}
+/* Story and Puzzles share a row, so that what a choice opens stays in view under the choices */
+.modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mode-opt:not(#mo-story,#mo-puzzle){grid-column:1 / -1}
+@media (max-width:520px){:is(#mo-story,#mo-puzzle){column-gap:10px;padding-right:8px}:is(#mo-story,#mo-puzzle) .mo-d{display:none}:is(#mo-story,#mo-puzzle) .mo-ic{grid-row:1}}
 .mode-opt[aria-pressed=true]{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
 .mode-opt[aria-pressed=true] .mo-ic{background:var(--btn-pri);color:#fdf3e6}
 .pane{display:grid;gap:16px;border-top:1px solid var(--line);padding-top:18px}
@@ -1051,7 +1055,7 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
-      <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Story</span><span class="mo-d">Learn all six powers, one short part at a time.</span></button>
+      <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Story</span><span class="mo-d">Learn the six powers.</span></button>
       <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
     </div>
     <div class="pane" id="pane-story" hidden>

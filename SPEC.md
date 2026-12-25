@@ -494,8 +494,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
-  4. **Story** — "Learn all six powers, one short part at a time." (see Story below).
-  5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below).
+  4. **Story** — "Learn the six powers." (see Story below).
+  5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below). It shares a row with Story, so that the panes stay
+     in view on a phone, where these two leave out their second lines.
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
   host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and

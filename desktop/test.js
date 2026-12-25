@@ -405,9 +405,9 @@ async function controllerSuite(target) {
       check('a direction steps to the next choice', await focusOn(page, 'mo-local'), await focused(page));
       await tap(app, 'select');
       check('select opens the two-player settings', await soon(page, () => !document.getElementById('pane-local').hidden));
-      // past the other choices (Online, Puzzles), "Flip board each turn" and the game options, one control at a time
+      // past the other choices (Online, Story, Puzzles), "Flip board each turn" and the game options, one control at a time
       const passed = [];
-      for (let i = 0; i < 12 && (await focused(page)) !== 'start-local'; i++) {
+      for (let i = 0; i < 14 && (await focused(page)) !== 'start-local'; i++) {
         const was = await focused(page);
         await tap(app, 'down');
         await soon(page, (x) => document.activeElement.id !== x, was);
