@@ -378,8 +378,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   check red for each check that side has given, the others thin and faint, so shape tells them apart as well as colour
   (under forced colours CanvasText and GrayText). One image to screen readers: "White has given 1 of 3 checks"; the same
   as a tooltip.
-- Atomic: with a piece selected, pointing at or focusing one of its normal captures marks every piece the blast would
-  take, the capturing piece's own square included, with a dashed orange frame (under forced colours a double CanvasText
+- Atomic: with a piece selected, pointing at or focusing one of its normal captures (on a touchscreen, a finger on it)
+  marks every piece the blast would take, the capturing piece's own square included, with a dashed orange frame (under forced colours a double CanvasText
   frame). The capture square's name says the same: ", blast takes 2 of theirs and 1 of yours", or ", blows up the black
   king".
 
@@ -561,7 +561,13 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   With a mouse or pen a piece can also be dragged: pressing on it selects it, releasing over one of its targets plays
   it, releasing anywhere else keeps it selected. A release less than 8px from the press is a click and never plays a
   move, even if selecting moved the board. Touch stays tap, then tap, so a finger on the board still scrolls; where the
-  browser scrolls for a pen too (a stylus on a touchscreen), the pen scrolls the same way.
+  browser scrolls for a pen too (a stylus on a touchscreen), the pen scrolls the same way. A finger has no pointer to aim
+  with, so the marks that pointing shows (an Atomic capture's blast, the piece a Pierce, Vault or Rampage target jumps)
+  show while it is down, and a finger held still for 450 ms on such a square is looking, not playing: lifting it plays
+  nothing and leaves the piece selected. A tap plays as before.
+- Dialogs: in a dialog that scrolls (the game options, the power draft), the row with Start game / Ready stays at the
+  bottom of the screen, and what the keyboard focuses scrolls into view above it. The page's `theme-color` follows the
+  theme it shows, so a phone's browser bar matches the page.
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
   the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
