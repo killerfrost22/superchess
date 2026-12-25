@@ -3,7 +3,7 @@
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
 (Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
-(Power Surge, Shuffle start, a power draft, King of the hill, Three-check, clocks), or solve puzzles.
+(Power Surge, Shuffle start, a power draft, King of the hill, Three-check, Atomic, clocks), or solve puzzles.
 
 ## Play
 
@@ -54,6 +54,10 @@ They combine freely.
 - **Three-check**: give check three times to win. Any action that leaves the other king in check counts, a power's too,
   and crosses in each player's panel show the checks given. Checkmate and stalemate still win; only bare kings are a draw
   for want of material.
+- **Atomic**: a capture by a normal move explodes, blowing the captured piece, the piece that took it and every piece but
+  a pawn on the squares around off the board, kings too. Blow up the other king to win; a king never captures, and you may
+  never blow up your own. Powers capture as usual, without a blast. While the two kings touch, neither is in check.
+  Pointing at a capture shows what its blast would take.
 - **Clocks**: 3+2, 5+3 or 10+5 (minutes each, plus seconds added after every action). Run out of time and you lose,
   unless your opponent has only its king (outside King of the hill). Online, if your friend leaves with their time run
   out, you can claim the win.
