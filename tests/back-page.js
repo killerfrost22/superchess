@@ -11,6 +11,7 @@ const E = require('../engine.js')();
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const KEY = 'powerchess.v1';
 const STUB = () => { window.claude = { use: async () => null }; };
+const CONNECTING = () => { window.claude = { use: () => new Promise(() => {}) }; }; // online play still connecting: its form shows
 const PHONE = { width: 390, height: 664 };
 
 let failures = 0, passes = 0;
@@ -29,9 +30,9 @@ const errors = [];
 async function open(browser, tag, o = {}) {
   const ctx = await browser.newContext({ viewport: PHONE, hasTouch: true, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   ctx.setDefaultTimeout(10000);
-  await ctx.addInitScript(STUB);
+  await ctx.addInitScript(o.stub || STUB);
   await ctx.addInitScript(SEEN_INTRO);
-  if (o.save) await ctx.addInitScript({ content: 'if (!localStorage.getItem(' + JSON.stringify(KEY) + ')) localStorage.setItem(' + JSON.stringify(KEY) + ', ' + JSON.stringify(o.save) + ');' });
+  if (o.save) await ctx.addInitScript({ content: 'if (location.protocol === "file:" && !localStorage.getItem(' + JSON.stringify(KEY) + ')) localStorage.setItem(' + JSON.stringify(KEY) + ', ' + JSON.stringify(o.save) + ');' });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
   page.on('pageerror', (e) => errors.push(tag + ' pageerror: ' + e.message));
@@ -191,7 +192,7 @@ async function playE4(page) {
   });
 
   await step('an invite link\'s dialog, once touched', async () => {
-    const page = await open(browser, 'invite', { query: '?join=ABCD' });
+    const page = await open(browser, 'invite', { query: '?join=ABCD', stub: CONNECTING });
     check('it opens by itself', await until(page, () => !document.getElementById('dlg-mode').hidden));
     await page.click('#opt-name');
     check('it has its step', await onStep(page));
