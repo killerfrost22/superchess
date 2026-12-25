@@ -1267,7 +1267,7 @@ function reportContrast(label, rows) {
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
           const px = (fx, fy) => { const d = x.getImageData(Math.floor(img.width * fx), Math.floor(img.height * fy), 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: 1 }; };
           const A = window.__au;
-          const centre = px(0.5, 0.5), corner = px(0.07, 0.5), edge = px(0.125, 0.5), mid = px(0.2, 0.5), base = px(0.5, 0.97);
+          const centre = px(0.5, 0.5), corner = px(0.07, 0.5), edge = px(0.11, 0.5), mid = px(0.2, 0.5), base = px(0.5, 0.97);
           const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('');
           return { dot: Math.round(A.ratio(centre, base) * 100) / 100, ring: Math.round(A.ratio(corner, mid) * 100) / 100, edge: Math.round(A.ratio(edge, mid) * 100) / 100, centre: hex(centre), corner: hex(corner), base: hex(base) };
         }, buf.toString('base64'));
