@@ -585,8 +585,12 @@ fieldset.seg .sw-d{margin-top:6px}
 .play.sy{grid-template-areas:"story" "board" "status" "card"}
 .play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
 .play.sy .st-msg{font-size:17px;line-height:1.25}
+.play.sy .status.tip .st-msg{font-size:15.5px;font-weight:500}
+/* a step that is a normal move has no use for the powers */
+.play.sy.plain .powers{display:none}
 .play.sy .st-sub:empty{display:none}
-.bg i.cue::after{box-shadow:inset 0 0 0 4px var(--brass),inset 0 0 0 6px rgb(40 14 0 / .45)}
+.bg i.cue::after{background:rgb(236 186 58 / .3);box-shadow:inset 0 0 0 4px #e9b93c,inset 0 0 0 6px rgb(40 14 0 / .5);animation:cuePulse 1.6s ease-in-out infinite}
+@keyframes cuePulse{50%{background:rgb(236 186 58 / .62)}}
 .sy-go{display:grid;justify-items:start;gap:8px}
 /* the way in for new players, beside the title: brass until the story has been opened */
 #btn-learn.new{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
@@ -683,18 +687,20 @@ fieldset.seg .sw-d{margin-top:6px}
    where that side's power counts (.foe) its panel shows in place of yours. The board gives up the height the words need. */
 @media (max-width:959px) and (orientation:portrait), (max-width:959px) and (min-height:541px){
   .sy-on .tools{display:none}
-  .play.sy{--bw:min(100%,max(288px,calc(100svh - 306px)));gap:6px}
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 314px)));gap:6px}
+  .story,.play.sy .status,.play.sy .powers{width:min(100%,max(var(--bw),440px))}
   .play.sy.pick{grid-template-areas:"story" "board" "status" "card"}
   .play.sy .status,.play.sy.pick .powers{margin-top:0}
   .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
-  .play.sy.foe #panel-top{display:flex}
+  .play.sy.plain:not(.foe) #panel-bottom,.play.sy.foe #panel-top{display:flex}
 }
 @media (max-width:440px){
-  .story,.play.sy .status{width:calc(100% - 12px)}
+  .story,.play.sy .status,.play.sy .powers{width:calc(100% - 12px)}
   #btn-learn{padding:0 10px}
   #btn-learn .ic,.brand .crest{display:none} /* the title, Learn and the theme button share a row 360px wide */
-  claude-header{column-gap:6px}
+  claude-header{column-gap:6px;padding-inline:9px}
 }
+@media (max-width:349px){#btn-learn{display:none}} /* the mode menu has the story too */
 @media (max-width:440px) and (min-height:781px){
   .play.sy{--bw:min(100%,max(288px,calc(100svh - 372px)));gap:10px}
 }
@@ -6457,7 +6463,9 @@ function renderStory() {
   document.body.classList.toggle('sy-on', on);
   SD.btnLearn.hidden = on;
   SD.btnLearn.classList.toggle('new', G.settings.story === 0);
-  const tip = on && !storyBeat().play && !storyBeat().want;
+  const b = on ? storyBeat() : {}, tip = on && !b.play && !b.want;
+  D.play.classList.toggle('plain', on && !(b.want && b.want.t !== 'move'));
+  D.status.classList.toggle('tip', tip);
   SD.syNext.hidden = !tip;
   if (!on) return;
   const p = storyPart(), last = TL.i === STORY.length - 1;
