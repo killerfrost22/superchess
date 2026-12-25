@@ -2,7 +2,7 @@
 
 Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
 **power draft** with six more powers, King of the hill, Three-check and clocks (§1 "Game options"); with none of them a
-game is exactly version 3's, down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
+game is exactly version 3's, down to its encoding. Puzzles (§2, §3). Online protocol `v:6`.
 
 Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
 the start of every turn), and both sides start with 1. King Royal swap → **Revive**. Online protocol `v:4`.
@@ -47,7 +47,7 @@ position decides, so both online pages and the bot always agree and an Undo can'
 - the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
 ### Game options (rules version 4, MODES.md)
-A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:5` (§4).
+A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:6` (§4).
 - **Power Surge**: a turn spent on a normal move earns +2 instead of +1, and both sides start with 3. A power still earns
   nothing; the capture bonus stays +1.
 - **Shuffle start**: the back-rank pieces start in a random order (bishops on opposite-coloured squares, the king between
@@ -542,10 +542,11 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:5` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks,
-and a drafted game is drafted over the wire; `v:4` was rules version 3 with signed seats, `v:3` the same protocol under
-rules version 2). A peer or saved game with the same code but a different `v` is never adopted; the page shows "Your
-friend is on a different version of the page — both of you reload it" instead.
+Protocol version is `v:6` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks,
+and a drafted game is drafted over the wire; `v:5` was the same before King of the hill and Three-check, whose games a
+`v:5` page can't read; `v:4` was rules version 3 with signed seats, `v:3` the same protocol under rules version 2). A
+peer or saved game with the same code but a different `v` is never adopted; the page shows "Your friend is on a
+different version of the page — both of you reload it" instead.
 
 Declared capabilities: `{ room: {}, db: {}, ui: { claims: "all" } }` (declare `db` before publishing a page that uses it).
 Either transport may be missing: `claude.use('room')` / `claude.use('db')` can resolve `null` (signed out, not granted) or
@@ -558,7 +559,7 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 5, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
+  `['pc', 6, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
   key it has locked ('' before), `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed
   game, `pre` is `'pre'` in a draft ('' otherwise) and `dr` the writer's picks once it is ready in a draft (`'BBAAAA'`,
   '' otherwise). So everything that says where the game stands is signed: which game and update, the state with its
@@ -586,7 +587,7 @@ neither, the online pane says why and how to get access.
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:5, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
+  room.presence({ pc: { v:6, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
   `side`, `st`, `opp` and `sig` are sent once the page has a seat, `clk` with them when `st` has `opt.clock` (see
@@ -594,7 +595,7 @@ neither, the online pane says why and how to get access.
   is left out otherwise (never `null` or `false`). Peers on this code are the opponent (other role, locked key), other
   tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:5, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
+  `{ v:6, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
   `by` is the seat that wrote it last (its key is `host.key` or `guest.key`), `clk`, `pre`, `dr`, `ready`, `opp` and
   `sig` that seat's, as in its presence (`t` = the writer's `Date.now()`, display only). Any signed-in viewer can read it;
   writing needs Contributor ("interact") access or above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
@@ -620,7 +621,7 @@ neither, the online pane says why and how to get access.
   that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again
   under the new code if nobody has acted in it yet.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:5, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  L, O or numbers — check the code"), publishes `{pc:{v:6, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check

@@ -3200,7 +3200,7 @@ const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: '
 const CNAME = { w: 'White', b: 'Black' };
 const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const PROTO = 5; // online protocol v:5 (SPEC §4): game options and clocks (MODES.md F); peers on another version are never adopted
+const PROTO = 6; // online protocol v:6 (SPEC §4): game options, the hill and Three-check among them, and clocks (MODES.md F, I, J); peers on another version are never adopted
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const POWT = {};
 // every power by its action type (the log, labels, hints); the six standard ones and the six of the power draft

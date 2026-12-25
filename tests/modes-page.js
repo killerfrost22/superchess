@@ -3,7 +3,7 @@
 // no `opt`), the header's summary, a shuffled start, Power Surge's meters, and the clocks: their display, highlight and red
 // under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
 // while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
-// with options (protocol v:5), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
+// with options (protocol v:6), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
 // material draw, time-outs against a lone king, the bot taking the hill) and Three-check (the switch, the panels' marks,
 // "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones).
 // Time is Playwright's fake clock (page.clock), so the clock checks are exact.
@@ -438,7 +438,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
-  await step('Online (protocol v:5): an online save with options or a time-out is resumed', async () => {
+  await step('Online (protocol v:6): an online save with options or a time-out is resumed', async () => {
     const { ctx, page } = await open(browser, { tag: 'online' });
     // an online game in the save whose state has options: resumed, its options in the header
     const st = E.newGame({ surge: true });
@@ -923,7 +923,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
     check('a saved online game with drafted powers is resumed', (await modeLabel(page)) === 'Online · ABCD · Draft' && (await states(page))[0].opt.pw.w === 'BBBBBB', await modeLabel(page));
     await page.click('#btn-mode'); await page.click('#mo-online');
-    check('online: the Power draft switch is in the Create a game box (protocol v:5)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
+    check('online: the Power draft switch is in the Create a game box (protocol v:6)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
     await ctx.close();
   });
 

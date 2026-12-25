@@ -845,12 +845,13 @@ async function otherVersion() {
   await openOnline(B.page); await B.page.click('#on-leave');
   await B.page.fill('#opt-code', 'MMMM'); await B.page.click('#on-join');
   check(L + ': guest sees the mismatch message (v:1 saved game)', await until(B.page, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 4000), await pane(B.page));
-  // a saved game of the last version (v:4, no game options), signed as a v:4 page signs it
-  const k4 = await seat();
-  hub.put('games/NNNN', await signedDoc(k4, { v: 4, code: 'NNNN', g: 1, s: 0, st: good, by: 'host', host: { name: 'Ada', side: 'w', key: k4.key }, guest: null, t: Date.now() }));
+  // a saved game of the last version (v:5: game options, but neither King of the hill nor Three-check), signed as a v:5
+  // page signs it
+  const k5 = await seat();
+  hub.put('games/NNNN', await signedDoc(k5, { v: 5, code: 'NNNN', g: 1, s: 0, st: good, by: 'host', host: { name: 'Ada', side: 'w', key: k5.key }, guest: null, t: Date.now() }));
   await openOnline(B.page); await B.page.click('#on-leave');
   await B.page.fill('#opt-code', 'NNNN'); await B.page.click('#on-join');
-  check(L + ': guest sees the mismatch message (signed v:4 saved game), not seated', await until(B.page, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 4000) &&
+  check(L + ': guest sees the mismatch message (signed v:5 saved game), not seated', await until(B.page, (m) => document.getElementById('on-msg').textContent === m, MISMATCH, 4000) &&
     !(await pageSeat(B.page)).side, await pane(B.page));
   await openOnline(B.page); await B.page.click('#on-leave');
   await B.page.fill('#opt-code', 'MMMM'); await B.page.click('#on-join');
