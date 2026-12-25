@@ -5,7 +5,7 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const E = require('../engine.js')();
 
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
@@ -53,6 +53,7 @@ const errors = [];
 async function newPage(browser, tag) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   await ctx.addInitScript(STUB);
+  await ctx.addInitScript(SEEN_INTRO);
   const page = await ctx.newPage();
   page.setDefaultTimeout(T);
   page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });

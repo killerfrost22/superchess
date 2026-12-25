@@ -9,7 +9,7 @@ over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page
 
 Read these first:
 - `SPEC.md`: the rules (version 4: version 3 plus the game options and draft powers), the engine API, the page behaviour
-  and the online protocol (`v:5`). It is the source of truth for the rules.
+  and the online protocol (`v:6`). It is the source of truth for the rules.
 - `MODES.md`: the game modes (rules version 4): what was asked for, and notes on how each part was built.
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
@@ -76,23 +76,27 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   Online seat keys are also kept per game code in `powerchess.seats` (localStorage), so a seat can be taken back with Join.
   The player's theme choice, if any, is `powerchess.theme` (localStorage). Solved and generated puzzles are
   `powerchess.puzzles` (localStorage). A timed game saves its clocks in `powerchess.v1` (`clock: {w, b, at}`).
+  A tab that has shown the opening titles is marked `powerchess.intro` (sessionStorage), so a reload skips them.
 - **Workers**: the bot, Hint, puzzles (`forcedWin`/`defence`) and Fresh puzzle (`makePuzzle`) each search in a Web Worker
   of their own, built from `PowerChess.toString()`, so none of them holds up another or touches the positions the bot's
   engine remembers. The message's `op` picks the call; each falls back to the main thread if its Worker fails.
+- **Opening titles**: a new tab opens on full-screen titles over the loading page: Two Turtles Studio's wordmark, References,
+  Acknowledgements, then the game's title. Any key, click or tap ends them, and Credits in the footer plays them again. The
+  query `intro=off` (the desktop app's `--no-intro`) leaves them out. SPEC.md §3 "Opening titles" has the rest.
 - **Untrusted values**: anything from other players (presence, saved docs) is untrusted. It counts only when signed by a
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
 
-### Online protocol (version 5)
+### Online protocol (version 6)
 - **Seats**: each seat has an ECDSA P-256 key pair (Web Crypto) and signs every update; each page locks its opponent's
   public key once (a host the first guest, a guest the host that seats it). Only that key, or another tab of the same
   seat, moves the game on; anyone else with the code only watches.
 - **Two transports**, both carrying the same game:
-  - live room presence: `{pc:{v:5, code, role:'host'|'guest', name, key, g, s, side, st, clk?, pre?, dr?, ready?, opp, sig}}`;
-  - a saved-game doc at `games/<CODE>`: `{v:5, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side,
+  - live room presence: `{pc:{v:6, code, role:'host'|'guest', name, key, g, s, side, st, clk?, pre?, dr?, ready?, opp, sig}}`;
+  - a saved-game doc at `games/<CODE>`: `{v:6, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side,
     key}, guest:{name, key}|null, t}`.
   `st` carries the game options (`opt`), `clk` a timed game's clocks, `pre` a draft, `dr` with `ready` a seat's picks in
-  it; all of them are signed: `['pc', 5, code, role, side, g, s, opp, clk, pre, dr, st]`.
+  it; all of them are signed: `['pc', 6, code, role, side, g, s, opp, clk, pre, dr, st]`.
 - **Every game of a code starts the same way on both pages**: game `g` is `newGame({...the code's options, seed: CODE +
   '/' + g, pw: each player's picks on their side})`, so a new game is accepted only if it is exactly that start.
 - **Adopt rule**: from the opponent only its own updates for its own side since the state the page holds (an action, its
@@ -100,9 +104,10 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   page's time only if this page's own clock agrees, a draft's picks, the host's build of a drafted game, or that fresh new
   game (`g + 1` or `+ 2`); from another tab of the same seat, anything newer. At the same `g`/`s`, only a crossing with
   this page's last update: a resignation beats a move, two resignations make a draw, a time-out beats a resignation, a
-  claim gives way to a move or resignation, and of two new games the host's stands. SPEC.md §4 has every case.
-- **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
-  show a mismatch message instead of playing.
+  claim gives way to a move or resignation, and of two new games the host's stands; or, when two tabs of the seat acted
+  at once, the other tab's state once the opponent holds it or carries on from it. SPEC.md §4 has every case.
+- **Versions**: change `v` whenever the wire format or the rules change, a new game option too (an older page can't read
+  its games). Pages on different versions show a mismatch message instead of playing.
 
 ## Build and test
 
@@ -137,20 +142,21 @@ The suites that `npm test` runs:
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
-| `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
+| `tests/hint-page.js` | Hint and Solve: their words and Solve's reasons (a quiet action's, also what a piece attacks by its power and a quiet reason after a check, a power that guards a piece the action leaves looking free, how the game stands where there is room), Hint taking a near-best action Solve can give a reason for over a best one it can't, Solve's arrow, that choosing its end plays exactly the hinted action (a power over a normal capture of the same square, the hinted promotion), a Revive that keeps its piece hidden, what ends a hint, a finished game's "with hints" (and the desktop version's no-achievement note), phones, and no hints online. |
+| `tests/intro-page.js` | The opening titles: a new tab plays them through to the board, every way to end them sooner (none reaches the board), a reload, `intro=off` and blocked storage going straight to the board, Credits playing them again, the credit lines only a relay page or the desktop version shows, every slide on phones, short screens and at 200% zoom, no motion, a tap, forced colours. |
 | `tests/modes-page.js` | Game options through the page: the options group, the header's summary, a shuffled start, Surge meters, clocks (display, increment, time-outs and the draw against a lone king, the bot's thinking counted, no Undo, pauses in dialogs, a reload with time passed, on Playwright's fake clock), the power draft (the panel, the bot's picks, passing the device, Their power, the draft powers' labels, effects and Solve), King of the hill (the switch, the frame, square names, the win, the bot taking the hill, Solve's reasons, no material draw, time-outs against a lone king, forced colours, phones), Three-check (the switch, the panels' check marks, "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones), Atomic (the switch, the blast preview and its words, a blast, a blown-up king and a reload after it, the bot's, a king that can't capture, Solve's reasons, forced colours, phones) and none of it online. |
 | `tests/puzzles-page.js` | The puzzles mode: the pane, starting a puzzle, a wrong move taken back, a winning line through the defence, Hint and Show solution, Retry and Next, reloads, Fresh puzzle (its real search, and giving up), 360 px in both themes. |
 | `tests/perf-page.js` | Bot reply times per level and main-thread responsiveness while Hard thinks, with the page's CPU slowed 4× and 6× (Chromium only; proves the search stays in its Web Worker). |
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
-| `tests/online-modes.js` | Online play with game options (protocol v:5): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition), and King of the hill, Three-check and Atomic (the guest taking the option, a win on the hill, by a third check or by a blast on both pages, Rematch keeping it, a new game without it refused). |
+| `tests/online-modes.js` | Online play with game options (protocol v:6): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition), and King of the hill, Three-check and Atomic (the guest taking the option, a win on the hill, by a third check or by a blast on both pages, Rematch keeping it, a new game without it refused). |
 | `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped and silent connections, a network that reaches no broker, invite links, including a host opening their own, and a host coming back to its game with the code). |
 
 How the browser tests work:
 - They open `index.html` over `file://` in Playwright's Chromium, except `online-relay.js`, which serves it over http
   from the test and routes its WebSockets to fake brokers, so no test reaches the network.
-- `PW_BROWSER=webkit` runs smoke, visual, playtest-page, release-page and a11y-page in WebKit instead (`tests/browser.js`
+- `PW_BROWSER=webkit` runs smoke, visual, playtest-page, release-page, a11y-page and intro-page in WebKit instead (`tests/browser.js`
   picks the browser; the online suites always use Chromium). WebKit follows Safari's default keyboard mode, where plain Tab
   skips buttons, so smoke.js and visual.js press Option+Tab there, and the page must keep its own focus traps working
   with plain Tab. Playwright's Firefox doesn't start on macOS 27 ("Could not find profile folder"); `PW_BROWSER=firefox`
@@ -158,6 +164,11 @@ How the browser tests work:
 - `tests/mock-claude.js` injects a fake `window.claude` for the online tests, configured by the page's
   query string (`room=1`, `db=1`, `dbRO=1`, `presErr=CODE` and so on; see the comment at its top).
   `__mock.injectHere(id, presence)` / `__mock.removeHere(id)` add or drop a peer that only that page sees.
+- Every context opens its tabs as ones that have shown the opening titles (`SEEN_INTRO` from `tests/browser.js`), so each
+  test meets the board at once. Only `intro-page.js` plays them; the desktop tests launch the app with `--no-intro`, except
+  their opening-titles check. `SEEN_INTRO` answers the page's read of the mark rather than writing sessionStorage: an init
+  script that writes sessionStorage made Chromium on CI's Linux runners drop some of a tab's later writes, so reloads in the
+  online and release suites restored older games.
 - Many checks assert exact UI wording. If you change wording on purpose, update the matching tests in
   the same change.
 
@@ -207,7 +218,8 @@ partner site; keep its paths, launch options, achievements and commands in step 
   build run it first. It fails if the page's font lines change, so the app can't go back to the network unnoticed.
   `node fonts/fetch-fonts.js` refreshes `desktop/fonts/`.
 - **Shell:** `main.js` loads that copy over `file://` with `?shell=desktop`; the page then says online play is "Not in the
-  desktop version yet." The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
+  desktop version yet." With `--no-intro`, a launch option players can set in Steam, it adds `&intro=off`, which leaves out
+  the opening titles. The renderer is sandboxed (context isolation, no Node), every permission is denied, new windows
   are refused, links open in the system browser, and every request except `blob:`, `data:` and `file:` under `app/` is
   cancelled, so the page can't read other local files. On a
   Steam Deck and in Big Picture the window opens fullscreen, on the Deck a quarter larger so small text stays readable.
@@ -218,7 +230,8 @@ partner site; keep its paths, launch options, achievements and commands in step 
   that should follow the player to another computer needs an entry in `KEYS` there and a new `v` in `main.js`.
   `POWERCHESS_USER_DATA` points userData elsewhere (the tests use it).
 - **Controller:** `preload.js` reads controllers (standard mapping) and `main.js` sends real key presses, so the page only
-  has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab.
+  has to work from the keyboard. Arrow keys go to squares and radio buttons; elsewhere the directions act as Tab. Any button
+  ends the opening titles.
 - **Steam:** `steam/client.js` connects through `@pipelab/steamworks.js` and carries on without Steam if that fails.
   `steam/achievements.js` works out achievements and rich presence from the saved game, with `engine.js`; a win in a game
   with a hint (`hinted` in the save) earns none, and the page's result line says so. A puzzle earns none either, and rich

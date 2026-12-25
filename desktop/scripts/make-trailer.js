@@ -186,6 +186,7 @@ async function record(browser, card) {
       if (!c || !location.pathname.endsWith('/app/index.html')) return;
       localStorage.setItem('powerchess.v1', c);
       sessionStorage.setItem('powerchess.v1', c);
+      sessionStorage.setItem('powerchess.intro', '1'); // no opening titles
       localStorage.removeItem('powerchess.theme');
     }, CLIPS.map((c) => save(c.game, c)));
     const page = await ctx.newPage();

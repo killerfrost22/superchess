@@ -24,6 +24,9 @@ knocked over, where it then lies on its side. With reduced motion turned on in y
 The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
 back to dark; the page remembers your choice.
 
+A new tab opens on short titles: the studio, references, acknowledgements and the game's title. Any key, click or tap
+skips them, and **Credits** at the bottom of the page shows them again.
+
 ## Rules in short
 
 Standard chess, with one change: on your turn you take exactly one action, either a normal

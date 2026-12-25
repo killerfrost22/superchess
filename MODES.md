@@ -1,7 +1,7 @@
 # Power Chess — game modes (rules version 4)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
-timed games (E), online play with options on protocol `v:5` (F), puzzles (G), the mode dialog and header (H), King of the
+timed games (E), online play with options on protocol `v:6` (F), puzzles (G), the mode dialog and header (H), King of the
 hill (I), Three-check (J) and Atomic (K). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the
 hill, Three-check, Atomic), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill,
 Three-check and Atomic games against a reference), `tests/bot-engine.js` (the bot in drafted, hill, Three-check and Atomic
@@ -108,10 +108,11 @@ Built as: `clock: {w, b, at}` in the save; a clock already out when the page ope
 dialogs that pause the clock (bot and two players) are the resign and new-game ones. The draws on time read "White ran out
 of time — a draw, as Black has only its king". Online, see F's notes.
 
-## F. Online with options (protocol v:5)
+## F. Online with options (protocol v:6)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
-  travel in `opt` inside `st`. Presence `v:5`; peers with another `v` get the "different version" message. Seats sign and
-  lock each other as in `v:4` (SPEC.md §4); the draft fields below are signed with the rest.
+  travel in `opt` inside `st`. Presence `v:6` (`v:5` until King of the hill, Three-check and Atomic, whose games a `v:5`
+  page can't read); peers with another `v` get the "different version" message. Seats sign and lock each other as in `v:4`
+  (SPEC.md §4); the draft fields below are signed with the rest.
 - Without draft: as before, the host's `st` is the game.
 - With draft: the host publishes `st` with `opt` but no game yet (`pre:true` in presence), and both players see the draft
   panel. Each publishes its picks as `dr: 'AABABA'`-style (one letter per P N B R Q K, A = standard, B = draft) and
@@ -125,7 +126,7 @@ Built as (SPEC.md §4 has every rule):
    + g, pw})`, the code's options never change, and each player's picks follow them to their side. So a new game
    (Rematch, or a draft's build) is accepted only if it is exactly that start: other options, another shuffle or not a
    start is refused. This also makes a Rematch pressed on both pages at once the same game.
-2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 5, code, role, side, g, s, opp, clk,
+2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 6, code, role, side, g, s, opp, clk,
    pre, dr, st]`. Fields that don't apply are left out, never sent as `null` or `false`.
 3. Clocks: each page times its own side; nothing runs before White's first action or, on the host's page, before the
    friend turns up; nothing pauses online. The receiver takes the other side's time from `clk`, capped at what that side
@@ -202,7 +203,7 @@ e5) wins at once."). It combines freely with the other options, in all three way
 - Page: " · Hill" in the header summary, a brass frame round the four squares, square names with ", hill square", the
   result "King of the hill — White wins" with "White’s king reached e4" under it (unless the line under it names the move
   that got there), and Solve's reasons for the hill. The guide's "Game modes" block has an item on it.
-- Online: `opt.hill` travels in `st` like the other options (protocol `v:5`), and every game of a code keeps it.
+- Online: `opt.hill` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
 
 Built as:
 1. A state with a king on the hill is over, whichever side is to move: only a hand-made state has the side to move's king
@@ -278,7 +279,7 @@ puzzles never use it.
   yours", "blows up the black king"); an orange blast as the capturing piece lands; the result "King blown up — White
   wins" with "White blew up the black king" under it (unless the line under it names the move); Solve's reasons. The
   guide's "Game modes" block has an item on it.
-- Online: `opt.atomic` travels in `st` like the other options and every game of a code keeps it.
+- Online: `opt.atomic` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
 
 Built as:
 1. In `make()` the blast saves each piece it takes (square, piece) for `unmake()`, which puts them back before undoing the

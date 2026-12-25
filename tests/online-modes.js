@@ -1,4 +1,4 @@
-/* Online play with game options (SPEC §4 protocol v:5, MODES.md D, E and F): the Create box's options and the guest taking
+/* Online play with game options (SPEC §4 protocol v:6, MODES.md D, E and F): the Create box's options and the guest taking
    them with the game, clocks over the wire (`clk`, signed with the rest), the increment, a reload that continues the
    clocks, a time-out called by the mover's own page, Claim the win (only once the opponent has left and more than 5 s
    late; the page it was made against agrees, also when it left while waiting), a false claim refused, crossings with
@@ -18,6 +18,7 @@ const { pathToFileURL } = require('url');
 const { subtle } = globalThis.crypto;
 const E = require('../engine.js')();
 const { MOCK_CLAUDE } = require('./mock-claude.js');
+const { SEEN_INTRO } = require('./browser');
 const { seat, signedPc, signedDoc, sigText, pageSeat, PROTO } = require('./seats');
 
 const PAGE = pathToFileURL(path.resolve(process.env.PAGE || path.resolve(__dirname, '../index.html'))).href;
@@ -120,7 +121,7 @@ async function noErrors(errs, pages, L) {
   check(L + ': no page/console errors', errs.length === 0, errs.slice(0, 4));
   check(L + ': no exceptions in room/db callbacks', handler.length === 0, handler.slice(0, 2));
 }
-/* does pc carry a valid signature of its seat over v:5's signed text? */
+/* does pc carry a valid signature of its seat over v:6's signed text? */
 async function verifies(code, pc) {
   try {
     const k = await subtle.importKey('raw', Buffer.from(pc.key, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
@@ -137,6 +138,7 @@ const contexts = [];
 async function context() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   contexts.push(ctx);
+  await ctx.addInitScript(SEEN_INTRO);
   await ctx.addInitScript({ content: MOCK_CLAUDE });
   await ctx.clock.install({ time: T0 }); // the pages' time: it flows, and the test jumps it forward
   return ctx;
@@ -173,8 +175,8 @@ async function clocks() {
   check(L + ': host created a code', /^[A-Z]{4}$/.test(code), code);
   const s1 = startOf(code, 1, OPTS);
   let pa = await mine(A);
-  check(L + ': host presence: v:5, the game is the start of the code\'s game 1 with Surge, Shuffle and 5+3',
-    pa.v === PROTO && PROTO === 5 && pa.st === E.encode(s1) && E.isStart(s1) && s1.b.slice(0, 8) !== 'RNBQKBNR', { v: pa.v, st: pa.st && pa.st.slice(0, 90) });
+  check(L + ': host presence: v:6, the game is the start of the code\'s game 1 with Surge, Shuffle and 5+3',
+    pa.v === PROTO && PROTO === 6 && pa.st === E.encode(s1) && E.isStart(s1) && s1.b.slice(0, 8) !== 'RNBQKBNR', { v: pa.v, st: pa.st && pa.st.slice(0, 90) });
   check(L + ': host presence: clk {w: 300000, b: 300000}, signed with the rest', pa.clk && pa.clk.w === 300000 && pa.clk.b === 300000 && await verifies(code, pa), pa.clk);
   check(L + ': a forged clk breaks the signature', !(await verifies(code, Object.assign({}, pa, { clk: { w: 300000, b: 299000 } }))));
   check(L + ': header "Online · ' + code + ' · Surge · Shuffle · 5+3"', (await modeLabel(A)) === 'Online · ' + code + ' · Surge · Shuffle · 5+3', await modeLabel(A));
@@ -194,7 +196,7 @@ async function clocks() {
   check(L + ': White\'s first move is not timed: 5:00 on both pages after 15 s', (await clockOf(A, 'w')).t === '5:00' && (await clockOf(B, 'w')).t === '5:00' &&
     !(await clockOf(B, 'w')).run, [await clockOf(A, 'w'), await clockOf(B, 'w')]);
   const doc0 = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
-  check(L + ': the saved game: v:5 with clk', doc0 && doc0.v === 5 && doc0.clk && doc0.clk.w === 300000 && doc0.clk.b === 300000, doc0 && { v: doc0.v, clk: doc0.clk });
+  check(L + ': the saved game: v:6 with clk', doc0 && doc0.v === 6 && doc0.clk && doc0.clk.w === 300000 && doc0.clk.b === 300000, doc0 && { v: doc0.v, clk: doc0.clk });
 
   // --- the first move: the increment, and Black's clock starts ---
   let exp = await mv(A, B, s1, 'e2', 'e4', L);
@@ -704,6 +706,9 @@ async function security() {
   await part('a seat taken back', async (L) => {
     // 4b. a seat taken back through the ring, its friend locked: the friend's game must have the code's options
     const { A, code, pub, say } = await withGil({ clock: '3+2' }, L, errs, 'room=1');
+    // the ring has locked Gil; he leaves the room, so his game 1 isn't there to take when Ada comes back
+    check(L + ': the ring locks Gil', await until(A, (c) => { try { return !!JSON.parse(localStorage.getItem('powerchess.seats'))[c].opp; } catch (e) { return false; } }, code, 4000));
+    await A.evaluate(() => window.__mock.remove('gil'));
     await leaveAndBack(A, code);
     await say(await pub(startOf(code, 2, { surge: true, clock: { base: 180, inc: 2 } }), 0, { w: 180000, b: 180000 }, { g: 2, side: 'w' }));
     await wait(700);

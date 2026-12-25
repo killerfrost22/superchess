@@ -5,6 +5,7 @@
    Usage: node tests/online-join.js      ONLY=room,db to run some cases. Exit code 0 = all checks passed. */
 'use strict';
 const { chromium } = require('playwright');
+const { SEEN_INTRO } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const PowerChess = require('../engine.js');
@@ -99,6 +100,7 @@ let browser;
 async function pair(qa, qb, errs) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await ctx.addInitScript({ content: MOCK_CLAUDE });
+  await ctx.addInitScript(SEEN_INTRO);
   const A = await ctx.newPage(); watchErrors(A, 'A', errs);
   const B = await ctx.newPage(); watchErrors(B, 'B', errs);
   const ua = PAGE + (qa ? '?' + qa : ''), ub = PAGE + (qb ? '?' + qb : '');
@@ -274,7 +276,7 @@ async function fullGame(o) {
   if (o.doc) {
     await wait(300);
     const d = await A.evaluate((c) => window.__mock.dbPeek('games/' + c), code);
-    check(L + ': saved game doc games/' + code + ' = {v:5, code, g:2, s:1, st, by, sig, host:{Ada, b, key}, guest:{Bo, key}, t} (no clk: an untimed game)',
+    check(L + ': saved game doc games/' + code + ' = {v:6, code, g:2, s:1, st, by, sig, host:{Ada, b, key}, guest:{Bo, key}, t} (no clk: an untimed game)',
       !!d && d.v === PROTO && d.code === code && d.g === 2 && d.s === 1 && typeof d.st === 'string' && E.decode(d.st).b === r.b && d.host && d.host.name === 'Ada' && d.host.side === 'b' && d.guest && d.guest.name === 'Bo' && typeof d.t === 'number' &&
       typeof d.host.key === 'string' && typeof d.guest.key === 'string' && typeof d.sig === 'string' && (d.by === 'host' || d.by === 'guest') && !('clk' in d),
       d && { v: d.v, code: d.code, g: d.g, s: d.s, host: d.host, guest: d.guest, t: d.t });

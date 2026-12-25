@@ -4,7 +4,7 @@
 // on phones, and where the page never offers one.
 // Run: node tests/hint-page.js   (exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_INTRO } = require('./browser');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -36,6 +36,7 @@ function saveData(mode, states) {
 async function open(browser, o) {
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(o.mock ? { content: MOCK_CLAUDE } : STUB);
+  await ctx.addInitScript(SEEN_INTRO);
   if (o.theme) await ctx.addInitScript((t) => {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
     if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
@@ -79,6 +80,17 @@ const arrow = (page) => page.evaluate(() => {
 const history = async (page) => (await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).history, KEY)).map((x) => E.decode(x));
 // the save's mark that this game has had a hint (the desktop version gives it no achievement for winning)
 const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)).hinted, KEY);
+// Solve's words in s, with two players on one device, so whichever side is to move gets the Hint
+async function solved(browser, s, tag) {
+  const { ctx, page } = await open(browser, { mode: 'local', states: [s], tag });
+  await page.click('#btn-hint');
+  await waitStatus(page, /^Try the /);
+  await page.click('#btn-hint');
+  await waitStatus(page, /^Play /);
+  const words = await status(page);
+  await ctx.close();
+  return words;
+}
 
 (async () => {
   const t0 = Date.now();
@@ -162,42 +174,43 @@ const hinted = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)
   });
 
   await step('Solve says why: what a quiet action does, how the game then stands where there is room, nothing after the only legal action', async () => {
-    // two players on one device, so whichever side is to move gets the Hint; neither side has power
-    const solved = async (fen, tag) => {
-      const { ctx, page } = await open(browser, { mode: 'local', states: [pos(fen)], tag });
-      await page.click('#btn-hint');
-      await waitStatus(page, /^Try the /);
-      await page.click('#btn-hint');
-      await waitStatus(page, /^Play /);
-      const s = await status(page);
-      await ctx.close();
-      return s;
-    };
-    // d5 forks the queen and the rook; the queen has no check to escape with
-    let s = await solved('6k1/8/2q1r3/8/3PP3/8/6PP/QR5K w - - 0 1', 'fork');
+    // neither side has power. d5 forks the queen and the rook; the queen has no check to escape with
+    let s = await solved(browser, pos('6k1/8/2q1r3/8/3PP3/8/6PP/QR5K w - - 0 1'), 'fork');
     check('a pawn fork: it attacks the queen and the rook, the dearer first, and the game stands well', s === 'Play d5 | Attacks the queen on c6 and the rook on e6 · keeps you ahead · choose d5 to play it', s);
     // the pawn on e5 attacks the knight
-    s = await solved('6k1/5ppp/8/4p3/3N4/8/5PPP/6K1 w - - 0 1', 'saves');
+    s = await solved(browser, pos('6k1/5ppp/8/4p3/3N4/8/5PPP/6K1 w - - 0 1'), 'saves');
     check('a knight the pawn attacks: Solve saves it, then says how the game stands', /^Play N[a-h][1-8] \| Saves the knight on d4 · keeps you ahead · choose [a-h][1-8] to play it$/.test(s), s);
     // the pinned knight can't move and the bishop and rook attack it: a pawn has to guard it
-    s = await solved('4r1k1/1b3ppp/8/8/4N3/8/3P1PPP/4K3 w - - 0 1', 'protects');
+    s = await solved(browser, pos('4r1k1/1b3ppp/8/8/4N3/8/3P1PPP/4K3 w - - 0 1'), 'protects');
     check('a pinned knight under attack: a pawn protects it, from behind', /^Play [df]3 \| Protects the knight on e4 · your best try from behind · choose [df]3 to play it$/.test(s), s);
     // the king has no square and h4 blocks the pawn's double step: h3 is all there is, and no search judged it
-    s = await solved('k7/8/8/8/7p/1q6/7P/K7 w - - 0 1', 'only');
+    s = await solved(browser, pos('k7/8/8/8/7p/1q6/7P/K7 w - - 0 1'), 'only');
     check('the only legal action says so and nothing about how the game stands', s === 'Play h3 | Your only legal action · choose h3 to play it', s);
   });
 
+  await step('Solve says what a piece attacks by its power, and a quiet reason after a check too (from a playtest game)', async () => {
+    // after Bxf7+ Kxf7: the Leap to e5 gives check, and from there the knight's next Leap takes the queen on d8 (by c6)
+    // or the rook on h8 (by g6). Were White to pass, Black's knight on a1 would take the pawn on c2: the check spares it
+    // only for the turn Black spends getting out of it, so Solve doesn't say it protects the pawn.
+    let s = await solved(browser, pos('r1bq1b1r/pppppkpp/8/8/4P3/8/PPPP1PPP/nNB1K1NR w K - 0 6', { w: 8, b: 3 }, { w: 'np', b: 'QRB' }), 'leap-check');
+    check('a check, then what the knight\'s Leap attacks from e5', s === 'Play Leap Ng1–f3–e5+ | Gives check · attacks the queen on d8 and the rook on h8 with Leap · choose e5 to play it', s);
+    // the knight that took on f2 checks the king on d1, and nothing defends it: the king gets out of check next to it
+    s = await solved(browser, pos('r1bk1b2/ppppp1pp/8/8/4P3/8/PPPP1nPP/1N1K3R w - - 0 10', { w: 5, b: 4 }, { w: 'nprq', b: 'QRBBNP' }), 'out-of-check');
+    check('getting out of check, then what the king attacks', /^Play Ke[12] \| Gets out of check · attacks the knight on f2 · choose e[12] to play it$/.test(s), s);
+  });
+
   await step('Hint prefers an action Solve can give a reason for, among those the search scores nearly as well', async () => {
-    // from a playtest game: the search's own best is Ke2, a king walk Solve has nothing to say for; castling scores 6 below
-    // it (100 is a pawn), so Hint takes that
+    // from a playtest game: the search's own best is Ke2, a king walk Solve has nothing to say for, and so is Kf1 a point
+    // below it (100 is a pawn); Na4 scores 3 below it, and from a4 a Leap by b6 takes the rook on a8, so Hint takes that
+    // over castling, 6 below
     const s = pos('r2qkb1r/ppp1ppp1/4bn1p/3p4/3P4/2N1PB2/PPP2PPP/R1BQK2R w KQkq - 0 7', { w: 8, b: 5 }, { w: 'n', b: 'N' });
     const best = E.bestAction(s, { depth: 5, timeMs: 60000, noise: 0 });
     check('the search alone plays Ke2', E.notation(s, best) === 'Ke2', E.notation(s, best));
     const { ctx, page } = await open(browser, { mode: 'bot', states: [s], tag: 'near' });
     await page.click('#btn-hint');
-    check('Hint: the king, by a normal move', await waitStatus(page, 'Try the king on e1 | Make a normal move with it'), await status(page));
+    check('Hint: the knight, by a normal move', await waitStatus(page, 'Try the knight on c3 | Make a normal move with it'), await status(page));
     await page.click('#btn-hint');
-    check('Solve: castling, and why', await waitStatus(page, 'Play O-O | Castles, sheltering the king · keeps the game level · choose g1 to play it'), await status(page));
+    check('Solve: Na4, and what its Leap then attacks', await waitStatus(page, 'Play Na4 | Attacks the rook on a8 and the pawn on b7 with Leap · keeps the game level · choose a4 to play it'), await status(page));
     await ctx.close();
   });
 
