@@ -570,6 +570,37 @@ fieldset.seg .sw-d{margin-top:6px}
 .status.pz{flex-wrap:wrap}
 .pz-bar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
 .pz-bar .btn{flex:1 1 auto;padding:0 12px}
+/* the story (SPEC §3): its card holds the part's name and the words, over the board when stacked and beside it on wide screens;
+   what to do next is the status line. The square to choose next has a brass ring. */
+.story{grid-area:story;justify-self:center;width:var(--bw);padding:4px 6px 10px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px -24px var(--shadow)}
+.sy-top{display:flex;align-items:center;gap:6px}
+.sy-top h2{flex:1;min-width:0;font:700 19px/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.sy-k{display:block;font:500 14px/1.2 var(--sans);font-variant-numeric:lining-nums;color:var(--ink-2)}
+#sy-skip{padding:0 12px}
+/* the longest line of the part keeps the card's height, so that the board never moves under the words */
+.sy-text{display:grid;padding-right:8px;font-size:16.5px;line-height:1.32}
+.sy-text>*{grid-area:1 / 1}
+.sy-size{display:grid;visibility:hidden}
+.sy-size p{grid-area:1 / 1}
+.play.sy{grid-template-areas:"story" "board" "status" "card"}
+.play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
+.play.sy .st-msg{font-size:17px;line-height:1.25}
+.play.sy .st-sub:empty{display:none}
+.bg i.cue::after{box-shadow:inset 0 0 0 4px var(--brass),inset 0 0 0 6px rgb(40 14 0 / .45)}
+.sy-go{display:grid;justify-items:start;gap:8px}
+/* the way in for new players, beside the title: brass until the story has been opened */
+#btn-learn.new{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
+.guide-head .btn{justify-self:start}
+@media (min-width:960px){
+  .play.sy{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story" "board status" "board card" "board ."}
+  .story{width:auto;justify-self:stretch;padding:12px 10px 14px 16px}
+  .sy-top h2{font-size:21px}
+  .sy-text{margin-top:6px;font-size:18px;line-height:1.4}
+}
+@media (min-width:960px) and (max-width:1039px){
+  #btn-learn .lbl{display:none}
+  #btn-learn{padding:0;width:44px}
+}
 
 /* ---------- narrow ---------- */
 @media (max-width:959px){
@@ -648,6 +679,25 @@ fieldset.seg .sw-d{margin-top:6px}
   .st-msg{font-size:17px}
   .st-sub{font-size:14px}
 }
+/* The story, stacked: the words take the other side's panel's place (its toolbar's too: the card has its own way out), but
+   where that side's power counts (.foe) its panel shows in place of yours. The board gives up the height the words need. */
+@media (max-width:959px) and (orientation:portrait), (max-width:959px) and (min-height:541px){
+  .sy-on .tools{display:none}
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 306px)));gap:6px}
+  .play.sy.pick{grid-template-areas:"story" "board" "status" "card"}
+  .play.sy .status,.play.sy.pick .powers{margin-top:0}
+  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
+  .play.sy.foe #panel-top{display:flex}
+}
+@media (max-width:440px){
+  .story,.play.sy .status{width:calc(100% - 12px)}
+  #btn-learn{padding:0 10px}
+  #btn-learn .ic,.brand .crest{display:none} /* the title, Learn and the theme button share a row 360px wide */
+  claude-header{column-gap:6px}
+}
+@media (max-width:440px) and (min-height:781px){
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 372px)));gap:10px}
+}
 /* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
   claude-header{flex-wrap:nowrap;gap:10px;padding:4px 10px}
@@ -677,6 +727,13 @@ fieldset.seg .sw-d{margin-top:6px}
   .pn{overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   .caps{height:auto;min-height:22px;flex-wrap:wrap;row-gap:2px;overflow:visible}
   .caps>*{flex:none}
+  #btn-learn{display:none} /* no room beside the toolbar: the mode menu has the story */
+  .play.sy,.play.sy.pick{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story story" "board status status" "board bottom bottom" "board card card"}
+  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
+  .play.sy.foe #panel-top{display:flex;grid-area:bottom}
+  .story{width:auto;justify-self:stretch;padding:2px 4px 6px 10px;border-radius:14px}
+  .sy-top h2{font-size:17px}
+  .sy-text{font-size:15.5px;line-height:1.28}
 }
 /* Windows High Contrast and other forced colours: keep the board's own two square colours, and mark every highlight
    with system-colour outlines and shapes so it reads in light and dark high-contrast themes */
@@ -700,6 +757,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
   .bg i.peek::after{box-shadow:none;outline:3px dotted LinkText;outline-offset:-6px}
+  .bg i.cue::after{box-shadow:none;outline:4px solid CanvasText;outline-offset:-5px}
   .hill{border-color:CanvasText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
   .caps .chk{forced-color-adjust:none}
   .caps .chk i{opacity:1}
@@ -760,6 +818,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.6 20c.7-3.7 3.2-5.6 6.4-5.6s5.7 1.9 6.4 5.6"/><circle cx="17.2" cy="9" r="2.6"/><path d="M16.8 14.4c2.5.2 4.1 2 4.7 4.8"/></g></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></g></symbol>
   <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 4.5a2 2 0 0 1 4 0V6h3.5a1 1 0 0 1 1 1v3.5H17a2 2 0 0 0 0 4h1.5V18a1 1 0 0 1-1 1H14v-1.5a2 2 0 0 0-4 0V19H6.5a1 1 0 0 1-1-1v-3.5H7a2 2 0 0 0 0-4H5.5V7a1 1 0 0 1 1-1H10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.6C9.9 5.1 7.2 4.5 3.5 4.5v13c3.7 0 6.4.6 8.5 2.1 2.1-1.5 4.8-2.1 8.5-2.1v-13c-3.7 0-6.4.6-8.5 2.1zv13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a7.5 7.5 0 0 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
@@ -803,6 +862,7 @@ fieldset.seg .sw-d{margin-top:6px}
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
     <h1>Power Chess</h1>
   </div>
+  <button class="btn" id="btn-learn" type="button" title="Learn the powers in a story" aria-label="Learn the powers in a story"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg><span class="lbl">Learn</span></button>
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
@@ -815,6 +875,14 @@ fieldset.seg .sw-d{margin-top:6px}
 
 <main>
   <section class="play" id="play" aria-label="Game">
+    <section class="story" id="story" aria-labelledby="sy-title" hidden>
+      <div class="sy-top">
+        <h2 id="sy-title"><span class="sy-k" id="sy-k"></span><span id="sy-name"></span></h2>
+        <button class="btn" id="sy-skip" type="button" aria-label="Skip this part">Skip</button>
+        <button class="btn icon" id="sy-leave" type="button" title="Leave the story" aria-label="Leave the story"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="sy-text"><div class="sy-size" id="sy-size" aria-hidden="true"></div><p id="sy-say" aria-live="polite"></p></div>
+    </section>
     <div class="board-col">
       <div class="panel" id="panel-top">
         <div class="av" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-bK"/></svg></div>
@@ -864,6 +932,7 @@ fieldset.seg .sw-d{margin-top:6px}
       <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
+      <button class="btn primary" id="sy-next" type="button" hidden>Continue</button>
       <button class="btn primary" id="btn-claim" type="button" hidden>Claim the win</button>
       <button class="btn primary" id="btn-draft" type="button" hidden>Choose your powers</button>
       <button class="btn" id="btn-redraft" type="button" hidden>Re-draft</button>
@@ -916,6 +985,7 @@ fieldset.seg .sw-d{margin-top:6px}
       <div class="guide-head">
         <h2 id="guide-h">How the powers work</h2>
         <p>It is normal chess with one twist: every piece type has a power. On your turn you take exactly one action, either a normal move or one power your meter can pay for.</p>
+        <button class="btn" id="btn-learn-guide" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg>Learn them in a story</button>
       </div>
       <div class="pgrid" id="pgrid"></div>
       <div class="guide-sub">
@@ -970,6 +1040,14 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
       <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
+      <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Story</span><span class="mo-d">Learn all six powers, one short part at a time.</span></button>
+    </div>
+    <div class="pane" id="pane-story" hidden>
+      <div class="sy-go">
+        <p>The Fall of the Queens: you are the black king, and each part of the story teaches something new.</p>
+        <button class="btn primary" id="sy-start" type="button">Start the story</button>
+      </div>
+      <div class="pz-tiles" id="sy-parts" role="group" aria-label="Parts of the story"></div>
     </div>
     <div class="pane" id="pane-puzzle" hidden>
       <p class="pz-progress" id="pz-progress"></p>
@@ -1170,7 +1248,8 @@ const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10
    (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
 const STD_PICKS = 'AAAAAA';
 const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
-  draft: false, hill: false, check3: false, atomic: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+  draft: false, hill: false, check3: false, atomic: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS },
+  story: 0 }; // the parts of the story seen
 /* King of the hill (MODES.md I): the four centre squares, d4 e4 d5 e5 */
 const HILL = [27, 28, 35, 36];
 const hillGame = (s) => !!(s && s.opt && s.opt.hill);
@@ -1295,7 +1374,7 @@ function legalActions() {
    the flash would show again (see renderStatus). */
 function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
-  clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's wrong action waiting to be taken back
+  clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's or the story's wrong action waiting to be taken back
   S = states;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
@@ -1353,6 +1432,7 @@ function snapshotData() {
       ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
   // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
+  if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept } }); // the part, and the game to come back to
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
   return d;
 }
@@ -1386,6 +1466,7 @@ function cleanSettings(x) {
   o.hill = x.hill === true;
   o.check3 = x.check3 === true;
   o.atomic = x.atomic === true;
+  o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1397,6 +1478,7 @@ function restore(d) {
       if (!pzRestore(d)) { G.mode = 'bot'; setHistory([E.newGame()]); }
       return;
     }
+    if (d.mode === 'story' && storyRestore(d)) return;
     const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
     const states = [];
     if (Array.isArray(d.history)) {
@@ -1457,6 +1539,7 @@ function wantOrient() {
   if (G.mode === 'bot') s = humanSide();
   else if (G.mode === 'online') s = ON.side || 'w';
   else if (G.mode === 'puzzle' && PZ) s = PZ.side;
+  else if (inStory()) s = 'b';
   else s = G.settings.flipEach ? cur().turn : 'w';
   return G.settings.flipped ? other(s) : s;
 }
@@ -1471,6 +1554,7 @@ function controls(side) {
   if (G.mode === 'bot') return side === humanSide();
   if (G.mode === 'online') return !!ON.side && side === ON.side;
   if (G.mode === 'puzzle') return !!PZ && side === PZ.side;
+  if (G.mode === 'story') return !!TL && side === 'b' && !!storyBeat().want;
   return false;
 }
 function canAct() {
@@ -2137,7 +2221,7 @@ function renderBoard(o) {
   blastMap.clear();
   if (atomicGame(s)) for (const [q, a] of mv) if (a.cap) blastMap.set(q, blastOf(s, a));
   const scr = screenSq(), bl = blastSqs();
-  const pk = peekSq();
+  const pk = peekSq(), cue = storyCue();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
   const hill = hillGame(s);
@@ -2147,7 +2231,7 @@ function renderBoard(o) {
     const sq = sqToDisp(i);
     const p = s.b[sq];
     const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
-    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '') + (bl && bl.has(sq) ? ' blast' : '');
+    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '') + (sq === cue ? ' cue' : '') + (bl && bl.has(sq) ? ' blast' : '');
     let cls = dark ? 'sq on-d' : 'sq';
     if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
     if (ui.tgt && tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
@@ -2207,6 +2291,7 @@ function capsHtml(el, side, s) {
 function sideName(side) {
   if (G.mode === 'bot') return side === humanSide() ? 'You' : DIFF[G.settings.diff] + ' bot';
   if (G.mode === 'puzzle' && PZ) return side === PZ.side ? 'You' : 'Defender';
+  if (inStory()) return side === 'b' ? 'You' : 'The white king';
   if (G.mode === 'online') {
     if (ON.side && side === ON.side) return G.settings.name || 'You';
     if (!ON.side && ON.role === 'guest') return side === 'w' ? 'White' : 'Black';
@@ -2335,6 +2420,7 @@ function statusInfo() {
   const s = cur();
   const t = st();
   const out = { msg: '', sub: '', over: !!t.over, check: !!t.check && !t.over, icon: s.turn };
+  if (inStory()) { storyInfo(out); return out; }
   if (G.mode === 'puzzle' && PZ) {
     puzzleInfo(out, s, t);
     if (t.over && !ui.pzWrong) return out;
@@ -2495,6 +2581,7 @@ function setNote(msg, keep) { ui.note = msg; ui.noteKeep = !!keep; renderStatus(
 function viewerSide() {
   if (G.mode === 'bot') return humanSide();
   if (G.mode === 'puzzle' && PZ) return PZ.side;
+  if (inStory()) return 'b';
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
@@ -2699,6 +2786,7 @@ function renderHeader() {
   if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
   else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
   else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
+  else if (inStory()) { D.modeLabel.textContent = 'Story · ' + (TL.i + 1) + ' of ' + STORY.length; D.modeIc.setAttribute('href', '#i-book'); }
   else {
     // a drafted code says so from its first draft on, also when both players keep the standard powers
     const o = cur().opt, opt = ON.draft && !(o && o.pw) ? Object.assign({}, o, { pw: {} }) : o;
@@ -2706,10 +2794,11 @@ function renderHeader() {
     D.modeIc.setAttribute('href', '#i-globe');
   }
   D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
-  // a puzzle has no Undo or Resign (a wrong action is taken back by itself), and New game starts it again
-  const retry = G.mode === 'puzzle';
+  // a puzzle and a part of the story have no Undo or Resign (a wrong action is taken back by itself), and New game starts
+  // them again
+  const retry = G.mode === 'puzzle' || G.mode === 'story';
   setText(D.btnNew.querySelector('.lbl'), retry ? 'Retry' : 'New game');
-  D.btnNew.title = retry ? 'Retry the puzzle' : 'New game';
+  D.btnNew.title = G.mode === 'story' ? 'Start this part again' : retry ? 'Retry the puzzle' : 'New game';
   D.btnNew.setAttribute('aria-label', D.btnNew.title);
   D.btnResign.hidden = retry;
   D.btnUndo.hidden = G.mode === 'online' || retry;
@@ -2728,6 +2817,7 @@ function render(o) {
   renderStatus();
   renderHint();
   renderPuzzleBar();
+  renderStory();
   renderCard();
   renderLog();
   renderHeader();
@@ -2757,6 +2847,7 @@ function commit(a) {
   if (G.clock) { clockKeep(); clockAfter(before.turn, before.opt.clock.inc); }
   ui.sel = -1; ui.tgt = null;
   closePromo();
+  if (inStory()) storyActed();
   if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   const flipLater = G.mode === 'local' && G.settings.flipEach;
@@ -2779,7 +2870,8 @@ function onSquare(sq) {
   ui.focus = sq;
   if (!canAct()) {
     const t = st();
-    if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
+    if (inStory()) { if (!SD.syNext.hidden) flash('Press ' + SD.syNext.textContent); }
+    else if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
     else if (t.over) flash('The game is over');
     else if (ui.thinking) flash('Wait — the bot is thinking');
     else if (G.mode === 'online' && !hasPlatform()) flash(FILE_MSG);
@@ -3089,7 +3181,7 @@ function doResign() {
   save();
   render({ keepOrient: true });
 }
-function gameInProgress() { return (G.mode === 'puzzle' ? S.length > 1 : cur().ply > 0) && !st().over; }
+function gameInProgress() { return inStory() ? keptGoing() : (G.mode === 'puzzle' ? S.length > 1 : cur().ply > 0) && !st().over; }
 
 /* ================= clocks (MODES.md E) ================= */
 /* G.clock = { w, b, at, run }: each side's time left in ms as of `at` (Date.now()), when the side to move's time began
@@ -3288,6 +3380,7 @@ function think(m, enc, opts) {
 }
 function maybeBot() {
   if (G.mode === 'puzzle') { puzzleTurn(); return; }
+  if (G.mode === 'story') { storyTurn(); return; }
   if (G.mode !== 'bot' || ui.thinking) return;
   const s = cur();
   if (!s || st().over || s.turn !== botSide()) return;
@@ -3319,7 +3412,7 @@ function cancelBot() {
 /* ================= hint and solve ================= */
 /* Help on your own turn, against the bot or on one device; never online, where it would play the engine against your friend.
    Hint says which piece to use and how; Solve shows the whole action and sets it up, so that choosing the arrow's end plays it. */
-function canHint() { return G.mode !== 'online' && G.mode !== 'puzzle' && canAct(); }
+function canHint() { return (G.mode === 'bot' || G.mode === 'local') && canAct(); }
 function dropTip() {
   if (ui.tip && !ui.tip.a) killWorker(hintMind, 'cancel');
   ui.tip = null;
@@ -3889,6 +3982,292 @@ function bindPuzzle() {
   PD.pzShow.addEventListener('click', () => { closePromo(true); pzShow(); });
   PD.pzRetry.addEventListener('click', () => { if (PZ) pzStart(PZ.p); });
   PD.pzNext.addEventListener('click', () => { if (PZ) pzNext(); });
+}
+
+/* ================= story (SPEC §3) ================= */
+/* The story of how the pieces got their powers, played as the black king: STORY's parts, each a board of its own (`fen`,
+   `pw`, `ply`, the fallen pieces) and its beats in order:
+   - say: the story's words, on the story card until a later beat has its own;
+   - want: the action the player makes here (its kind, squares by name; a missing square or path may be any), with `ask`, the
+     last step said to the player, and maybe `no`, why a normal move to that square is not it;
+   - play: White's action, made by the page;
+   - tip: what the part taught, with a Continue button.
+   Every action goes through the engine like in any game, a Revive's draw too: the board and `ply` decide the piece it brings
+   (SPEC §1), so each part's draw is always the same. tests/story-engine.js checks them all. */
+/*story:start*/
+const STORY = [
+  { id: 'queens', name: 'The two queens', fen: '4Q1k1/5ppp/1p6/1Bp5/4q3/8/5PPP/3RBNK1', pw: { w: 4, b: 2 }, ply: 61, beats: [
+    { say: 'You are the black king. The war has lasted for years, and now the white queen has you cornered. Only your queen can stop her.',
+      want: { t: 'move', from: 'e4', to: 'e8' }, ask: 'Take the white queen on e8.' },
+    { play: { t: 'move', from: 'b5', to: 'e8' } },
+    { say: 'She saved you. A moment later, on the same square, she was taken too.', tip: 'You play Black, from the bottom of the board. Each turn is one move or one power.' } ] },
+  { id: 'spark', name: 'The spark', fen: '4Bk2/5ppp/1p6/2p5/8/8/5PPP/3RBNK1', pw: { w: 4, b: 6 }, ply: 65, beats: [
+    { say: 'You are furious. You go after the white army yourself, piece by piece. With each one you take, a spark grows inside you.',
+      want: { t: 'move', from: 'f8', to: 'e8' }, ask: 'Take the bishop on e8.' },
+    { play: { t: 'move', from: 'd1', to: 'd8' } },
+    { say: 'A white rook comes for you. Take it too.', want: { t: 'move', from: 'e8', to: 'd8' }, ask: 'Take the rook on d8.' },
+    { say: 'The spark fills you. You could bring someone back. You have never had a power like this.', tip: 'The bolt is your power. A move earns 1, a capture earns 1 more, and the meter holds 10.' } ] },
+  { id: 'revive', name: 'Reaching for her', fen: '3k4/5ppp/1p6/2p5/8/5N2/5PPP/4B1K1', pw: { w: 5, b: 10 }, ply: 75, lost: 'QRBNPP', beats: [
+    { say: 'You use it at once. You reach for your queen.', want: { t: 'revive', from: 'd8' }, ask: 'Choose a square next to your king.' },
+    { say: 'A knight stands up beside you instead.', tip: 'Revive takes the whole meter. You choose the square, but the game picks the piece at random.' } ] },
+  { id: 'leap', name: 'The second jump', fen: '3k4/4nppp/1p6/2p5/5N2/8/5PPP/4B1K1', pw: { w: 5, b: 4 }, ply: 79, beats: [
+    { say: 'It fell one jump away from saving a friend. Now it can jump twice in one turn. The white knight thinks it is out of reach.',
+      want: { t: 'leap', from: 'e7', to: 'f4' }, ask: 'Choose the knight on f4.' },
+    { say: 'Two jumps, and the white knight is yours.', tip: 'Leap costs 2. The first jump lands on an empty square, and the second can take a piece.' } ] },
+  { id: 'convert', name: 'A quiet word', fen: '4k3/2n2ppp/1p3b2/2p1P3/3P4/8/5PPP/4B1K1', pw: { w: 5, b: 5 }, ply: 95, beats: [
+    { say: 'You reach for her again, and a bishop stands up. A white pawn attacks it, and another pawn guards that one.',
+      want: { t: 'convert', from: 'f6', to: 'e5' }, ask: 'Choose the pawn on e5.', no: 'Take it, and the other pawn takes your bishop.' },
+    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', tip: 'Convert costs 4. It turns an enemy pawn that touches the bishop diagonally. The bishop stays put.' } ] },
+  { id: 'charge', name: 'The last pawns', fen: '2r1k3/5ppp/1p2nb2/2p1p3/8/4P3/3K1PPP/4B3', pw: { w: 4, b: 3 }, ply: 113, beats: [
+    { say: 'Your knight, your bishop and your rook are back. Your last pawns see it, and they stop being afraid.',
+      want: { t: 'charge', from: 'c5', to: 'c3' }, ask: 'Choose the square c3.' },
+    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', tip: 'Charge costs 1. A pawn runs two squares straight ahead, even from the middle of the board.' } ] },
+  { id: 'queen', name: 'One more time', fen: '2r1k3/5ppp/1p2nb2/4p3/8/4P3/5PPP/4B1K1', pw: { w: 6, b: 10 }, ply: 131, lost: 'QPPP', beats: [
+    { say: 'Only one is still missing. The spark fills you, and you reach for her one more time.', want: { t: 'revive', from: 'e8' }, ask: 'Choose a square next to your king.' },
+    { say: 'There she is.', tip: 'Only your queen was left to bring back, so it had to be her. Revive never brings back pawns.' } ] },
+  { id: 'pierce', name: 'Nothing in her way', fen: '2rqk3/5ppp/1p2nb2/4p3/3P4/4P3/3B1PPP/6K1', pw: { w: 7, b: 5 }, ply: 139, beats: [
+    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn and thinks it is safe.',
+      want: { t: 'pierce', from: 'd8', to: 'd2' }, ask: 'Choose the bishop on d2.' },
+    { say: 'She goes straight over the pawn and takes the one hiding behind it.', tip: 'Pierce costs 3. The queen jumps exactly one piece, yours or theirs, and takes the enemy behind it.' } ] },
+  { id: 'white', name: 'The other king', foe: true, fen: '2rqk3/5ppp/1p2nb2/4p3/8/4P3/5PPP/6K1', pw: { w: 10, b: 6 }, ply: 153, took: 'QRBBNNPPP', beats: [
+    { say: 'With her beside you, the war is almost won. One more move, and the white king has nowhere to go.',
+      want: { t: 'move', from: 'd8', to: 'd1' }, ask: 'Move her to d1.' },
+    { play: { t: 'revive', from: 'g1', to: 'f1' } },
+    { say: 'A ring of light, just like yours. A white rook stands up to shield its king. You know that rook. You took it yourself.', tip: 'The white king has Revive too. It spent its whole meter to block your check.' },
+    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his queen too.', tip: 'Both sides have all six powers, so watch the other side’s meter as well as yours.' } ] },
+  { id: 'cannon', name: 'Four squares away', foe: true, fen: '4k3/2q2ppp/1p2n3/4b3/8/8/5PPP/r3RK2', turn: 'w', pw: { w: 5, b: 6 }, ply: 166, beats: [
+    { say: 'The war starts again. The white rook stands far away, and your bishop feels safe.', tip: 'It is White’s turn.' },
+    { play: { t: 'cannon', from: 'e1', to: 'e5' } },
+    { say: 'Your bishop is gone, and no one came near it. The rook never moved. But yours came back with the same power. Fire back.',
+      want: { t: 'cannon', from: 'a1', to: 'e1' }, ask: 'Choose the rook on e1.', no: 'Take it that way, and the king takes your rook.' },
+    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', tip: 'Cannon costs 4. It destroys the first piece in line, up to four squares away, without moving.' },
+    { say: 'The two kingdoms still meet on the board today. It’s your move.', tip: 'In a normal game both sides have every power from the first move, and you can play White or Black.' } ] }
+];
+/*story:end*/
+/* TL: the part being played: i: its number, at: its beat, n: the board's place in S as the beat began, kept: the save of the
+   game the story was opened over (null: none), which comes back as the player leaves, timer: White's action, or a wrong one of
+   the player's, waiting; nudge: said before the next step after a wrong action. `settings.story` counts the parts seen. */
+let TL = null;
+const SD = {};
+['story', 'sy-k', 'sy-name', 'sy-skip', 'sy-leave', 'sy-size', 'sy-say', 'sy-next', 'btn-learn', 'btn-learn-guide', 'mo-story', 'pane-story', 'sy-start', 'sy-parts']
+  .forEach((id) => { SD[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
+const inStory = () => G.mode === 'story' && !!TL;
+const storyPart = () => STORY[TL.i];
+const storyBeat = () => storyPart().beats[TL.at];
+/* a part's board, as a state of the engine's */
+function storyState(p) {
+  let b = '';
+  for (const row of p.fen.split('/').reverse()) b += row.replace(/\d/g, (n) => '.'.repeat(Number(n)));
+  return Object.assign(E.newGame(), { b, turn: p.turn || 'b', pw: Object.assign({}, p.pw), cs: '', ply: p.ply,
+    caps: { w: (p.lost || '').toLowerCase(), b: p.took || '' } });
+}
+/* the legal action a beat means: by kind and squares (`to` is a power's target too); undefined if there is none */
+function storyAction(w) {
+  return legalActions().find((a) => a.t === w.t && E.name(a.from) === w.from && (!w.to || E.name(a.to ?? a.target) === w.to));
+}
+const storyFits = (w, a) => !!a && a.t === w.t && E.name(a.from) === w.from && (!w.to || E.name(a.to ?? a.target) === w.to);
+/* the game on the board, to come back to: as a save, with a timed game's clocks as they stand (they wait meanwhile). An online
+   game is left instead, as for any other game. */
+function storyKeep() {
+  if (G.mode === 'online') return null;
+  if (G.mode === 'story') return TL ? TL.kept : null;
+  const d = snapshotData();
+  if (d.clock) Object.assign(d.clock, { w: Math.round(clockLeft('w')), b: Math.round(clockLeft('b')) });
+  return d;
+}
+/* the kept game has been started and isn't over: leaving the story goes back to it */
+function keptGoing() {
+  const k = TL && TL.kept, h = k && Array.isArray(k.history) ? k.history : [];
+  const s = h.length ? safeDecode(h[h.length - 1]) : null;
+  if (!s) return false;
+  try { return (k.mode === 'puzzle' ? h.length > 1 : s.ply > 0) && !E.status(s).over; } catch (x) { return false; }
+}
+function storyOpen(i) {
+  const go = () => {
+    const kept = storyKeep();
+    leaveOnline();
+    closeDialog(true);
+    storyStart(i === undefined ? (G.settings.story < STORY.length ? G.settings.story : 0) : i, kept);
+    window.scrollTo(0, 0);
+    focusSquare(ui.focus);
+  };
+  if (G.mode === 'online') replaceFromMenu(SD.btnLearn, go, 'Start the story');
+  else go();
+}
+function storyStart(i, kept) {
+  cancelBot();
+  storyStop();
+  G.mode = 'story';
+  G.settings.flipped = false;
+  TL = { i, at: 0, n: 1, kept, timer: 0, nudge: '' };
+  setHistory([storyState(STORY[i])]);
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  storyFocus();
+  save();
+  render({});
+  storyTurn();
+}
+function storyStop() { if (TL) { clearTimeout(TL.timer); TL.timer = 0; } }
+/* the board's Tab stop: the piece the beat is about, else the player's king */
+function storyFocus() {
+  const w = storyBeat().want;
+  ui.focus = w ? E.sq(w.from) : cur().b.indexOf('k');
+}
+/* an action was just made in the story (commit): it is the beat's own, so the next one begins, or it isn't and will be taken
+   back (storyTurn) */
+function storyActed() {
+  const b = storyBeat(), a = cur().last;
+  if (b.play || (b.want && storyFits(b.want, a))) {
+    Object.assign(TL, { at: TL.at + 1, n: S.length, nudge: '' });
+    storyFocus();
+    return;
+  }
+  ui.pzWrong = true;
+  const same = b.want && a.t === 'move' && b.want.to && E.name(a.to) === b.want.to;
+  TL.nudge = same && b.no ? b.no : 'Not this time.';
+}
+/* what the beat on the board waits for: a wrong action to be taken back, or White's action to be made */
+function storyTurn() {
+  if (!inStory() || TL.timer) return;
+  const t = TL, b = storyBeat();
+  if (ui.pzWrong) {
+    t.timer = setTimeout(() => {
+      t.timer = 0;
+      if (TL !== t || !inStory()) return;
+      ui.pzWrong = false;
+      S.length = G.history.length = t.n;
+      storyFocus();
+      render({});
+    }, 1100);
+  } else if (b.play) {
+    t.timer = setTimeout(() => {
+      t.timer = 0;
+      if (TL !== t || !inStory()) return;
+      const a = storyAction(b.play);
+      if (a) commit(a);
+    }, motion() ? 1000 : 500);
+  }
+}
+/* Continue: the next beat, or the next part; after the last one the story is over */
+function storyNext() {
+  if (!inStory() || !storyBeat().tip) return;
+  if (TL.at < storyPart().beats.length - 1) {
+    TL.at += 1;
+    storyFocus();
+    render({ keepOrient: true });
+    storyTurn();
+  } else storySkip();
+}
+function storySkip() {
+  if (!inStory()) return;
+  const i = TL.i + 1, had = document.activeElement;
+  G.settings.story = Math.max(G.settings.story, i);
+  if (i < STORY.length) {
+    storyStart(i, TL.kept);
+    if (had === SD.syNext) focusSquare(ui.focus); // (Skip keeps its focus)
+    return;
+  }
+  const back = keptGoing();
+  storyLeave();
+  if (!back) { openModeDialog(); showPane(G.mode === 'local' ? 'local' : 'bot'); (G.mode === 'local' ? D.moLocal : D.moBot).focus(); }
+}
+/* back to the game the story was opened over, or a new one against the bot */
+function storyLeave() {
+  if (!inStory()) return;
+  const k = TL.kept, seen = G.settings.story, set = G.settings;
+  storyStop();
+  TL = null;
+  G.mode = 'bot';
+  if (k && k.clock) k.clock.at = Date.now();
+  restore(k || { settings: set });
+  G.settings.story = seen;
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  ui.focus = wantOrient() === 'w' ? 12 : 52;
+  save();
+  render({});
+  focusSquare(ui.focus);
+  maybeBot();
+}
+/* from a save: the part starts again (its few actions aren't kept) */
+function storyRestore(d) {
+  const x = d.story;
+  if (!x || typeof x !== 'object' || !isInt(x.i) || !STORY[x.i]) return false;
+  const k = x.kept && typeof x.kept === 'object' && ['bot', 'local', 'puzzle'].includes(x.kept.mode) ? x.kept : null;
+  G.mode = 'story';
+  TL = { i: x.i, at: 0, n: 1, kept: k, timer: 0, nudge: '' };
+  setHistory([storyState(STORY[x.i])]);
+  return true;
+}
+/* the next step for the player: the piece, then its power's button, then the square */
+function storyStep() {
+  const b = storyBeat(), w = b.want, P = U(cur().b[E.sq(w.from)]);
+  if (ui.sel !== E.sq(w.from)) return 'Select your ' + PNAME[P] + ' on ' + w.from + '.';
+  if (w.t !== 'move' && !ui.tgt) return 'Press Use ' + POWT[w.t].name + '.';
+  return b.ask;
+}
+/* the square to choose next (-1: none), for its brass ring */
+function storyCue() {
+  if (!inStory() || !canAct()) return -1;
+  const w = storyBeat().want, from = E.sq(w.from);
+  if (ui.sel !== from) return from;
+  return w.to && (w.t === 'move' || ui.tgt) ? E.sq(w.to) : -1;
+}
+/* the status line in the story: what to do next, or what the part taught */
+function storyInfo(out) {
+  const b = storyBeat();
+  Object.assign(out, { over: false, check: false, icon: 'b', sub: '' });
+  if (ui.pzWrong) out.msg = TL.nudge;
+  else if (b.want) out.msg = (TL.nudge ? TL.nudge + ' ' : '') + storyStep();
+  else out.msg = b.play ? 'White answers…' : b.tip;
+}
+/* the story card, and Continue in the status line */
+function renderStory() {
+  const on = inStory();
+  SD.story.hidden = !on;
+  D.play.classList.toggle('sy', on);
+  D.play.classList.toggle('foe', on && !!storyPart().foe);
+  document.body.classList.toggle('sy-on', on);
+  SD.btnLearn.hidden = on;
+  SD.btnLearn.classList.toggle('new', G.settings.story === 0);
+  const tip = on && !storyBeat().play && !storyBeat().want;
+  SD.syNext.hidden = !tip;
+  if (!on) return;
+  const p = storyPart(), last = TL.i === STORY.length - 1;
+  setText(SD.syNext, last && TL.at === p.beats.length - 1 ? (keptGoing() ? 'Back to your game' : 'Play a game') : 'Continue');
+  setText(SD.syK, 'Part ' + (TL.i + 1) + ' of ' + STORY.length);
+  setText(SD.syName, p.name);
+  SD.sySkip.hidden = last;
+  let say = '';
+  for (let i = 0; i <= TL.at; i++) say = p.beats[i].say || say;
+  setText(SD.sySay, say);
+  if (SD.sySize.dataset.part !== p.id) {
+    SD.sySize.dataset.part = p.id;
+    SD.sySize.replaceChildren(...p.beats.filter((b) => b.say).map((b) => { const e = document.createElement('p'); e.textContent = b.say; return e; }));
+  }
+}
+/* the mode dialog's Story pane: where to start, and a tile per part */
+function renderStoryPane() {
+  const seen = G.settings.story;
+  setText(SD.syStart, seen === 0 ? 'Start the story' : seen < STORY.length ? 'Go on with part ' + (seen + 1) : 'Play it again');
+  SD.syParts.replaceChildren(...STORY.map((p, i) => {
+    const b = document.createElement('button'), done = i < seen;
+    b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'sy-p-' + p.id;
+    for (const [cls, text] of [['tn', String(i + 1)], ['tt', p.name]]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; b.appendChild(e); }
+    if (done) b.appendChild(svgUse('#i-tick', 'tk'));
+    b.setAttribute('aria-label', 'Part ' + (i + 1) + ': ' + p.name + (done ? ', seen' : ''));
+    if (inStory() && TL.i === i) b.setAttribute('aria-current', 'true');
+    b.addEventListener('click', () => storyOpen(i));
+    return b;
+  }));
+}
+function bindStory() {
+  SD.btnLearn.addEventListener('click', () => storyOpen());
+  SD.btnLearnGuide.addEventListener('click', () => storyOpen());
+  SD.syStart.addEventListener('click', () => storyOpen());
+  SD.moStory.addEventListener('click', () => showPane('story'));
+  SD.syNext.addEventListener('click', storyNext);
+  SD.sySkip.addEventListener('click', storySkip);
+  SD.syLeave.addEventListener('click', storyLeave);
 }
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
@@ -5782,12 +6161,13 @@ function replaceFromMenu(button, start, label) {
 function showPane(which) {
   panes = which;
   if (which !== 'online') waitAct = null;
-  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle]]) {
+  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle], ['story', SD.moStory, SD.paneStory]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
   }
   // puzzles: always the standard game, so no game options
   if (which === 'puzzle') renderPuzzlePane();
+  if (which === 'story') renderStoryPane();
   // the game options show under the bot and two-player choices, before Start game, and online in the Create a game box,
   // before Create game (MODES.md F)
   if (which === 'bot' || which === 'local') {
@@ -5855,7 +6235,7 @@ function openModeDialog() {
   D.onErr.textContent = '';
   answerUnder(D.onJoin);
   showPane(G.mode);
-  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : D.moOnline);
+  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : G.mode === 'story' ? SD.moStory : D.moOnline);
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
 
@@ -6005,6 +6385,7 @@ function bindEvents() {
   D.btnRedraft.addEventListener('click', () => rematch(true));
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'puzzle') { if (PZ) pzStart(PZ.p); return; }
+    if (G.mode === 'story') { if (TL) storyStart(TL.i, TL.kept); return; }
     if (G.mode === 'online') {
       if (!ON.side) return;
       askConfirm('Start a new game?', 'Your friend’s board resets too, and you swap colours.', 'New game', rematch);
@@ -6233,6 +6614,7 @@ function start(data) {
   buildDraft();
   bindEvents();
   bindPuzzle();
+  bindStory();
   renderTheme();
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
