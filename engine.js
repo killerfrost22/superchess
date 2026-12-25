@@ -1277,19 +1277,25 @@ function PowerChess() {
   function winIn(sc) { return sc > MATE - 1000 ? (MATE - sc + 1) >> 1 : sc < 1000 - MATE ? -((MATE + sc) >> 1) : 0; }
 
   function bestAction(st, opts) {
+    lastInfo = { depth: 0, score: 0, win: 0, nodes: 0, ms: 0 }; // nothing searched, unless plan() says otherwise
     if (!st || st.end) return null;
-    var a;
+    var a, k, near;
     planning = true;
     try { a = plan(st, opts || {}); } finally { planning = false; }
-    if (a && a.t === 'revive') a.piece = LET.charAt(revivePiece()); // the piece it really brings back
+    // the piece a Revive really brings back (st is still loaded)
+    if (a && a.t === 'revive') a.piece = LET.charAt(revivePiece());
+    near = lastInfo.near || [];
+    for (k = 0; k < near.length; k++) if (near[k].a.t === 'revive') near[k].a.piece = LET.charAt(revivePiece());
     return a;
   }
 
-  // The bot's choice in st, which stays loaded; a Revive in it still names the piece it was planned with.
-  // opts.near (a margin, 100 = a pawn): searchInfo().near also lists the other actions that the last finished depth
-  // scores at most that much below its best, best first, each as { a, score }. Each gets a search of its own with the
-  // window open above the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs
-  // out aren't listed. Without a near list when a forced mate is in sight.
+  // The bot's choice in st, which stays loaded; a Revive in it, or in the near list, still names the piece it was
+  // planned with. Its score and depth come from the last pass that finished, unless the time cut a later pass short
+  // after a move had beaten the previous best in it: then from that move, whose score there is exact.
+  // opts.near (a margin, 100 = a pawn): searchInfo().near also lists the other actions that score at most that much below
+  // the best at the same depth, best first, each as { a, score }. Each gets a search of its own with the window open above
+  // the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs out aren't listed. One
+  // that scores above the best is the best from then on. Without a near list when a forced mate is in sight.
   function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
@@ -1324,7 +1330,7 @@ function PowerChess() {
     order.sort(function (x, y) { return rsc[y] - rsc[x]; });
     msp = 0;
     deadline = t0 + tms; stopS = false; nodes = 0;
-    var bestIdx = order[0], bestScore = 0, doneDepth = 0, doneScore = 0, tLast = 0, tLast2 = 0;
+    var bestIdx = order[0], bestScore = 0, bestDepth = 0, cut = false, tLast = 0, tLast2 = 0;
     for (var d = 1; d <= maxD; d++) {
       var alpha = -INF, iterBest = -1;
       for (j = 0; j < n; j++) {
@@ -1342,9 +1348,12 @@ function PowerChess() {
         rsc[i] = sc;
         if (sc > alpha) { alpha = sc; iterBest = i; }
       }
-      if (iterBest >= 0) { bestIdx = iterBest; bestScore = alpha; }
-      if (stopS) break;
-      doneDepth = d; doneScore = alpha;
+      if (stopS) {
+        // the first move searched is the previous best: a pass cut short counts only through a move that beat it there
+        if (iterBest >= 0 && iterBest !== order[0]) { bestIdx = iterBest; bestScore = alpha; bestDepth = d; cut = true; }
+        break;
+      }
+      bestIdx = iterBest; bestScore = alpha; bestDepth = d;
       if (alpha - jit[bestIdx] >= MATE - 1000) break;   // forced mate found: shortest one is final
       // Start the next iteration only if it can finish: it costs at least as much again as everything so far (so
       // past 45% of the time it can't), and more when the last iterations grew faster (ratios of the times they
@@ -1360,26 +1369,32 @@ function PowerChess() {
       var bI = bestIdx;
       order.sort(function (x, y) { return x === bI ? -1 : y === bI ? 1 : rsc[y] - rsc[x]; });
     }
-    var near = null;
-    if (+opts.near > 0 && doneDepth > 0 && Math.abs(doneScore) < MATE - 1000) {
-      // a root action scores at least `floor` when its reply scores at most -floor: search the reply with beta just
-      // above that, so that a score inside the window is exact
-      var floor = doneScore - +opts.near;
+    var near = null, margin = +opts.near > 0 ? +opts.near : 0;
+    if (margin && bestDepth > 0 && Math.abs(bestScore - jit[bestIdx]) < MATE - 1000) {
+      var first = bestIdx;
       near = [];
       deadline = Date.now() + (+opts.nearMs > 0 ? +opts.nearMs : tms); stopS = false;
       for (j = 0; j < n; j++) {
         i = order[j];
-        if (i === bestIdx) continue;
+        if (i === first) continue;
+        // a root action scores at least `floor` when its reply scores at most -floor: search the reply with beta just
+        // above that, so that a score inside the window is exact
+        var floor = bestScore - margin;
         make(rm[i]);
-        var ns = -search(doneDepth - 1, -INF, 1 - (floor - jit[i]), 1) + jit[i];
+        var ns = -search(bestDepth - 1, -INF, 1 - (floor - jit[i]), 1) + jit[i];
         unmake();
         if (stopS) break;
-        if (ns >= floor) near.push({ i: i, score: ns });
+        if (ns > bestScore) { near.push({ i: bestIdx, score: bestScore }); bestIdx = i; bestScore = ns; }
+        else if (ns >= floor) near.push({ i: i, score: ns });
       }
+      near = near.filter(function (x) { return x.score >= bestScore - margin; });
       near.sort(function (x, y) { return y.score - x.score; });
+      if (Math.abs(bestScore - jit[bestIdx]) >= MATE - 1000) near = null; // a forced mate came in sight
     }
     load(st);
-    lastInfo = { depth: doneDepth, score: bestScore, win: winIn(bestScore - jit[bestIdx]), nodes: nodes, ms: Date.now() - t0 };
+    // a forced loss only when every action has been searched to that depth
+    var win = winIn(bestScore - jit[bestIdx]);
+    lastInfo = { depth: bestDepth, score: bestScore, win: cut && win < 0 ? 0 : win, nodes: nodes, ms: Date.now() - t0 };
     if (near) lastInfo.near = near.map(function (x) { return { a: toAction(rm[x.i]), score: x.score }; });
     return toAction(rm[bestIdx]);
   }
@@ -1591,7 +1606,9 @@ function PowerChess() {
 
   // newGame(opts?): opts = { surge, shuffle, seed, pw, clock: null | {base, inc} } (MODES.md A-E). No opts: the standard
   // game. pw = {w, b}: each side's powers, 'AABAAB' (P N B R Q K; A standard, B draft) or {P: 'sidestep', ...}.
+  // A clock that decode() would refuse (whole seconds, base 1..36000, inc 0..600) throws: newGame makes no such state.
   function newGame(opts) {
+    if (opts && opts.clock && !validOpt({ clock: opts.clock })) throw new Error('PowerChess: invalid clock');
     var pwIn = opts && opts.pw !== undefined && opts.pw !== null ? opts.pw : null;
     if (pwIn !== null && (typeof pwIn !== 'object' || Array.isArray(pwIn))) throw new Error('PowerChess: bad pw');
     var opt = normOpt(opts && {
@@ -1785,17 +1802,20 @@ function PowerChess() {
     return txt;
   }
 
+  // only the fields its type has (SPEC section 2's shapes), in this order, which encode() keeps
   function normAction(a) {
-    var o = { t: a.t, from: a.from };
-    if (a.mid !== undefined && a.mid !== null) o.mid = a.mid;
-    if (a.over !== undefined && a.over !== null) o.over = a.over;
-    if (a.to !== undefined && a.to !== null) o.to = a.to;
-    if (a.target !== undefined && a.target !== null) o.target = a.target;
-    if (a.promo) o.promo = a.promo;
-    if (a.piece) o.piece = a.piece;
-    if (a.cap) o.cap = true;
-    if (a.castle) o.castle = a.castle;
-    if (a.ep) o.ep = true;
+    var t = a.t, o = { t: t, from: a.from }, move = t === 'move', moves = move || t === 'charge';
+    var viaMid = t === 'leap' || t === 'rampage', viaOver = t === 'pierce' || t === 'vault';
+    if (viaMid) o.mid = a.mid;
+    if (viaOver) o.over = a.over;
+    // Convert, Cannon and the v1 / v2 powers name a target; every other action a square it goes to
+    if (t === 'convert' || t === 'cannon' || LEGACY.indexOf(t) >= 0) o.target = a.target;
+    else o.to = a.to;
+    if (moves && a.promo) o.promo = a.promo;
+    if (t === 'revive' && a.piece) o.piece = a.piece;
+    if (a.cap && (move || viaMid || viaOver || t === 'step' || t === 'phase')) o.cap = true;
+    if (move && a.castle) o.castle = a.castle;
+    if (move && a.ep) o.ep = true;
     return o;
   }
 
@@ -1808,7 +1828,7 @@ function PowerChess() {
     if (KIND_NAME.indexOf(a.t) < 0 && LEGACY.indexOf(a.t) < 0) return false;
     if (a.t === 'move' || a.t === 'charge') {
       if (!isInt(a.to, 0, 63)) return false;
-      if (a.promo !== undefined && 'QRBN'.indexOf(a.promo) < 0) return false;
+      if (a.promo !== undefined && !(typeof a.promo === 'string' && a.promo.length === 1 && 'QRBN'.indexOf(a.promo) >= 0)) return false;
       if (a.castle !== undefined && a.castle !== 'K' && a.castle !== 'Q') return false;
     } else if (a.t === 'leap' || a.t === 'rampage') {
       if (!isInt(a.to, 0, 63) || !isInt(a.mid, 0, 63)) return false;
@@ -1848,6 +1868,9 @@ function PowerChess() {
     if (!o.pw || !isInt(o.pw.w, 0, MAXP) || !isInt(o.pw.b, 0, MAXP)) return false;
     if (typeof o.cs !== 'string' || !/^K?Q?k?q?$/.test(o.cs)) return false;
     if (!isInt(o.ep, -1, 63)) return false;
+    // the square a pawn just passed over moving two squares (by Charge too, even onto the last rank): with White to move,
+    // ranks 2..6 (1..5 counted from 0); with Black to move, ranks 3..7
+    if (o.ep >= 0 && (o.turn === 'w' ? (o.ep >> 3) < 1 || (o.ep >> 3) > 5 : (o.ep >> 3) < 2 || (o.ep >> 3) > 6)) return false;
     // frz / wd: always [] since rules version 2. A v1 save may hold frozen / warded squares: they are
     // checked for shape like before (garbage is still rejected) and then cleared by cloneState().
     var frz = o.frz === undefined ? [] : o.frz, wd = o.wd === undefined ? [] : o.wd, i;

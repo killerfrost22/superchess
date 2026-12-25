@@ -43,7 +43,7 @@ const shown = (page, sel) => page.evaluate((s) => {
   return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? el.textContent.replace(/\s+/g, ' ').trim() : '';
 }, sel);
 const hostSaid = (code) => 'You already play game ' + code + ' in another tab of this browser. The link is for your friend; if they use this browser too, they can type the code.';
-// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatFree: held and pending, the exact
+// until no tab holds or asks for the seat lock `name`, as the page itself checks (seatInUse: held and pending, the exact
 // name). Polled from Node: waitForFunction doesn't wait for an async predicate's promise, which is always truthy.
 async function lockGone(page, name) {
   const t0 = Date.now();

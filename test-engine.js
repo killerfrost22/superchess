@@ -1022,9 +1022,53 @@ test('decode rejects garbage', () => {
     JSON.stringify(Object.assign({}, good, { last: { t: 'pierce', from: 3, to: 51 } })),
     JSON.stringify(Object.assign({}, good, { last: { t: 'convert', from: 3 } })),
     JSON.stringify(Object.assign({}, good, { last: { t: 'ward', from: 3 } })),
-    JSON.stringify(Object.assign({}, good, { end: { result: 'win', reason: 'resign' } }))
+    JSON.stringify(Object.assign({}, good, { end: { result: 'win', reason: 'resign' } })),
+    // a promotion is one of the letters Q R B N
+    JSON.stringify(Object.assign({}, good, { last: { t: 'move', from: 52, to: 60, promo: 'QRBN' } })),
+    JSON.stringify(Object.assign({}, good, { last: { t: 'move', from: 52, to: 60, promo: '' } })),
+    JSON.stringify(Object.assign({}, good, { last: { t: 'move', from: 52, to: 60, promo: ['Q'] } })),
+    JSON.stringify(Object.assign({}, good, { last: { t: 'charge', from: 44, to: 60, promo: 'K' } })),
+    // an en passant square no two-square advance leaves: White to move on rank 1, 7 or 8, Black to move on rank 1, 2 or 8
+    JSON.stringify(Object.assign({}, good, { ep: S('c8') })),
+    JSON.stringify(Object.assign({}, good, { ep: S('e7') })),
+    JSON.stringify(Object.assign({}, good, { ep: S('e1') })),
+    JSON.stringify(Object.assign({}, good, { turn: 'b', ep: S('d1') })),
+    JSON.stringify(Object.assign({}, good, { turn: 'b', ep: S('d2') })),
+    JSON.stringify(Object.assign({}, good, { turn: 'b', ep: S('d8') }))
   ];
   for (const s of bad) assert.throws(() => api.decode(s), undefined, s.slice(0, 60));
+});
+
+test('decode keeps of `last` only the fields its type has, so junk can\'t make a state outgrow 1500 bytes', () => {
+  const g = api.newGame(), good = JSON.parse(api.encode(api.apply(g, one(g, { t: 'move', from: 'e2', to: 'e4' }))));
+  const dec = (last) => api.decode(JSON.stringify(Object.assign({}, good, { last })));
+  const d = dec({ t: 'move', from: S('e2'), to: S('e4'), mid: 'x'.repeat(5000), over: 'K', target: { evil: [1] }, piece: 'Q' });
+  assert.deepStrictEqual(d.last, { t: 'move', from: S('e2'), to: S('e4') });
+  assert.ok(api.encode(d).length < 1500, api.encode(d).length + ' bytes');
+  assert.deepStrictEqual(dec({ t: 'cannon', from: 0, target: 8, to: -7, promo: 12345, cap: true }).last, { t: 'cannon', from: 0, target: 8 });
+  assert.deepStrictEqual(dec({ t: 'charge', from: 8, to: 24, cap: true, castle: 'K', ep: true }).last, { t: 'charge', from: 8, to: 24 });
+  assert.deepStrictEqual(dec({ t: 'revive', from: 4, to: 12, piece: 'N', target: 3 }).last, { t: 'revive', from: 4, to: 12, piece: 'N' });
+  // the draft powers' shapes (SPEC section 2): each keeps its squares, and a capture flag where it can capture
+  assert.deepStrictEqual(dec({ t: 'sidestep', from: 12, to: 13, cap: true, promo: 'Q' }).last, { t: 'sidestep', from: 12, to: 13 });
+  assert.deepStrictEqual(dec({ t: 'step', from: 6, to: 21, cap: true, target: 3 }).last, { t: 'step', from: 6, to: 21, cap: true });
+  assert.deepStrictEqual(dec({ t: 'phase', from: 5, to: 33, cap: true, mid: 3 }).last, { t: 'phase', from: 5, to: 33, cap: true });
+  assert.deepStrictEqual(dec({ t: 'vault', from: 0, over: 8, to: 16, cap: true, mid: 4 }).last, { t: 'vault', from: 0, over: 8, to: 16, cap: true });
+  assert.deepStrictEqual(dec({ t: 'rampage', from: 3, mid: 27, to: 31, cap: true, over: 5 }).last, { t: 'rampage', from: 3, mid: 27, to: 31, cap: true });
+  assert.deepStrictEqual(dec({ t: 'blink', from: 4, to: 6, cap: true, piece: 'Q' }).last, { t: 'blink', from: 4, to: 6 });
+  assert.strictEqual(api.encode(dec(good.last)), JSON.stringify(good), 'a real one is kept as it was');
+});
+
+test('decode accepts the en passant square of every two-square advance, a Charge onto the last rank too', () => {
+  const g = api.newGame(), e4 = api.apply(g, one(g, { t: 'move', from: 'e2', to: 'e4' }));
+  assert.strictEqual(api.decode(api.encode(e4)).ep, S('e3'));
+  const e5 = api.apply(e4, one(e4, { t: 'move', from: 'e7', to: 'e5' }));
+  assert.strictEqual(api.decode(api.encode(e5)).ep, S('e6'));
+  const w = pos('k7/8/4P3/8/8/8/8/K7 w - - 0 1', { pw: { w: 1 } }), wq = api.apply(w, one(w, { t: 'charge', from: 'e6', to: 'e8', promo: 'Q' }));
+  assert.strictEqual(wq.ep, S('e7'));
+  assert.strictEqual(api.encode(api.decode(api.encode(wq))), api.encode(wq));
+  const b = pos('k7/8/8/8/8/4p3/8/K7 b - - 0 1', { pw: { b: 1 } }), bq = api.apply(b, one(b, { t: 'charge', from: 'e3', to: 'e1', promo: 'Q' }));
+  assert.strictEqual(bq.ep, S('e2'));
+  assert.strictEqual(api.encode(api.decode(api.encode(bq))), api.encode(bq));
 });
 
 test('decode of a v1 save: frozen / warded squares are cleared, a ward / freeze "last" is kept and named', () => {
@@ -1267,6 +1311,68 @@ test('searchInfo().near: the other actions scored within the margin of the best,
   assert.strictEqual(e.searchInfo().near, undefined, 'only when asked for');
   e.bestAction(pos('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', { pw: { w: 1, b: 0 } }), Object.assign({ near: 30 }, HARD));
   assert.strictEqual(e.searchInfo().near, undefined, 'Ra8# now: nothing else is near a mate');
+});
+
+test('searchInfo() after a bestAction with no action to return: nothing searched, all 0', () => {
+  const e = PowerChess(), mateIn1 = pos('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', { pw: { w: 1, b: 0 } });
+  const zero = { depth: 0, score: 0, win: 0, nodes: 0, ms: 0 };
+  e.bestAction(mateIn1, HARD);
+  assert.strictEqual(e.searchInfo().win, 1);
+  assert.strictEqual(e.bestAction(api.apply(mateIn1, one(mateIn1, { t: 'move', from: 'a1', to: 'a8' })), HARD), null, 'mated');
+  assert.deepStrictEqual(e.searchInfo(), zero, 'mated: not the search before');
+  e.bestAction(mateIn1, HARD);
+  assert.strictEqual(e.bestAction(api.resign(mateIn1, 'w'), HARD), null, 'resigned');
+  assert.deepStrictEqual(e.searchInfo(), zero, 'resigned: not the search before');
+});
+
+test('searchInfo().near: a Revive in it names the piece it brings back, as legalActions does', () => {
+  // the middle piece of Black's pool, which the search plans with, isn't the one the position brings back
+  const st = pos('7q/8/8/4k3/p7/2b5/6K1/8 b - - 3 59', { pw: { w: 0, b: 10 }, caps: { w: 'pnrbqppnbprp', b: 'PPPQBPNPNPRPRBN' } });
+  const legal = api.legalActions(st).map((x) => JSON.stringify(x)), e = PowerChess();
+  e.bestAction(st, { depth: 2, timeMs: 5000, noise: 0, near: 100000, nearMs: 5000 });
+  const revives = e.searchInfo().near.filter((n) => n.a.t === 'revive');
+  assert.ok(revives.length > 0, 'the near list has Revives');
+  for (const n of revives) assert.ok(legal.includes(JSON.stringify(n.a)), 'a legal action: ' + JSON.stringify(n.a));
+});
+
+test('a pass the time cuts short: score, win and near agree with each other and with an unhurried search', () => {
+  // positions where a pass used to stop partway (a step clock makes it stop at the same node every run): the first move
+  // searched losing by force there made the bot claim a forced loss other moves avoid, and near lists were measured from
+  // another pass's best
+  const states = [
+    '{"b":"R.B...K.P..P..p.p......b..................Q...........bpr....rk.","turn":"w","pw":{"w":10,"b":5},"cs":"","ep":-1,"frz":[],"wd":[],"half":0,"ply":52,"caps":{"w":"pnnpqpppp","b":"BNPRNPPQP"},"last":{"t":"move","from":25,"to":16,"cap":true},"end":null}',
+    '{"b":"...r....P......bp.....K.........................r......k.....b..","turn":"w","pw":{"w":6,"b":2},"cs":"","ep":-1,"frz":[],"wd":[],"half":2,"ply":76,"caps":{"w":"pnnpqppppbp","b":"BNPRPPQPQNBRP"},"last":{"t":"move","from":6,"to":15},"end":null}',
+    '{"b":"..R.KB.RPP.P.P.........P.n.............P....k...p...N..pQ.b..b.r","turn":"w","pw":{"w":4,"b":2},"cs":"K","ep":-1,"frz":[],"wd":[],"half":1,"ply":34,"caps":{"w":"ppnppprqp","b":"NPPB"},"last":{"t":"move","from":51,"to":44},"end":null}'
+  ];
+  const now = Date.now;
+  let clock = 0;
+  Date.now = () => ++clock; // the search looks at the clock every 1024 nodes
+  try {
+    for (const enc of states) {
+      const st = api.decode(enc), e = PowerChess(), full = PowerChess();
+      const legal = api.legalActions(st).map((x) => JSON.stringify(x));
+      for (let tms = 10; tms <= 120; tms += 10) {
+        clock = 0;
+        const a = e.bestAction(st, { depth: 8, timeMs: tms, noise: 0, near: 30, nearMs: 200 }), info = e.searchInfo();
+        const say = api.notation(st, a) + ' in ' + tms + ' ticks: ' + JSON.stringify({ depth: info.depth, score: info.score, win: info.win });
+        assert.ok(legal.includes(JSON.stringify(a)), 'legal: ' + say);
+        if (info.near) {
+          assert.strictEqual(info.win, 0, 'no near list with a forced mate in sight: ' + say);
+          info.near.forEach((n, k) => {
+            const nsay = api.notation(st, n.a) + ' ' + n.score + ' after ' + say;
+            assert.ok(n.score >= info.score - 30 && n.score <= info.score, 'within the margin below the best: ' + nsay);
+            assert.notStrictEqual(JSON.stringify(n.a), JSON.stringify(a), 'not the action itself: ' + nsay);
+            if (k) assert.ok(n.score <= info.near[k - 1].score, 'best first: ' + nsay);
+          });
+        }
+        if (info.win < 0) {
+          clock = 0;
+          full.bestAction(st, { depth: info.depth, timeMs: 1e12, noise: 0 });
+          assert.ok(full.searchInfo().win < 0, 'a forced loss a search of that depth with no time limit confirms: ' + say);
+        }
+      }
+    }
+  } finally { Date.now = now; }
 });
 
 test('bestAction uses Cannon to win a defended queen (all presets)', () => {

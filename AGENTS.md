@@ -90,7 +90,8 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   page's time only if this page's own clock agrees, a draft's picks, the host's build of a drafted game, or that fresh new
   game (`g + 1` or `+ 2`); from another tab of the same seat, anything newer. At the same `g`/`s`, only a crossing with
   this page's last update: a resignation beats a move, two resignations make a draw, a time-out beats a resignation, a
-  claim gives way to a move or resignation, and of two new games the host's stands. SPEC.md §4 has every case.
+  claim gives way to a move or resignation, and of two new games the host's stands; or, when two tabs of the seat acted
+  at once, the other tab's state once the opponent holds it or carries on from it. SPEC.md §4 has every case.
 - **Versions**: change `v` whenever the wire format or the rules change. Pages on different versions
   show a mismatch message instead of playing.
 

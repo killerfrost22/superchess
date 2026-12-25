@@ -1190,7 +1190,8 @@ function legalActions() {
 }
 /* every change of the board ends the status note about the last one (see setNote) and the hint for it. A new history is a
    new game, where no hint has been seen, unless it is a saved game that had one (`hinted`), and its clocks start full
-   unless the save has them (`clock`). */
+   unless the save has them (`clock`). A flash belongs to the old game too: a new one starts from the same position, where
+   the flash would show again (see renderStatus). */
 function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's wrong action waiting to be taken back
@@ -1199,6 +1200,8 @@ function setHistory(states, hinted, clock) {
   G.hinted = !!hinted;
   G.clock = makeClock(clock);
   ui.note = '';
+  ui.flash = '';
+  clearTimeout(ui.flashTimer);
   dropTip();
 }
 function pushState(s) { S.push(s); G.history.push(E.encode(s)); ui.note = ''; dropTip(); }
@@ -1212,7 +1215,10 @@ function cleanName(x) {
     const c = ch.codePointAt(0);
     if (!BAD_CP.some((r) => c >= r[0] && c <= r[1])) out += ch;
   }
-  return out.replace(/\s+/g, ' ').trim().slice(0, 24);
+  out = out.replace(/\s+/g, ' ').trim();
+  // at most 24 UTF-16 units, as the name field allows, without cutting a character in two
+  if (out.length > 24) out = out.slice(0, out.charCodeAt(23) >= 0xD800 && out.charCodeAt(23) <= 0xDBFF ? 23 : 24).trim();
+  return out;
 }
 function oppLabel() { return ON.oppName || 'your friend'; }
 
@@ -2301,7 +2307,9 @@ function renderLog() {
     ol.appendChild(li);
   }
   D.logEmpty.hidden = rows.length > 0 || t.over;
-  D.logEmpty.textContent = S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
+  // an online game whose history starts mid-game: this page took it up in progress
+  D.logEmpty.textContent = G.mode === 'online' && S[0] && S[0].ply > 0 ? 'Earlier moves aren\'t shown here.'
+    : S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
   D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
   ol.scrollTop = ol.scrollHeight;
 }
@@ -2386,6 +2394,7 @@ function scheduleFlip() {
   ui.flipTimer = setTimeout(() => {
     if (G.mode !== 'local' || ui.orient === wantOrient()) return;
     render({});
+    if (ui.promo) placePromo(); // a picker opened meanwhile follows its square (focus stays where it is)
   }, motion() ? 750 : 0);
 }
 function onSquare(sq) {
@@ -2471,18 +2480,22 @@ function openPromo(acts) {
   }
   D.promo.hidden = false;
   clockPause();
+  placePromo();
   // Solve's promotion: its piece is the one to pick
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
+  const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
+  if (first) first.focus();
+}
+/* the open picker sits by its square, wherever the board's orientation puts that square */
+function placePromo() {
   const bw = D.board.clientWidth, sqw = bw / 8;
-  const d = sqToDisp(acts[0].to);
+  const d = sqToDisp(ui.promo[0].to);
   const col = d & 7, row = d >> 3;
   const cw = D.promoCard.offsetWidth, ch = D.promoCard.offsetHeight;
   const left = Math.max(4, Math.min(bw - cw - 4, (col + 0.5) * sqw - cw / 2));
   const top = row < 4 ? Math.min(bw - ch - 4, (row + 1) * sqw + 6) : Math.max(4, row * sqw - ch - 6);
   D.promoCard.style.left = left + 'px';
   D.promoCard.style.top = top + 'px';
-  const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
-  if (first) first.focus();
 }
 function closePromo(silent) {
   if (!ui.promo) return;
@@ -3648,10 +3661,11 @@ function pubOf(o) {
 function lockOpp(key) { ON.opp = key; save(); shareState(); }
 /* the host took another guest: this page only watches, its board kept as it was */
 function unseat() { ON.side = ''; ON.full = true; ON.oppHere = false; save(); publish(); }
-/* the ring of this browser's seats by game code (newest 20). A seat a page let go of (Leave, another game, the tab closed)
-   is marked left, and Join with its code takes it back; so is a seat no tab holds (its tab died without pagehide, as a
-   phone kills a background tab). A seat still held by a tab is never taken by another tab's Join (so two tabs of one
-   browser can still host and join each other, for testing). */
+/* the ring of this browser's seats by game code (newest 20). A seat no tab holds is taken back by Join with its code: one a
+   page let go of (Leave, another game, the tab closed; it is marked left), or one whose tab died without pagehide, as a
+   phone kills a background tab. A seat still held by a tab is never taken by another tab's Join, even one marked left by
+   another tab of that seat (so two tabs of one browser can still host and join each other). Without Web Locks, which tell
+   whether a tab holds it, only a seat marked left is taken back. */
 function seatRing() {
   try { const r = JSON.parse(localStorage.getItem(SEATS)); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; } catch (e) { return {}; }
 }
@@ -3685,7 +3699,9 @@ function leaveSeat() {
 async function ringSeat(code) {
   const s = seatRing()[code];
   const priv = s && (s.role === 'host' || s.role === 'guest') && isKey(s.key) ? cleanJwk(s.priv) : null;
-  if (!priv || (s.left !== true && !(await seatFree(code, s.key)))) return null;
+  if (!priv) return null;
+  const held = await seatInUse(code, s.key);
+  if (held || (held === null && s.left !== true)) return null;
   // an older page's ring has no options or draft mark: then nothing is checked against them
   return { role: s.role, key: s.key, priv, opp: isKey(s.opp) ? s.opp : '', o: ringOpts(s.o), draft: s.draft === true, draftKnown: typeof s.draft === 'boolean' };
 }
@@ -3711,12 +3727,13 @@ function holdSeat() {
     navigator.locks.request(name, { mode: 'shared' }, () => (h.gone ? null : new Promise((r) => { h.free = r; }))).catch(() => {});
   } catch (x) { /* no locks here: the seat is taken back only once its tab lets go of it */ }
 }
-async function seatFree(code, key) {
-  if (!navigator.locks) return false; // can't tell whether a tab still plays it
+/* does a tab hold the seat (or ask for it) right now? null when this browser can't tell */
+async function seatInUse(code, key) {
+  if (!navigator.locks) return null;
   try {
     const q = await navigator.locks.query(), name = seatLock(code, key);
-    return !q.held.concat(q.pending).some((l) => l.name === name);
-  } catch (x) { return false; }
+    return q.held.concat(q.pending).some((l) => l.name === name);
+  } catch (x) { return null; }
 }
 /* a seat saved by an older page has no keys: make them (its opponent locks them on first sight, as with a new seat) */
 function ensureSeatKey() {
@@ -4272,7 +4289,9 @@ function clocksFrom(c, sNew, o) {
 }
 /* The one adopt rule for both channels; c = a seat's publication (pubOf) whose signature has been checked.
    - A page without a seat takes the game of its locked opponent or of another tab of its own seat; a new guest (no lock
-     yet) takes it from the first host that hasn't taken another guest, and locks that host's key.
+     yet) takes it from the first host that hasn't taken another guest, and locks that host's key. A guest told the game
+     already has two players (ON.full) only watches: a host that hasn't locked it yet has opened its game again, and takes
+     the guest that joined meanwhile.
    - Another tab of this seat moves the game on as it likes: it is this player.
    - The locked opponent only by its own updates, playing the other side: one action, a resignation or its own time-out,
      or an action and then a resignation, since the state this page holds (a channel may skip to the latest); a claim of
@@ -4282,9 +4301,24 @@ function clocksFrom(c, sNew, o) {
      it; from the host, the game it built from this page's draft (builtFrom); and at the same g, when both pages started
      a new game or draft at once and they differ, the host's.
    - In a draft, the picks a seat has published (ready) are noted from either, whatever else the update holds.
+   - Two tabs of this seat that act at the same moment hold different states at the same g and s, and the opponent takes
+     whichever reaches it first. Neither tab takes the other's (only a higher s moves a tab on), but each remembers the
+     other's (twinAlt): the opponent's update that holds that state, or carries on from it by the opponent's own actions,
+     is the game, and this tab's own update gives way. Both states are signed by this seat, so nothing the opponent signs
+     alone can pass for this seat's action.
    Everything else is ignored. Returns true if the game was taken. */
 let refused = '';
 let lostTie = { g: -1, k: '' }; // this seat's game that the host's new game or draft replaced at the same g
+let twinAlt = null; // { code, key, g, s, k, st }: another tab's state of this seat at this page's g and s
+/* twinAlt, if it is still about this game, this seat and this page's g and s, while this page holds its own update there
+   (ON.myLast): an action, or its resignation. Never against a state taken from the opponent (its resignation that crossed
+   this page's action, the draw of two): an old copy of this page's own update at that s would come back as a twin's, and
+   could undo it. */
+function twinOf() {
+  const t = twinAlt, e = cur().end;
+  return t && t.code === ON.code && t.key === ON.key && t.g === ON.g && t.s === ON.s && curKey() === ON.myLast &&
+    (!e || (e.reason === 'resign' && e.result === (ON.side === 'w' ? '0-1' : '1-0'))) ? t : null;
+}
 function takeCandidate(c, via) {
   if (G.mode !== 'online' || !ON.code || !c || !c.seated) return false;
   const twin = c.role === ON.role && c.key === ON.key;
@@ -4292,7 +4326,7 @@ function takeCandidate(c, via) {
   const seating = !ON.side;
   const welcome = !c.opp || c.opp === ON.key; // the other seat hasn't locked someone else
   const away = !twin && joinedAway(c);
-  if (seating ? !(twin || away || (welcome && (fromOpp || (!ON.opp && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
+  if (seating ? !(twin || away || (welcome && (fromOpp || (!ON.opp && !ON.full && ON.role === 'guest' && c.role === 'host')))) : !(twin || fromOpp)) return false;
   const sNew = safeDecode(c.st);
   if (!sNew) return false;
   const timed = !!(sNew.opt && sNew.opt.clock);
@@ -4308,22 +4342,29 @@ function takeCandidate(c, via) {
   }
   if (!seating && ON.pre && c.pre && c.g === ON.g && (c.side === ON.side) === twin) notePicks(c, twin);
   const k = E.encode(sNew);
-  if (!seating && k === curKey() && c.pre === ON.pre) return false;
+  // (a new game has the board of a game nobody has moved in)
+  if (!seating && k === curKey() && c.pre === ON.pre && c.g === ON.g) return false;
   const id = [c.key, c.g, c.s, k, c.pre, curKey(), ON.pre].join('|');
   if (id === refused) return false; // judged already (the live room repeats every peer on each change)
   const same = !seating && c.g === ON.g && c.s === ON.s;
   let ok = seating && (!away || awayGame(c, k));
   let take = sNew, cross = null, claim = false, built = false, crossNew = false, gave = null, step = null;
+  let base = null; // the other tab's state, when the opponent's update holds it or carries on from it (twinOf)
   if (!seating) {
-    // (not this seat's own game that lost a new-game tie to the host's, which its saved game may still hold)
-    if (twin) ok = (c.g > ON.g || (c.g === ON.g && c.s > ON.s)) && !(lostTie.g === c.g && lostTie.k === k);
-    else if (c.g === ON.g && c.side === ON.side) ok = false; // in this game the opponent plays the other side
+    if (twin) {
+      // (not this seat's own game that lost a new-game tie to the host's, which its saved game may still hold)
+      ok = (c.g > ON.g || (c.g === ON.g && c.s > ON.s)) && !(lostTie.g === c.g && lostTie.k === k);
+      // the other tab acted when this one did: judge the opponent's updates again with its state in mind
+      if (same && !c.pre && !ON.pre) { twinAlt = { code: ON.code, key: ON.key, g: c.g, s: c.s, k, st: sNew }; refused = ''; }
+    } else if (c.g === ON.g && c.side === ON.side) ok = false; // in this game the opponent plays the other side
     // a new game and a draft started at once (Rematch and Re-draft): the host's stands, also once a move was made in the
     // other (a draft is never left at its own g: it is built at g + 1)
     else if (c.g === ON.g && (c.pre || ON.pre)) ok = crossNew = c.role === 'host' && fresh(c, k);
     else if (c.g === ON.g && c.s > ON.s) {
       const n = c.s - ON.s;
       ok = follows(cur(), k, c.side, n);
+      const t = ok ? null : twinOf();
+      if (t && follows(t.st, k, c.side, n)) { ok = true; base = t; }
       // this page's claim or resignation on their turn, and their action from that state with one more update of theirs
       // after it: this page's update gives way to the action, and the update after it is judged next (gaveWay)
       if (!ok && n === 1 && (gave = gaveWay(k, c.side))) { ok = true; take = gave.r; }
@@ -4337,6 +4378,7 @@ function takeCandidate(c, via) {
       const draw = resignedToo(k, c.side);
       if (draw) { take = draw; ok = true; } // both resigned at once: the game is a draw on both pages
       else ok = !!(cross = crossing(k, c.side)) || (crossNew = c.s === 0 && S.length === 1 && c.role === 'host' && fresh(c, k));
+      if (!ok) { const t = twinOf(); if (t && t.k === k) { ok = true; base = t; } } // it took the other tab's update
     } else if (ON.pre && !c.pre && c.g === ON.g + 1) ok = built = c.role === 'host' && builtFrom(c, k, sNew);
     else ok = c.g > ON.g && c.g <= ON.g + 2 && fresh(c, k);
   }
@@ -4348,16 +4390,18 @@ function takeCandidate(c, via) {
   const freshSeat = seating && !twin && (away || !ON.opp);
   const clock = timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !fresh(c, k),
     newGame: rematchSeen, claim, replaced: !!cross || !!gave }) : null;
-  let lost = ''; // this page's last update, if one of theirs that crossed it replaces it
-  if ((same || gave) && S.length > 1) {
+  let lost = ''; // this page's last update, if one of theirs that crossed it, or the other tab's, replaces it
+  if ((same || gave || base) && S.length > 1) {
     if (cross || gave) {
       const mine = cross ? cross.mine : gave.mine, theirs = cross ? cross.theirs : 'act';
       const what = mine === 'act' ? moveText(S.length - 1) : mine === 'claim' ? 'claim of the win' : 'resignation';
       lost = 'Your ' + what + ' wasn\'t played — it crossed with ' + oppLabel() + '\'s ' +
         (theirs === 'act' ? 'move' : theirs === 'flag' ? 'clock running out' : 'resignation');
-    }
+    } else if (base) lost = 'Your ' + (cur().end ? 'resignation' : moveText(S.length - 1)) + ' wasn\'t played — your other tab acted first';
     S.pop(); G.history.pop();
+    if (base && !same) { S.push(base.st); G.history.push(base.k); } // the opponent's update carries on from there
   }
+  if (base) twinAlt = null;
   // an action taken alone from an update that held more (gaveWay, claimStep) stands one before the update's counter
   const back = (gave && take === gave.r) || (step && take === step);
   ON.side = twin ? c.side : other(c.side); ON.g = c.g; ON.s = back ? c.s - 1 : c.s;
@@ -4611,9 +4655,15 @@ function onPeers(ch) {
     const c = pubOf(pc);
     if (c) pubs.push(c);
   }
-  // a seated host takes the first guest that turns up as its opponent, for good: anyone else with this code only watches
+  // a seated host takes the first guest that turns up as its opponent, for good: anyone else with this code only watches.
+  // A guest whose signed update has locked this host's key joined while this page was away: it came first. A page that
+  // opens its game again takes a guest that hasn't joined yet only once the saved game has answered (see readDone): the
+  // guest that joined meanwhile may be named only there.
   if (ON.role === 'host' && ON.side && !ON.opp) {
-    const first = pubs.find((c) => c.role === 'guest' && c.key !== ON.key);
+    const guests = pubs.filter((c) => c.role === 'guest' && c.key !== ON.key);
+    const joined = guests.filter((c) => c.seated && c.opp === ON.key);
+    for (const c of joined) if (signedBy(c, peersLater) === undefined) return;
+    const first = joined.find((c) => signedBy(c)) || (readFirst && dbState !== 'unavailable' ? null : guests.find((c) => !c.seated));
     if (first) lockOpp(first.key);
   }
   const twins = pubs.filter((c) => c.role === ON.role && c.key === ON.key && c.seated);
@@ -4702,7 +4752,7 @@ function onDocSnap(sub, snap) {
   } catch (x) { exists = false; d = null; }
   if (!cached && !sub.first) { sub.first = true; clearTimeout(sub.timer); }
   // a page reading the saved game first (see readDone): once this answer is judged it saves, if it is ahead of it
-  const judged = () => { if (!cached) readFirst = false; };
+  const judged = () => { if (!cached && readFirst) { readFirst = false; peersLater(); } };
   // a host whose code couldn't be checked when it was made (saved games connected late; nothing is saved until this
   // answer): if a saved game already has the code, it is someone else's. Never take it over; move to a fresh code.
   if (ON.role === 'host' && ON.unchecked) {
@@ -4813,6 +4863,7 @@ let readFirst = false;
 function readDone() {
   if (!readFirst) return;
   readFirst = false;
+  peersLater(); // a host may now take a new guest from the live room (see onPeers)
   saveDoc();
 }
 /* set the whole doc; one write in flight at a time, and the latest state is written when it finishes */
@@ -5123,7 +5174,9 @@ function copyLink() {
    that seat's role, else '' */
 async function playsElsewhere(code) {
   const s = seatRing()[code];
-  return !!navigator.locks && !!s && isKey(s.key) && s.left !== true && !(await seatFree(code, s.key)) ? (s.role === 'guest' ? 'guest' : 'host') : '';
+  if (!navigator.locks || !s || !isKey(s.key)) return '';
+  const held = await seatInUse(code, s.key);
+  return held || (held === null && s.left !== true) ? (s.role === 'guest' ? 'guest' : 'host') : '';
 }
 let invited = ''; // the code an invite link filled in: Join checks again that no other tab plays that game by then
 /* why an invite link doesn't offer Join here: the host's own link is for the friend (who may share this browser, and can
@@ -5417,7 +5470,7 @@ function bindEvents() {
     const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('#hit .sq');
     if (!b) return;
     const to = Number(b.dataset.sq);
-    if (to === d.sq) return;
+    if (to === d.sq) { pressed = to; return; } // back on its own square: not a click, so the piece stays selected
     pressed = -1;
     if (ui.sel === d.sq && canAct() && (ui.tgt ? ui.tgMap : moveMap).has(to)) onSquare(to);
   });

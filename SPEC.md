@@ -158,7 +158,8 @@ Functions on `api`:
 - `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, clock }`, each optional; no opts → the standard game.
   `shuffle` with a `seed` (number or string) is deterministic; without one it is random. `pw = {w, b}`: each side a
   6-letter `A`/`B` string (P N B R Q K) or a map such as `{P:'sidestep', Q:'rampage'}`; a missing piece or side gets the
-  standard power. Anything else (other letters, unknown keys, a power of another piece) throws.
+  standard power. Anything else (other letters, unknown keys, a power of another piece) throws, and so does a `clock`
+  that `decode` would refuse (not whole seconds, base outside 1..36000, increment outside 0..600).
 - `powersOf(state, side?)` → `{P, N, B, R, Q, K}`: the `POWERS` entries of that side ('w' | 'b', default the side to move).
 - `isStart(state)` → whether the state is the starting position of a game with its own `opt`: the standard back rank, or
   with `shuffle` a valid shuffled one; pawns; both meters 1 (3 with Surge); castling `KQkq` (none when shuffled); no en
@@ -177,12 +178,17 @@ Functions on `api`:
   Draft powers: "Sidestep e4–d4", "Step Nf3–g4" / "Step Nf3×g4", "Phase Bc1–g5" / "Phase Bc1×g5", "Vault Ra1–a3" /
   "Vault Ra1×a3", "Rampage Qd1–d4–h8" / "Rampage Qd1–d4×h8", "Blink Ke1–g1".
 - `encode(state)` → compact string (JSON is fine, must stay under 1500 bytes); `decode(str)` → state. Round-trips exactly.
+  `decode` refuses a malformed state, including an en passant square no two-square pawn advance leaves (ranks 2–6 with
+  White to move, 3–7 with Black to move); of `last` it keeps only the fields the action's type has (shapes above).
 - `perft(state, depth, opts)` → leaf count (opts forwarded to legalActions).
 - `evaluate(state)` → centipawns from the side-to-move's view.
-- `searchInfo()` → `{ depth, score, win, nodes, ms }` of this instance's last `bestAction`: the depth it finished, its action's
-  score in centipawns (the mover's view), and `win`, the turns the mover needs to win by force, this one included
-  (negative: the other side wins by force in that many; 0: neither is in sight). With a single legal action nothing is
-  searched, so they are all 0. After a `bestAction` with `near`, also `near`: `[{ action, score }]`, best first.
+- `searchInfo()` → `{ depth, score, win, nodes, ms }` of this instance's last `bestAction`: its action's score in
+  centipawns (the mover's view), the depth of that score, and `win`, the turns the mover needs to win by force, this one
+  included (negative: the other side wins by force in that many; 0: neither is in sight). The score and depth are the last
+  finished pass's, unless the time cut a later pass short after a move had beaten the previous best in it: then that
+  move's, which is the action; such a pass never claims a forced loss, since not every action was searched. With a single
+  legal action, or none (`bestAction` returns `null`), nothing is searched, so they are all 0. After a `bestAction` with
+  `near`, also `near`: `[{ a, score }]`, best first.
 - `bestAction(state, { depth, timeMs, noise, seed, near, nearMs })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
@@ -192,15 +198,16 @@ Functions on `api`:
   Blink, which take nothing; move ordering (MVV-LVA, promotions, Revive after the
   captures, killer/history optional). `noise` = random centipawn jitter at the root for weaker
   play; deterministic when `seed` is given. `near` (centipawns): afterwards each other action gets a search of its own at the
-  last depth that finished, with the window open above the best score less `near`; those that score that much or more go
-  in `searchInfo().near` with their scores. These searches have a time budget of their own (`nearMs`, else `timeMs`), and
-  the actions left when it runs out aren't listed. No `near` list when a forced mate is in sight. Must never return an
+  depth of the best's score, with the window open above the best score less `near`; those that score that much or more go
+  in `searchInfo().near` with their scores. One that scores above the best is the best from then on (the action returned),
+  and the list holds what is within `near` of it. These searches have a time budget of their own (`nearMs`, else
+  `timeMs`), and the actions left when it runs out aren't listed. No `near` list when a forced mate is in sight. Must never return an
   illegal action; must return quickly on positions with a single legal action. Evaluation: material (P100 N320 B330
   R500 Q900), piece-square tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate
   scores by distance.
   The bot must not know which piece a Revive will bring back, since the players can't see it coming: its search plans
-  every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns names the
-  real one.
+  every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns, or lists in
+  `near`, names the real one.
   The position key includes the captured pieces a Revive could bring back.
   An engine instance remembers the positions it was asked to search as one game line, and a search node equal to
   one of them inside the reversible window (no capture or pawn move since) scores as a draw, so the bot does not
@@ -309,6 +316,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   power: need 4, have 1. Each normal move earns 1 power, a capture 1 more."), except on phones up to 700px tall, where
   only its first sentence fits beside the action.
 - Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
+  Empty, it reads "No moves yet. White starts." at the start, or "Earlier moves aren't shown here." when the page took up
+  an online game in progress.
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
   other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.
   After Undo it says what was taken back ("Took back Ra8+ and Leap Nh4–g6–f8+") until the next action.
@@ -503,9 +512,13 @@ neither, the online pane says why and how to get access.
   options, the clocks, the draft and the picks.
 - Each page locks its opponent's key once: a host the first guest that turns up (in the live room, or named in the
   saved game); a guest the host that seats it. From then on only that key, or another tab of the page's own seat (same
-  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored. A key is public,
-  so once the opponent is locked only its signed, seated publications say it is in the live room (and give its name): an
-  unseated presence with its key counts for nothing.
+  role and key), moves the game on. Anyone else with the code only watches; their updates are ignored, and a guest told
+  that the game already has two players never takes a seat in it. A key is public, so once the opponent is locked only its
+  signed, seated publications say it is in the live room (and give its name): an unseated presence with its key counts for
+  nothing.
+- A guest whose signed update has locked the host's key turned up first: it joined while the host's page was away. So a
+  host page that opens its game again (a reload, or a new tab taking the last save) takes a guest that hasn't joined yet
+  only once the saved game has answered, since that may name the guest that joined meanwhile.
 - A host coming back with the code to a game in which it never saw a guest (its seat has locked nobody) takes, like an
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
@@ -565,8 +578,9 @@ neither, the online pane says why and how to get access.
   the ring; Join with its code in the same browser takes that seat back (host or guest) and picks up the game from the
   opponent or the saved game. The tab playing a seat holds a shared Web Lock `powerchess.seat.<CODE>.<key>`, which the
   browser lets go of when the tab closes or dies, so a seat whose tab was killed without pagehide (a phone closing a
-  background tab) is taken back the same way. A seat still held by a tab is never taken by another tab's Join, so two tabs
-  of one browser can host and join each other. The ring keeps one seat per code: a seat that isn't marked left is never
+  background tab) is taken back the same way. A seat still held by a tab is never taken by another tab's Join, even when
+  another tab of that seat marked it left (Leave there), so two tabs of one browser can host and join each other. Without
+  Web Locks, which tell whether a tab holds a seat, only a seat marked left is taken back. The ring keeps one seat per code: a seat that isn't marked left is never
   replaced by another (say a Join the game refused), so it can still be taken back once its tab dies. Another browser
   can't come back (it has no key), whatever name it uses.
 
@@ -600,7 +614,8 @@ neither, the online pane says why and how to get access.
   shuffle, not a start). To animate and log an action, find the legal action from the current state whose result matches
   (board, turn, power); an update that is an action and then the end of the game logs the action, then the end.
 - **Ties**: the same `g` and `s` but another state is taken only as the crossing of this page's own last update (an update
-  this page made, not one it took) with one update of the opponent's from the state before it.
+  this page made, not one it took) with one update of the opponent's from the state before it (or as another tab's of
+  this seat, below).
   - A move and a resignation crossed: the resignation stands on both pages. The page whose move was replaced says so under
     the status until the board changes: "Your Nf3 wasn't played — it crossed with Bo's resignation". So a mating or
     drawing move that crosses a resignation loses the tie (the winner is the same unless the move drew the game).
@@ -624,6 +639,12 @@ neither, the online pane says why and how to get access.
     resignation stands; a claim, as Clocks allows). Without the second update (both at `s + 1`) the rules above apply, so a
     resignation still beats a move.
   Both pages must apply the same rule, so changing it needs a new `v`.
+- **Two tabs of one seat** that act at the same moment hold different states at the same `g` and `s`, and the opponent
+  takes whichever reaches it first. Neither tab takes the other's, but each remembers the other's state (signed by the
+  seat, so the opponent can't make one up): an update of the opponent's that holds it, or follows from it by the
+  opponent's own updates (`s + 1`, `s + 2`), is taken, with this tab's own update (an action or its resignation) replaced:
+  "Your d4 wasn't played — your other tab acted first". So the game goes on in the tab that is left when the other closes.
+  The opponent's page plays as before.
 - A page that finds the saved game behind it (lower `g`/`s`, or holding the state that lost a tie) saves its own. A page
   that adopts a game from the live room saves it too, so the saved game stays current when the other page can't write.
   A saved game at this page's `g` (and `s`) with a state this page didn't take is written over once, not again each time
@@ -752,7 +773,7 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave
-  game KXQM?" if that game isn't over; Keep playing keeps it). If another tab of this browser plays that game right now
+  game KXQM?" if that game has moves and isn't over, as in §3; Keep playing keeps it). If another tab of this browser plays that game right now
   (its seat is in the ring and its lock is held), the link doesn't offer Join, which would seat this tab as the opponent
   and lock the friend out. For the host's seat it says "You already play game KXQM in another tab of this browser. The
   link is for your friend; if they use this browser too, they can type the code.", for a guest's "Game KXQM is already
