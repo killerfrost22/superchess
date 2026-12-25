@@ -341,8 +341,9 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
         const r = (s) => { const e = document.querySelector(s); return e && e.offsetParent !== null ? e.getBoundingClientRect() : null; };
         const small = [...document.querySelectorAll('#story button, #status button, #btn-use')].filter((e) => e.offsetParent).filter((e) => { const q = e.getBoundingClientRect(); return q.width < 44 || q.height < 44; }).map((e) => e.id);
         const s = r('#sy-say'), c = r('#story'), b = r('#board'), t = r('#status'), u = r('#btn-use'), m = r('#st-msg'), x = r('#sy-next');
+        const cut = [...document.querySelectorAll('.board-col .panel .nm, .board-col .panel .pn, #sy-title, #sy-title span')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent);
         const over = (p, q) => p && q && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
-        return { sw: document.documentElement.scrollWidth, small, top: Math.round(b.top), bw: Math.round(b.width), end: Math.round(Math.max(b.bottom, t.bottom, c.bottom, u ? u.bottom : 0)), sayIn: s.bottom <= c.bottom && s.top >= c.top,
+        return { sw: document.documentElement.scrollWidth, cut, small, top: Math.round(b.top), bw: Math.round(b.width), end: Math.round(Math.max(b.bottom, t.bottom, c.bottom, u ? u.bottom : 0)), sayIn: s.bottom <= c.bottom && s.top >= c.top,
           clash: [over(c, b) && 'words/board', over(t, b) && 'status/board', over(t, c) && 'status/words', x && over(m, x) && 'lesson/button', u && over(u, t) && 'button/status'].filter(Boolean),
           fonts: [...document.querySelectorAll('#story *, #status *')].filter((e) => e.offsetParent && [...e.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).length };
       });
@@ -354,7 +355,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
         await follow(page, STORY[i], async (at) => {
           const m = await look();
           worst = Math.max(worst, m.end); least = Math.min(least, m.bw);
-          if (m.sw > w || m.small.length || m.clash.length || !m.sayIn || m.fonts || m.end > h + 1) bad.push([STORY[i].id, at, m]);
+          if (m.sw > w || m.cut.length || m.small.length || m.clash.length || !m.sayIn || m.fonts || m.end > h + 1) bad.push([STORY[i].id, at, m]);
           // the board stays where it is from the first tap to the last
           if (at === 'select') top = m.top;
           else if ((at === 'use' || at === 'choose') && m.top !== top) bad.push([STORY[i].id, at, 'the board moved', top, m.top]);

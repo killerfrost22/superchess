@@ -582,7 +582,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   - The story card (part, name, words, Skip and an X, "Leave the story") sits over the board when stacked, beside it on wide
     and short landscape screens. The status line says the next step: "Select your knight on e7.", "Press Use Leap.", "Choose the
     knight on f4.", and the square to choose has a brass ring. The Powers card shows only for a selected piece in a beat
-    that uses a power. The words, the board, the status line and that power's button are on the first screen from 360×640
+    that uses a power. When stacked there is one panel, under the board: yours, or in parts 9 and 10 the white king's, whose
+    power counts there. The words, the board, the status line and that power's button are on the first screen from 360×640
     up. The card keeps the height of its part's longest words, so the board doesn't move as they change.
   - Any legal action can be made; one that isn't the beat's shows "Not this time." (or why a normal move to that square isn't
     it) and is taken back after 1.1 s, and the step comes again with the reason in front. There is no Undo, Hint or
