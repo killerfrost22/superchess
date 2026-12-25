@@ -352,6 +352,16 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Atomic: as the capturing piece lands, an orange blast flashes over the capture square and the squares around it, and
   every piece it takes fades out with the capturing piece. With reduced motion they just go.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
+- Checkmate finisher (CSS 3D and SVG, off under `prefers-reduced-motion`): a beat after a checkmating action's own effect,
+  a copy of the board over it tips back in perspective, closing in on the mated king, with every piece standing up facing
+  the viewer. Each piece giving check rises in a ring and lunges at the king along a streak (brass, or the power's cyan
+  when a power gave the mate; an arc from a knight), the king's square cracks and throws up splinters, shock waves cross
+  the board and it shakes, the king reels and falls on its side away from those pieces (towards the middle when they are
+  on its file), and "Checkmate" slams in at the top over a darkening view. Then the board settles flat. About 3.5 s.
+  It is only decoration: hidden from screen readers and pointer events go through it, the status line says the result
+  as usual, and any other position or a flip ends it at once (two players' "Flip board each turn" waits for it). A game
+  that opens on a checkmate has none.
+  The mated king then lies on its side the way it fell: after the finisher, at once with reduced motion, and after a reload.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
   each highlight with system-colour outlines and shapes (power targets as diamonds or dashed frames), never colour alone.
