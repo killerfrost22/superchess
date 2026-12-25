@@ -5089,6 +5089,7 @@ function openPromo(acts) {
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
   if (first) first.focus();
+  syncBack();
 }
 /* the open picker sits by its square, wherever the board's orientation puts that square */
 function placePromo() {
@@ -5108,6 +5109,7 @@ function closePromo(silent) {
   D.promoRow.replaceChildren();
   clockPause();
   if (!silent) focusSquare(ui.focus);
+  queueMicrotask(syncBack);
 }
 function undoTarget() {
   if (S.length < 2 || G.clock) return 0; // no Undo in a timed game
@@ -7944,6 +7946,7 @@ function openDialog(scrim, focusEl) {
   clockPause();
   const f = focusEl || focusables(scrim)[0];
   if (f) f.focus();
+  syncBack();
 }
 function closeDialog(noRestore) {
   if (!openDlg) return;
@@ -7954,7 +7957,34 @@ function closeDialog(noRestore) {
   clockPause();
   if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
   dlgReturn = null;
+  queueMicrotask(syncBack); // not at once: another may open next (a question first), and then takes this one's step over
 }
+/* Back (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the board,
+   as Esc does, and leaves the page only when nothing does. Browsers go back through a tab's history, so one step is added to
+   it as a dialog, the promotion picker or the opening titles come up, and taken out again when they close another way. */
+let backing = false; // our own history.back() is on its way
+const overBoard = () => !!(openDlg || ui.promo || intro.on);
+const onStep = () => !!(history.state && history.state.over);
+function syncBack() {
+  if (DESKTOP || backing || overBoard() === onStep()) return; // (the desktop app has no Back)
+  if (onStep()) { backing = true; history.back(); return; }
+  // Browsers pass over a step that was added before the player touched the page (an invite link's dialog): wait for a tap
+  const act = navigator.userActivation;
+  if (act && !act.hasBeenActive) { window.addEventListener('click', syncBack, { once: true }); return; }
+  try {
+    history.scrollRestoration = 'manual'; // closing it must not scroll the page to where it was as it opened
+    history.pushState({ over: true }, '');
+  } catch (x) { /* not allowed here: Back leaves the page */ }
+}
+window.addEventListener('popstate', () => {
+  const ours = backing;
+  backing = false;
+  if (!onStep()) {
+    try { history.scrollRestoration = 'auto'; } catch (x) { /* ignore */ }
+    if (!ours) { if (intro.on) endIntro(); else if (openDlg) closeDialog(); else closePromo(); }
+  }
+  syncBack(); // Forward to a step with nothing to show goes back again
+});
 function askConfirm(title, text, okLabel, fn) {
   D.dcTitle.textContent = title;
   D.dcText.textContent = text;
@@ -8378,6 +8408,7 @@ function playIntro(back) {
   for (const el of document.body.children) if (el !== D.intro) el.inert = true;
   D.introSkip.focus();
   nextSlide();
+  syncBack();
 }
 function nextSlide() {
   const slides = D.intro.querySelectorAll('.it-slide');
@@ -8401,6 +8432,7 @@ function endIntro() {
   const f = openDlg ? focusables(openDlg)[0] : intro.back;
   if (f) f.focus();
   else D.introSkip.blur();
+  queueMicrotask(syncBack);
 }
 const introKey = (e) => !/^(Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn|F\d+)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey;
 D.intro.addEventListener('click', endIntro);
@@ -8469,6 +8501,8 @@ function start(data) {
   tickTimer = setInterval(tick, 1000);
   maybeBot();
   openInvite();
+  // a reload with a dialog open starts without it, but still on its step of the tab's history
+  if (document.readyState === 'complete') syncBack(); else window.addEventListener('load', syncBack, { once: true });
 }
 // A dynamically inserted sheet doesn't block parsing, first paint or play with fallback fonts.
 const fonts = document.createElement('link');

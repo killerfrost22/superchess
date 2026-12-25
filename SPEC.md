@@ -480,6 +480,14 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   take nothing (Sidestep, Blink).
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
   power or moving; no picker carries over to a new game.
+- **Back** (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the
+  board, as Esc does: a dialog, the promotion picker or the opening titles. With nothing over the board it leaves the page.
+  As one of them comes up, the page adds one step to the tab's history (`pushState` with `{over: true}`), and takes it out
+  with `history.back()` when it closes another way, so there is never more than one and Back never needs a second press. A
+  dialog that takes another's place takes its step too. Forward to a step with nothing to show goes straight back, as does a
+  reload that starts on one. An invite link's dialog gets its step at the first tap, because browsers pass over a step added
+  before the player touched the page. The desktop version adds none. A native `<dialog>` would do this only on Android
+  (Chrome's close requests): Safari on iPhone goes back through the tab's history alone.
 - Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
   which skips buttons, stays inside): four choices
   1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
