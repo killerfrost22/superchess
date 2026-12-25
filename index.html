@@ -542,7 +542,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 /* a long dialog (the game options, the draft) keeps its Start game / Ready row at the bottom of the screen while it scrolls */
-.pane>.dlg-actions,#dlg-draft .dlg-actions{position:sticky;bottom:0;z-index:1;padding:12px 0 4px;background:var(--card);box-shadow:0 -12px 12px -8px var(--card)}
+.pane>.dlg-actions,#dlg-draft .dlg-actions{position:sticky;bottom:-22px;z-index:1;margin-bottom:-22px;padding:12px 0 22px;background:var(--card);box-shadow:0 -12px 12px -8px var(--card)} /* -22px: the dialog's padding, which it covers */
 .dialog{scroll-padding-bottom:84px} /* what the keyboard focuses scrolls into view above that row */
 .dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
