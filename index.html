@@ -5,6 +5,7 @@
 <title>Power Chess</title>
 <meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#140a0d" id="theme-color">
 <meta name="description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Power Chess">
@@ -173,7 +174,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .frame{--fp:clamp(20px,5%,30px);position:relative;padding:var(--fp);border-radius:20px;background:radial-gradient(110% 70% at 18% 0%,rgb(255 200 210 / .13),transparent 62%),var(--velvet),radial-gradient(150% 120% at 50% 35%,var(--crimson-hi) 0%,var(--crimson) 48%,var(--crimson-lo) 100%);box-shadow:inset 0 0 0 1px rgb(241 218 149 / .3),inset 0 2px 0 rgb(255 255 255 / .1),inset 0 -12px 26px rgb(0 0 0 / .28),0 26px 52px -26px light-dark(rgb(90 10 25 / .6),rgb(0 0 0 / .85)),0 2px 8px light-dark(rgb(90 10 25 / .22),rgb(0 0 0 / .5))}
 .frame::before{content:"";position:absolute;inset:7px;border-radius:14px;border:1px solid rgb(236 211 148 / .22);pointer-events:none}
 .bevel{position:relative;padding:3px;border-radius:5px;background:linear-gradient(135deg,#f4de9c 0%,#c9a24a 26%,#9a7226 50%,#dcbb66 74%,#9c7428 100%);box-shadow:0 0 0 1px rgb(40 4 10 / .75),0 10px 20px -8px rgb(0 0 0 / .55)}
-.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:2px;box-shadow:0 0 0 1px rgb(70 36 12 / .6);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:2px;box-shadow:0 0 0 1px rgb(70 36 12 / .6);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 .files,.ranks{position:absolute;display:grid;pointer-events:none;color:var(--label);font:700 13px/1 var(--sans);font-variant-numeric:lining-nums;text-shadow:0 1px 0 rgb(0 0 0 / .5);user-select:none}
 .files{left:calc(var(--fp) + 3px);right:calc(var(--fp) + 3px);bottom:0;height:var(--fp);grid-template-columns:repeat(8,1fr);place-items:center}
 .ranks{top:calc(var(--fp) + 3px);bottom:calc(var(--fp) + 3px);left:0;width:var(--fp);grid-template-rows:repeat(8,1fr);place-items:center}
@@ -540,6 +541,9 @@ fieldset.seg .sw-d{margin-top:6px}
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+/* a long dialog (the game options, the draft) keeps its Start game / Ready row at the bottom of the screen while it scrolls */
+.pane>.dlg-actions,#dlg-draft .dlg-actions{position:sticky;bottom:-22px;z-index:1;margin-bottom:-22px;padding:12px 0 22px;background:var(--card);box-shadow:0 -12px 12px -8px var(--card)} /* -22px: the dialog's padding, which it covers */
+.dialog{scroll-padding-bottom:84px} /* what the keyboard focuses scrolls into view above that row */
 .dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
 /* puzzles (MODES.md G): the pane's numbered tiles (a solved one has a tick, the current one a ring) and the puzzle's
@@ -932,7 +936,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
-            <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture to see what its blast would take.</li>
+            <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture, or on a touchscreen press and hold it, to see what its blast would take.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -8038,6 +8042,9 @@ function renderTheme() {
   D.btnTheme.title = label;
   D.btnTheme.setAttribute('aria-label', label);
   D.themeIc.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+  // a phone's browser bar takes the page's ground colour (--ground), in the theme it shows
+  const tc = document.getElementById('theme-color');
+  if (tc) tc.content = dark ? '#140a0d' : '#fbf7f2';
 }
 function toggleTheme() {
   const want = shownTheme() === 'dark' ? 'light' : 'dark';
@@ -8125,6 +8132,34 @@ function bindEvents() {
   D.hit.addEventListener('focusin', aimAt);
   D.hit.addEventListener('pointerleave', () => setAim(-1));
   D.hit.addEventListener('focusout', (e) => { if (!e.relatedTarget || !D.hit.contains(e.relatedTarget)) setAim(-1); });
+  /* A finger has no pointer to aim with: on a touchscreen the mark shows while the finger is down, and a finger held still
+     on a capture (Atomic) or a Pierce, Vault or Rampage target for HOLD_MS is looking, not playing: lifting it plays nothing.
+     A tap plays as before. */
+  const HOLD_MS = 450;
+  let hold = null, held = false;
+  const dropHold = () => { if (hold) clearTimeout(hold.timer); hold = null; };
+  D.hit.addEventListener('pointerdown', (e) => {
+    dropHold();
+    held = false; // a new press: its click is a tap's
+    const b = e.target.closest('.sq');
+    if (e.pointerType !== 'touch' || !b || !(ui.tgt || blastMap.size)) return;
+    const sq = Number(b.dataset.sq);
+    hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+      hold = null;
+      setAim(sq); // pointerover already did, unless the board changed under the finger
+      if (blastSqs() || screenSq() >= 0) held = true;
+    }, HOLD_MS) };
+  });
+  D.hit.addEventListener('pointermove', (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold(); });
+  D.hit.addEventListener('pointercancel', dropHold);
+  D.hit.addEventListener('pointerup', dropHold);
+  // the click that lifting the held finger makes (if the browser makes one) plays nothing; the next press starts afresh
+  D.hit.addEventListener('click', (e) => {
+    if (!held) return;
+    held = false;
+    if (e.detail > 0) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  D.hit.addEventListener('contextmenu', (e) => { if (held || hold) e.preventDefault(); });
   D.promo.addEventListener('click', (e) => { if (e.target === D.promo) closePromo(); });
   D.btnUse.addEventListener('click', startTargeting);
   D.btnCancel.addEventListener('click', cancelTargeting);
