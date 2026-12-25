@@ -1,8 +1,8 @@
 # Power Chess — spec (rules version 4)
 
 Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
-**power draft** with six more powers, King of the hill and clocks (§1 "Game options"); with none of them a game is
-exactly version 3's, down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
+**power draft** with six more powers, King of the hill, Three-check and clocks (§1 "Game options"); with none of them a
+game is exactly version 3's, down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
 
 Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
 the start of every turn), and both sides start with 1. King Royal swap → **Revive**. Online protocol `v:4`.
@@ -58,6 +58,9 @@ A game may switch on any of these; with none of them it is exactly the game abov
   action wins at once (reason `hill`). It gets there only by a legal action: a step, onto an empty hill square or taking an
   enemy piece there, or a Blink; never into check. No draw by insufficient material, and a time-out loses even against a
   lone king, since a lone king can still reach the hill.
+- **Three-check**: a side that gives check three times wins at once (reason `checks`). A check is any action, a power
+  too, after which the other king is attacked; the state counts each side's checks (`chk`, §2). Only bare kings are a
+  material draw, since a lone bishop or knight can still give checks.
 - **Clock**: each side has a time budget plus an increment per action. A side whose clock reaches 0 loses (reason
   `time`), unless the other side has only its king (and the game isn't King of the hill): then it is a draw.
 
@@ -80,10 +83,13 @@ A game may switch on any of these; with none of them it is exactly the game abov
   everything else in `status()` but a resignation or time-out (`end`): a king that reaches the hill wins even if the same
   action checkmates, stalemates or completes the 50-move count. (A king gets there only by its own side's action, and two
   kings can never both stand on the hill, whose four squares all touch.)
+- **Three-check** (that option only): an action after which the other side's king is attacked is a check for the side
+  that acted, whatever the action was. A side with three checks has won, reason `checks`: after the hill and before
+  everything else, so a third check wins even if it also checkmates, stalemates or completes the 50-move count.
 - **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge and Sidestep), no Convert and no
   Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back). Not in a
-  King of the hill game, where a lone king can still win.
+  King of the hill game, where a lone king can still win; in a Three-check game only K v K.
 - **Resignation** ends the game. Online, if both players resign at the same moment, the game is a draw.
 - No threefold repetition rule.
 
@@ -119,10 +125,12 @@ State (plain JSON-able object, treated as immutable by callers):
   half: number,         // 50-move clock in plies
   ply: number,          // plies played
   caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters (a Revive takes its piece back out)
+  chk?: { w: number, b: number },          // Three-check only: checks given BY white / BY black, 0..3 (stops at 3)
   last: Action | null,  // the action that produced this state
   end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign'|'time' } // resignation ('1/2-1/2' when both resigned at
                         // once, online) or a time-out (flag)
-  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, hill?: true, pw?: { w: 'AAAAAA', b: 'AAAAAA' } }
+  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, hill?: true, check3?: true,
+          pw?: { w: 'AAAAAA', b: 'AAAAAA' } }
                         // game options (MODES.md); only present when one is on, keys in this order
 }
 ```
@@ -132,7 +140,9 @@ shuffled back rank, with no castling (MODES.md C); the board itself holds the se
 (0..600) in seconds, stored for the page, which runs the clocks (MODES.md E). `pw`: the power draft (MODES.md D), one
 letter per piece type in the order P N B R Q K for each side, `A` for the standard power and `B` for the draft one; present
 only when some letter is `B` (an all-`A` `pw` decodes away). `hill`: King of the hill (MODES.md I), present only when on
-(`hill: false` decodes away). `decode` rejects any other key or shape.
+(`hill: false` decodes away). `check3`: Three-check (MODES.md J), present only when on, and with it the state's `chk`
+(a Three-check state without `chk` decodes with both counts 0; `decode` rejects a `chk` without `check3`). `decode`
+rejects any other key or shape.
 
 Actions (plain objects):
 ```js
@@ -165,21 +175,23 @@ Functions on `api`:
   blink:2}`; `MAXP` = 10
 - `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, std, text}` — display names/rules text (short,
   plain): the six standard powers (`std: true`), then the six draft ones (`std: false`), each in the order P N B R Q K.
-- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, hill, clock }`, each optional; no opts → the standard game.
+- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, hill, check3, clock }`, each optional; no opts → the
+  standard game. With `check3` the state has `chk: {w: 0, b: 0}`.
   `shuffle` with a `seed` (number or string) is deterministic; without one it is random. `pw = {w, b}`: each side a
   6-letter `A`/`B` string (P N B R Q K) or a map such as `{P:'sidestep', Q:'rampage'}`; a missing piece or side gets the
   standard power. Anything else (other letters, unknown keys, a power of another piece) throws.
 - `powersOf(state, side?)` → `{P, N, B, R, Q, K}`: the `POWERS` entries of that side ('w' | 'b', default the side to move).
 - `isStart(state)` → whether the state is the starting position of a game with its own `opt`: the standard back rank, or
   with `shuffle` a valid shuffled one; pawns; both meters 1 (3 with Surge); castling `KQkq` (none when shuffled); no en
-  passant square, captures, `last` or `end`; ply and the 50-move count 0; White to move.
+  passant square, captures, `last` or `end`; ply and the 50-move count 0; no checks given (`chk`); White to move.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
 - `apply(state, action)` → new state (does not mutate input). Assumes legality.
 - `isLegal(state, action)` → bool (matches against `legalActions` by t/from/to/mid/target/promo)
 - `inCheck(state, side?)` → bool (default side to move)
-- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'hill'|'fifty'|'material'|'resign'|'time'|null, check }`
-  (in that order after `end`'s reasons: `hill` only with `opt.hill`, `material` never with it)
+- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'hill'|'checks'|'fifty'|'material'|'resign'|'time'|null, check }`
+  (after `end`'s reasons: `hill` (only with `opt.hill`), `checks` (only with `opt.check3`), then `checkmate` or
+  `stalemate`, `fifty`, `material` (never with `opt.hill`, only bare kings with `opt.check3`))
 - `resign(state, side)` → new state with `end` set (ply + 1, everything else unchanged)
 - `flag(state, side?)` → like `resign`, for a side whose clock ran out (default: the side to move): it loses, reason
   `'time'`, unless the other side has only its king in a game without `opt.hill`, then `'1/2-1/2'`.
@@ -215,6 +227,11 @@ Functions on `api`:
   king one or two steps from the hill, and for the side that has just acted about a pawn more when its king could reach
   a hill square on its next turn (a step or a Blink onto one the side to move doesn't attack), more than two pawns with
   two such squares. Bare kings are no draw there.
+  Three-check (`opt.check3`): the search counts checks as it goes (each action that leaves the other king attacked), and
+  the position key includes both counts. A node where the side that has just acted has three checks scores as mated for
+  the side to move, and a quiescence node where the side to move has two and can give check as its mate in one. The
+  evaluation adds about a pawn for the first check a side has given and three and a half for two. A lone minor piece is
+  no draw there.
   The bot must not know which piece a Revive will bring back, since the players can't see it coming: its search plans
   every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns names the
   real one.
@@ -231,8 +248,8 @@ Puzzles (MODES.md G):
 - `forcedWin(state, n)` → `{ win, moves }`: every first action of the side to move that forces checkmate or a
   stalemate-win within n of its own actions (n ≥ 1) against any defence. After each action, a side to move with no legal
   action has lost; otherwise the 50-move rule or insufficient material is a draw, which is no win. With `opt.hill` a king
-  that reaches the hill has won first (puzzles never have it). A Revive brings back the real piece (§1). Two Leap paths
-  to one square are two actions. A finished state gives `{ win:false, moves:[] }`.
+  that reaches the hill has won first, and with `opt.check3` a third check (puzzles have neither). A Revive brings back
+  the real piece (§1). Two Leap paths to one square are two actions. A finished state gives `{ win:false, moves:[] }`.
   It takes milliseconds for n ≤ 2 and tens of milliseconds for n = 3 on positions from games.
 - `defence(state, n)` → Action | null: the side to move's reply to an attacker with n actions left: the one after which
   the attacker needs the most actions to force the win (winning outright beats a draw, which beats lasting past n, which
@@ -301,13 +318,17 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   each highlight with system-colour outlines and shapes (power targets as diamonds or dashed frames), never colour alone.
 - King of the hill: a brass frame, dark-edged so it shows on both square colours, round the four centre squares, under
   the pieces and over the highlights; under forced colours a CanvasText frame edged in Canvas.
+- Three-check: three small crosses ("+", the sign of check) at the start of each panel's captures row, one bold in the
+  check red for each check that side has given, the others thin and faint, so shape tells them apart as well as colour
+  (under forced colours CanvasText and GrayText). One image to screen readers: "White has given 1 of 3 checks"; the same
+  as a tooltip.
 
 ### Layout
 - Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
   moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
   switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
-  "Medium bot · Surge · Shuffle · Draft · Hill · 5+3", "Two players · 3+2" (options in that order, from the state's
-  `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
+  "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · 5+3", "Two players · 3+2" (options in that order, from the
+  state's `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -333,7 +354,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   other side's last move ("Medium bot played Rxa1#", "White played e4" with two players), also when that move ended the game.
   After Undo it says what was taken back ("Took back Ra8+ and Leap Nh4–g6–f8+") until the next action. A king that reached
   the hill: "King of the hill — you win" (or "— Medium bot wins", "— White wins"), and, where the second line doesn't name
-  the move that got it there, "White’s king reached e4" before the result.
+  the move that got it there, "White’s king reached e4" before the result. Three-check: a check names its place in the
+  count ("First check — your move", "Second check — your move", "White to move — second check"), and the third ends the
+  game: "Third check — you win" (or "— Medium bot wins", "— White wins"), with "White gave a third check" before the
+  result where the second line doesn't name the move.
 - **Hint and Solve**: on your turn against the bot, and on every turn with two players on one device, the status line has a
   **Hint** button. Never online, where it would play the engine against your friend.
   - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the
@@ -349,10 +373,11 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     itself. A Revive is shown without the piece it will bring back, which is drawn at random (§1), or anything that would
     give it away.
   - Solve gives at most two reasons, in this order: the end the action brings (checkmate, a stalemate win, "Your king
-    reaches the hill, so this wins", a draw) or what the search proved (the only legal action, a forced win in so many
-    turns, a loss it can only delay); what it takes, destroys or turns; a promotion; getting out of check; keeping the
-    other king off the hill ("keeps the black king off the hill": it could reach it on its next turn if this side passed,
-    and can't after the action); giving check; castling. An action with none of these gives the first of these that the
+    reaches the hill, so this wins", "Your third check, so this wins", a draw) or what the search proved (the only legal
+    action, a forced win in so many turns, a loss it can only delay); what it takes, destroys or turns; a promotion;
+    getting out of check; keeping the other king off the hill ("keeps the black king off the hill": it could reach it on
+    its next turn if this side passed, and can't after the action); giving check ("gives check (2 of 3)" in a Three-check
+    game); castling. An action with none of these gives the first of these that the
     board shows: in a King of the hill game, it threatens to reach the hill (its king could reach it on its next turn); it
     saves the piece that moves, or protects another, from being lost (to a Cannon or Convert, to a cheaper piece, or with
     nothing to take it back); it attacks pieces the other side would lose that way ("Attacks the queen on c6 and the rook
@@ -392,12 +417,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 - **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
   host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and
   both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
-  castling."), "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one.") and "King
-  of the hill" ("A king that reaches a centre square (d4, e4, d5 or e5) wins at once."), and "Clock": Off / 3+2 / 5+3 /
-  10+5 ("Minutes for each side, plus seconds added after every action."). The switches are checkboxes with
-  `role="switch"`. The choices are remembered and take effect when a game starts from the dialog; New game
-  and Play again keep the game's options, with a fresh shuffle (and draft) each time. A Surge game's first-turn hint and
-  not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
+  castling."), "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one."), "King of
+  the hill" ("A king that reaches a centre square (d4, e4, d5 or e5) wins at once.") and "Three-check" ("Give check three
+  times to win."), and "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every
+  action."). The switches are checkboxes with `role="switch"`. The choices are remembered and take effect when a game
+  starts from the dialog; New game and Play again keep the game's options, with a fresh shuffle (and draft) each time. A
+  Surge game's first-turn hint and not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
 - **Clocks**: in a timed game each player panel shows that side's time left after its meter: `m:ss`, with tenths under
   10 s ("0:09.7"); the running clock has a brass frame, and under 20 s its digits (and its frame, while running) turn red.
   It is a `role="timer"` with no live region: screen readers read a hidden line ("White’s clock: 3 minutes, running").
@@ -473,7 +498,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
-  The settings hold the game options: `surge`, `shuffle`, `draft`, `hill` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
+  The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
   side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
@@ -513,7 +538,7 @@ neither, the online pane says why and how to get access.
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
   own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
-  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?, hill?}`) and whether the
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?, hill?, check3?}`) and whether the
   code is drafted (`draft: true | false`, once the seat knows). A seat taken back through the ring (coming back, or with its
   opponent locked) takes only a game with those options, and in a drafted code only the draft as game 1 (see Power
   draft). Such a host times its own side itself (Clocks).
@@ -548,10 +573,10 @@ neither, the online pane says why and how to get access.
   connect and 2 s for the room's first list of peers. If saved games answer only later, the code is checked on their first
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
   ABCD"). The host picks a side (default White) and the game options in the Create a game box (Power Surge, Shuffle start,
-  Power draft, King of the hill, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the
+  Power draft, King of the hill, Three-check, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the
   code (with the power draft, its draft); it publishes and saves it. The friend's page takes the options with the game (the
-  header shows them: "Online · KXQM · Surge · Shuffle · Draft · Hill · 5+3", Draft from the first draft on).
-- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, hill, seed: CODE +
+  header shows them: "Online · KXQM · Surge · Shuffle · Draft · Hill · 3-check · 5+3", Draft from the first draft on).
+- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, hill, check3, seed: CODE +
   '/' + g, pw})` with the code's options (every game of a code keeps them) and each player's last picks on the side they play in
   it (none before a draft; a draft is that start with no `pw`). So a shuffled start is fresh in each game, and two pages
   that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again

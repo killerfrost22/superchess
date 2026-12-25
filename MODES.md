@@ -1,15 +1,15 @@
 # Power Chess — game modes (rules version 4)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
-timed games (E), online play with options on protocol `v:5` (F), puzzles (G), the mode dialog and header (H), and King of
-the hill (I). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the hill),
-`tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets and hill games against a reference),
-`tests/bot-engine.js` (the bot in drafted and hill games) and `tests/puzzles-engine.js`; the page suites
-`tests/modes-page.js` (options, clocks, draft, the hill), `tests/puzzles-page.js` and `tests/online-modes.js` (options,
-clocks, claims, the draft and the hill online). SPEC.md §1–4 describe what was built; the notes under each section below
-record the choices this file left open.
+timed games (E), online play with options on protocol `v:5` (F), puzzles (G), the mode dialog and header (H), King of the
+hill (I) and Three-check (J). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the hill,
+Three-check), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill and Three-check
+games against a reference), `tests/bot-engine.js` (the bot in drafted, hill and Three-check games) and
+`tests/puzzles-engine.js`; the page suites `tests/modes-page.js` (options, clocks, draft, the hill, Three-check),
+`tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks, claims, the draft, the hill and Three-check online).
+SPEC.md §1–4 describe what was built; the notes under each section below record the choices this file left open.
 
-Adds six options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
+Adds seven options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
 
 ## A. Options carried in the game state
@@ -177,8 +177,9 @@ after Show solution isn't ticked. Hint names the piece first (with the puzzle's 
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
 
 Built as: the options sit in the bot and two-player panes and the online Create a game box. The summary keeps the order
-Surge · Shuffle · Draft · Hill · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on phones, where
-the full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game becomes Retry.
+Surge · Shuffle · Draft · Hill · 3-check · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on
+phones, where the full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game
+becomes Retry.
 
 ## I. King of the hill
 A switch under Game options, after Power draft: "King of the hill" ("A king that reaches a centre square (d4, e4, d5 or
@@ -211,3 +212,33 @@ Built as:
    action after which the other king can no longer reach it on its next turn (when it could have, had this side passed),
    and, as a quiet action's reason, "threatens to reach the hill" for one after which this side's king could reach it on
    its next turn.
+
+## J. Three-check
+A switch under Game options, after King of the hill: "Three-check" ("Give check three times to win."). It combines freely
+with the other options, in all three ways to play; puzzles never use it.
+- **A check** is an action after which the other side's king is attacked, by normal attacks as always. Any action counts,
+  a power too: a Leap, Step, Phase, Vault, Rampage or Pierce that lands where it attacks the king, a Charge, a Cannon,
+  Convert or Blink that opens a line, a Revive that brings back an attacker.
+- Each side's checks are counted in the state, `chk: {w, b}` (the checks White and Black have given; a count stops at 3).
+  A side that gives its third check wins at once: `status()` → `{over: true, result: that side's win, reason: 'checks'}`.
+  It comes before checkmate, stalemate and the 50-move rule on the same action (after the hill, when both options are on).
+- Checkmate and stalemate still win. **Insufficient material**: only bare kings are a draw, since a lone bishop or knight
+  can still give three checks. A time-out against a lone king is still a draw: a king never gives check.
+- Engine: `newGame({check3: true})`; `state.opt.check3: true` and `state.chk`, both present only when on, so every other
+  game's state and encoding stay as they were. The bot knows the count: a third check ends a search line as a win, a side
+  with two checks that can give check at a quiescence node has won, and the evaluation values the checks a side has
+  given.
+- Page: " · 3-check" in the header summary; in each panel, before the captures, three marks that light up for the checks
+  that side has given ("White has given 1 of 3 checks"); "Second check — your move" (or "White to move — second check");
+  the result "Third check — White wins" with "White gave a third check" under it (unless the line under it names the
+  move); Solve's reasons. The guide's "Game modes" block has an item on it.
+- Online: `opt.check3` travels in `st` like the other options and every game of a code keeps it; `chk` travels in `st`
+  with each action, and both pages count the same checks since each works them out with the engine.
+
+Built as:
+1. `chk` comes after `caps` in the state. `decode` rejects a `chk` in a game without the option, and counts outside 0..3; a
+   Three-check state without `chk` decodes with both counts 0.
+2. As after the hill, `legalActions` still lists actions once a side has given its third check; the page goes by
+   `status()` and locks the board.
+3. Solve says "Your third check, so this wins" for the winning action, and "gives check (2 of 3)" for a check that doesn't
+   end the game.

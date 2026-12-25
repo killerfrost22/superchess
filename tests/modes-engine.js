@@ -1,5 +1,5 @@
-// Game options in the engine (MODES.md A, B, C, D, I and E's flag): state.opt, Power Surge, Shuffle start, the power draft
-// (opt.pw, powersOf), the time-out, isStart, and King of the hill (opt.hill).
+// Game options in the engine (MODES.md A, B, C, D, I, J and E's flag): state.opt, Power Surge, Shuffle start, the power
+// draft (opt.pw, powersOf), the time-out, isStart, King of the hill (opt.hill) and Three-check (opt.check3, state.chk).
 // Every expectation is worked out by hand from MODES.md and SPEC.md.
 // Usage: node tests/modes-engine.js   (exits non-zero on any failure)
 'use strict';
@@ -538,6 +538,166 @@ test('Hill: forcedWin and defence know the hill; the bot plays legal hill games'
     assert.ok(api.isLegal(g, a), 'illegal bot action ' + JSON.stringify(a));
     g = api.apply(g, a);
     assert.strictEqual(g.opt.hill, true);
+  }
+});
+
+/* ---------------- Three-check (MODES.md J) ---------------- */
+// a hand-made Three-check position: chk = the checks each side has given so far, o = any other options
+const threeCheck = (fen, pw, chk, o) => {
+  const st = withOpt(api.fromFEN(fen, pw || { w: 0, b: 0 }), Object.assign({ surge: false, shuffle: false, clock: null, check3: true }, o || {}));
+  if (chk) st.chk = chk;
+  return st;
+};
+// does the action give check, by the count it leaves?
+const gives = (st, a) => api.apply(st, a).chk[st.turn] > st.chk[st.turn];
+
+test('Three-check: newGame({check3: true}) starts with no checks given; other games carry neither key', () => {
+  const g = api.newGame({ check3: true });
+  assert.deepStrictEqual(g.opt, { surge: false, shuffle: false, clock: null, check3: true });
+  assert.deepStrictEqual(g.chk, { w: 0, b: 0 });
+  assert.deepStrictEqual(Object.keys(g), ['b', 'turn', 'pw', 'cs', 'ep', 'frz', 'wd', 'half', 'ply', 'caps', 'chk', 'last', 'end', 'opt'], 'key order');
+  assert.strictEqual(g.b, api.newGame().b);
+  assert.strictEqual(api.isStart(g), true);
+  assert.strictEqual(api.encode(api.newGame({ check3: false })), V3_START);
+  assert.ok(!('chk' in api.newGame({ hill: true })));
+  const all = api.newGame({ surge: true, shuffle: true, seed: 4, clock: { base: 300, inc: 3 }, hill: true, check3: true, pw: { w: 'BAAAAB', b: 'AAAAAA' } });
+  assert.deepStrictEqual(Object.keys(all.opt), ['surge', 'shuffle', 'clock', 'hill', 'check3', 'pw'], 'option order');
+  assert.strictEqual(api.isStart(all), true);
+  assert.ok(api.encode(all).length < 1500);
+});
+
+test('Three-check: each check is counted for the side that gives it, and the third wins at once', () => {
+  let st = api.newGame({ check3: true });
+  for (const [from, to] of [['e2', 'e4'], ['e7', 'e5'], ['d1', 'h5'], ['b8', 'c6']]) st = api.apply(st, find(st, { t: 'move', from: S(from), to: S(to) }));
+  assert.deepStrictEqual(st.chk, { w: 0, b: 0 });
+  st = api.apply(st, find(st, { t: 'move', from: S('h5'), to: S('f7'), cap: true }));
+  assert.deepStrictEqual([st.chk, api.status(st).over], [{ w: 1, b: 0 }, false], 'Qxf7+: the first check');
+  st = api.apply(st, find(st, { t: 'move', from: S('e8'), to: S('f7'), cap: true }));
+  assert.deepStrictEqual(st.chk, { w: 1, b: 0 }, 'Kxf7 gives no check');
+  // Black's checks are Black's: Ra1+ in a bare position
+  let b = threeCheck('r3k3/8/8/8/8/8/8/4K3 b - - 0 1', null, { w: 2, b: 1 });
+  b = api.apply(b, find(b, { t: 'move', from: S('a8'), to: S('a1') }));
+  assert.deepStrictEqual(b.chk, { w: 2, b: 2 });
+  assert.strictEqual(api.status(b).over, false);
+  // a third check: over, even with the king able to step out of it
+  let w = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 2, b: 0 });
+  w = api.apply(w, find(w, { t: 'move', from: S('a1'), to: S('a8') }));
+  assert.deepStrictEqual([w.chk, api.status(w)], [{ w: 3, b: 0 }, { over: true, result: '1-0', reason: 'checks', check: true }]);
+  assert.ok(api.legalActions(w).length > 0, 'the king could still move: the count ends the game');
+  // the same move without the option is no win, and leaves no chk in the state
+  const plain = api.apply(api.fromFEN('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { w: 0, b: 0 }), { t: 'move', from: S('a1'), to: S('a8') });
+  assert.ok(!('chk' in plain) && !api.status(plain).over);
+});
+
+test('Three-check: a power that leaves the king attacked is a check too', () => {
+  const cases = [
+    ['8/8/5k2/8/8/8/8/1N2K3 w - - 0 1', { w: 2, b: 0 }, { t: 'leap', from: S('b1'), mid: S('c3'), to: S('e4') }],
+    ['3k4/8/8/8/R2n4/8/8/3QK3 w - - 0 1', { w: 4, b: 0 }, { t: 'cannon', from: S('a4'), target: S('d4') }],    // the queen's line opens
+    ['8/8/5k2/8/8/4P3/8/4K3 w - - 0 1', { w: 1, b: 0 }, { t: 'charge', from: S('e3'), to: S('e5') }],
+    ['8/5k2/4p3/3B4/8/8/8/4K3 w - - 0 1', { w: 4, b: 0 }, { t: 'convert', from: S('d5'), target: S('e6') }]   // the turned pawn checks
+  ];
+  for (const [fen, pw, q] of cases) {
+    const st = threeCheck(fen, pw, { w: 1, b: 0 });
+    const a = find(st, q);
+    assert.ok(gives(st, a), api.notation(st, a) + ' should count');
+    assert.deepStrictEqual(api.apply(st, a).chk, { w: 2, b: 0 }, api.notation(st, a));
+  }
+  // a Blink that uncovers the rook's file, with the draft
+  const bl = threeCheck('4k3/8/8/8/8/8/4K3/4R3 w - - 0 1', { w: 2, b: 0 }, null, { pw: { w: 'AAAAAB', b: 'AAAAAA' } });
+  assert.deepStrictEqual(api.apply(bl, find(bl, { t: 'blink', from: S('e2'), to: S('c4') })).chk, { w: 1, b: 0 });
+  // a Revive that brings back a rook on the black king's file (and one that doesn't)
+  const rv = Object.assign(threeCheck('3k4/8/8/8/8/8/8/4K3 w - - 0 1', { w: 10, b: 0 }), { caps: { w: '', b: 'R' } });
+  assert.deepStrictEqual(api.apply(rv, find(rv, { t: 'revive', to: S('d1') })).chk, { w: 1, b: 0 });
+  assert.deepStrictEqual(api.apply(rv, find(rv, { t: 'revive', to: S('f1') })).chk, { w: 0, b: 0 });
+});
+
+test('Three-check: the third check comes before checkmate and the fifty-move rule; the hill before it', () => {
+  // Ra8 mates and is the third check
+  const m = threeCheck('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', null, { w: 2, b: 0 });
+  const mated = api.apply(m, find(m, { t: 'move', from: S('a1'), to: S('a8') }));
+  assert.deepStrictEqual(api.status(mated), { over: true, result: '1-0', reason: 'checks', check: true });
+  assert.strictEqual(api.status(api.apply(api.fromFEN('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', { w: 0, b: 0 }), { t: 'move', from: S('a1'), to: S('a8') })).reason, 'checkmate');
+  // the hundredth quiet ply is a third check
+  const late = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 99 80', null, { w: 2, b: 1 });
+  const after = api.apply(late, find(late, { t: 'move', from: S('a1'), to: S('a8') }));
+  assert.deepStrictEqual([after.half, api.status(after).reason], [100, 'checks']);
+  // King of the hill too: the king steps onto d4 and uncovers the rook's third check: the hill is named
+  const both = threeCheck('4k3/8/8/8/8/4K3/8/4R3 w - - 0 1', null, { w: 2, b: 0 }, { hill: true });
+  const won = api.apply(both, find(both, { t: 'move', from: S('e3'), to: S('d4') }));
+  assert.deepStrictEqual([won.chk, api.status(won).reason, api.status(won).result], [{ w: 3, b: 0 }, 'hill', '1-0']);
+  // a resignation still ends the game as one
+  assert.strictEqual(api.status(api.resign(threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 2, b: 2 }))).reason, 'resign');
+});
+
+test('Three-check: only bare kings are a material draw; a time-out against a lone king still draws', () => {
+  assert.strictEqual(api.status(threeCheck('4k3/8/8/8/8/8/8/4K3 w - - 0 1')).reason, 'material');
+  for (const fen of ['4k3/8/8/8/8/8/8/2B1K3 w - - 0 1', '4k3/8/8/8/8/8/8/1N2K3 b - - 0 1']) {
+    assert.strictEqual(api.status(api.fromFEN(fen, { w: 0, b: 0 })).reason, 'material', fen);
+    assert.deepStrictEqual(api.status(threeCheck(fen)), { over: false, result: null, reason: null, check: false }, fen);
+  }
+  const st = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, null, { clock: { base: 180, inc: 2 } });
+  assert.deepStrictEqual(api.flag(st, 'w').end, { result: '1/2-1/2', reason: 'time' }, 'a lone king gives no check');
+  assert.deepStrictEqual(api.flag(st, 'b').end, { result: '1-0', reason: 'time' });
+});
+
+test('Three-check: chk rides through apply, resign and decode; decode rejects it without the option or out of range', () => {
+  let st = api.newGame({ check3: true });
+  st = api.apply(st, find(st, { t: 'move', from: S('e2'), to: S('e4') }));
+  assert.deepStrictEqual(st.chk, { w: 0, b: 0 });
+  const w2 = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 2, b: 1 });
+  for (const x of [api.resign(w2), api.flag(w2), api.decode(api.encode(w2))]) assert.deepStrictEqual(x.chk, { w: 2, b: 1 });
+  const e = api.encode(w2);
+  assert.strictEqual(api.encode(api.decode(e)), e);
+  // a Three-check state saved without chk counts from 0
+  const bare = JSON.parse(api.encode(api.newGame({ check3: true })));
+  delete bare.chk;
+  assert.deepStrictEqual(api.decode(bare).chk, { w: 0, b: 0 });
+  const base = JSON.parse(V3_START);
+  const on = { surge: false, shuffle: false, clock: null, check3: true };
+  for (const bad of [{ chk: { w: 0, b: 0 } }, { opt: on, chk: { w: 4, b: 0 } }, { opt: on, chk: { w: -1, b: 0 } }, { opt: on, chk: { w: 1 } },
+    { opt: on, chk: '1,0' }, { opt: { check3: 1 } }, { opt: { check3: 'yes' } }]) {
+    assert.throws(() => api.decode(JSON.stringify(Object.assign({}, base, bad))), /invalid state/, JSON.stringify(bad));
+  }
+  assert.strictEqual(api.encode(api.decode(Object.assign({}, base, { opt: { surge: false, shuffle: false, clock: null, check3: false } }))), V3_START);
+  // isStart: no check given yet
+  assert.strictEqual(api.isStart(Object.assign(api.newGame({ check3: true }), { chk: { w: 1, b: 0 } })), false);
+  // a fresh copy each time
+  const n = api.apply(st, api.legalActions(st)[0]);
+  n.chk.w = 2;
+  assert.strictEqual(st.chk.w, 0);
+});
+
+test('Three-check: every preset gives the third check, and keeps from allowing one', () => {
+  // White has two checks: Ra8+ is the third
+  const win = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 2, b: 0 });
+  // Black has two and threatens Ne2+ and Nf3+: only Qxd4, Kf1 and Kh1 leave it no check
+  const def = threeCheck('r5k1/ppp2ppp/8/8/3n4/8/PPP2PPP/3Q2K1 w - - 0 1', null, { w: 0, b: 2 });
+  const safe = api.legalActions(def).filter((a) => { const n = api.apply(def, a); return !api.legalActions(n).some((r) => gives(n, r)); });
+  assert.deepStrictEqual(safe.map((a) => api.notation(def, a)).sort(), ['Kf1', 'Kh1', 'Qxd4']);
+  for (const [name, p] of Object.entries(PRESETS)) {
+    for (const seed of [1, 2]) {
+      const a = api.bestAction(win, Object.assign({ seed }, p));
+      assert.strictEqual(api.status(api.apply(win, a)).reason, 'checks', name + ' played ' + api.notation(win, a));
+      const d = api.bestAction(def, Object.assign({ seed }, p));
+      assert.ok(safe.some((x) => x.from === d.from && x.to === d.to), name + ' played ' + api.notation(def, d));
+    }
+  }
+});
+
+test('Three-check: forcedWin and defence know the count; the bot plays legal Three-check games', () => {
+  const win = threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 2, b: 0 });
+  const fw = api.forcedWin(win, 1);
+  assert.ok(fw.win && fw.moves.length > 0 && fw.moves.every((a) => gives(win, a)), JSON.stringify(fw.moves));
+  assert.strictEqual(api.forcedWin(threeCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null, { w: 1, b: 0 }), 1).win, false, 'one check short');
+  const over = api.apply(win, fw.moves[0]);
+  assert.deepStrictEqual(api.forcedWin(over, 2), { win: false, moves: [] });
+  assert.strictEqual(api.defence(over, 1), null);
+  let g = api.newGame({ check3: true, surge: true });
+  for (let i = 0; i < 10 && !api.status(g).over; i++) {
+    const a = api.bestAction(g, { depth: 2, timeMs: 300, noise: 0, seed: i });
+    assert.ok(api.isLegal(g, a), 'illegal bot action ' + JSON.stringify(a));
+    g = api.apply(g, a);
+    assert.strictEqual(g.opt.check3, true);
   }
 });
 
