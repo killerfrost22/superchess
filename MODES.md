@@ -2,14 +2,15 @@
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
 timed games (E), online play with options on protocol `v:5` (F), puzzles (G), the mode dialog and header (H), King of the
-hill (I) and Three-check (J). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the hill,
-Three-check), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill and Three-check
-games against a reference), `tests/bot-engine.js` (the bot in drafted, hill and Three-check games) and
-`tests/puzzles-engine.js`; the page suites `tests/modes-page.js` (options, clocks, draft, the hill, Three-check),
-`tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks, claims, the draft, the hill and Three-check online).
+hill (I), Three-check (J) and Atomic (K). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the
+hill, Three-check, Atomic), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill,
+Three-check and Atomic games against a reference), `tests/bot-engine.js` (the bot in drafted, hill, Three-check and Atomic
+games) and `tests/puzzles-engine.js`; the page suites `tests/modes-page.js` (options, clocks, draft, the hill,
+Three-check, Atomic), `tests/puzzles-page.js` and `tests/online-modes.js` (options, clocks, claims, the draft, the hill,
+Three-check and Atomic online).
 SPEC.md §1–4 describe what was built; the notes under each section below record the choices this file left open.
 
-Adds seven options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
+Adds eight options on top of rules v3 (SPEC.md). They combine freely (except Puzzles, a separate mode) and work in
 all three ways to play: vs bot, two players on one device, online.
 
 ## A. Options carried in the game state
@@ -177,7 +178,7 @@ after Show solution isn't ticked. Hint names the piece first (with the puzzle's 
   explaining Surge, Shuffle, Draft, Clocks and Puzzles.
 
 Built as: the options sit in the bot and two-player panes and the online Create a game box. The summary keeps the order
-Surge · Shuffle · Draft · Hill · 3-check · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on
+Surge · Shuffle · Draft · Hill · 3-check · Atomic · clock ("Online · KXQM · Surge · 5+3" online) and is cut with an ellipsis on
 phones, where the full text stays in the button's label. In a puzzle the header reads "Puzzle 6 · Win in 2" and New game
 becomes Retry.
 
@@ -242,3 +243,50 @@ Built as:
    `status()` and locks the board.
 3. Solve says "Your third check, so this wins" for the winning action, and "gives check (2 of 3)" for a check that doesn't
    end the game.
+
+## K. Atomic
+A switch under Game options, after Three-check: "Atomic" ("Normal captures explode and take the pieces around them,
+except pawns. Blow up the other king to win."). It combines freely with the other options, in all three ways to play;
+puzzles never use it.
+- **The blast**: a capture by a normal move explodes on its capture square, where the capturing piece lands (en passant
+  too: the capturing pawn's new square). The blast removes the captured piece, the capturing piece and every piece but a
+  pawn on the eight squares around, of either side, kings too. Pawns around stay.
+- **Powers never explode**: a power's capture takes only its target, as in every game, so a power still never takes a
+  king. (With every capture exploding, a Leap or a Pierce next to the king would blow it up: `forcedWin` finds White a
+  win in two moves from the start, 1. Nf3 and a Leap onto f7 or d7, and with Power Surge one in a single move, Pierce
+  Qd1×d7. With only normal captures exploding it finds no forced win within four moves, with or without Surge and the
+  draft, and Hard against Hard plays long games.)
+- **Kings**: a king never captures. A move whose blast would take your own king is illegal; one whose blast takes the
+  other king wins at once: `status()` → `{over: true, result: that side's win, reason: 'explosion'}`, before everything
+  else but `end`'s.
+- **Check** is as always, except while the two kings stand next to each other: then neither is in check, since a capture
+  of either would blow up both. A capture next to a king that would blow it up isn't check; a side may leave its king
+  where one could, and loses if the other side then makes it. With Three-check, checks count the same way. A piece next
+  to the other king is safe from normal captures (each would blow up the taker's own king), but not from powers.
+- **Lost pieces**: every piece a blast takes is lost by its side, as if captured: it joins the other side's captures (its
+  own blasts' too) and a Revive can bring it back. The capture earns +1 power once, however many pieces go, and resets the
+  50-move clock. A king or rook blown off its starting square takes its castling rights with it.
+- Checkmate and stalemate still win; the material draws and time-outs are as in a standard game (a lone king never
+  captures, so it can't win).
+- Engine: `newGame({atomic: true})`; `state.opt.atomic: true`, present only when on, so every other game's state and
+  encoding stay as they were. No other new field: the board holds everything. A finished game's board lacks the king its
+  last action blew up (the side to move's), which `decode` accepts only in an Atomic game. The bot plays the blasts out: a
+  blown-up king ends a search line, a side that can blow up the other king at a quiescence node has won, and such
+  captures are searched first.
+- Page: " · Atomic" in the header summary; with a piece selected, pointing at or focusing one of its normal captures
+  frames every piece the blast would take, and the capture square's name says it ("blast takes 2 of theirs and 1 of
+  yours", "blows up the black king"); an orange blast as the capturing piece lands; the result "King blown up — White
+  wins" with "White blew up the black king" under it (unless the line under it names the move); Solve's reasons. The
+  guide's "Game modes" block has an item on it.
+- Online: `opt.atomic` travels in `st` like the other options and every game of a code keeps it.
+
+Built as:
+1. In `make()` the blast saves each piece it takes (square, piece) for `unmake()`, which puts them back before undoing the
+   action itself; a blown-up king is marked gone, and the legality test reads that mark first.
+2. `apply()` lists the captured piece under the mover first, as always, then each piece the blast takes, the capturing
+   piece first and the others from a1 to h8, under its opponent; so both pages, and Revive's pool, agree.
+3. A capture that promotes still asks for its piece, which the blast then takes: all four are legal actions, so the
+   page keeps its picker.
+4. Solve names what a normal capture's blast takes of the other side's ("blows up the queen on d8 and the rook on e8")
+   and says "Blows up the black king, so this wins" for the winning move. It gives no quiet reason or power guard in an
+   Atomic game: both weigh captures as in standard chess, where taking costs nothing.

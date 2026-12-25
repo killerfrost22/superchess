@@ -1,7 +1,7 @@
 # Power Chess — spec (rules version 4)
 
 Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
-**power draft** with six more powers, King of the hill, Three-check and clocks (§1 "Game options"); with none of them a
+**power draft** with six more powers, King of the hill, Three-check, Atomic and clocks (§1 "Game options"); with none of them a
 game is exactly version 3's, down to its encoding. Puzzles (§2, §3). Online protocol `v:5`.
 
 Version 3 changes (from version 2): power is **earned by normal moves**: a turn spent on a power earns none (v2 gave +1 at
@@ -61,8 +61,28 @@ A game may switch on any of these; with none of them it is exactly the game abov
 - **Three-check**: a side that gives check three times wins at once (reason `checks`). A check is any action, a power
   too, after which the other king is attacked; the state counts each side's checks (`chk`, §2). Only bare kings are a
   material draw, since a lone bishop or knight can still give checks.
+- **Atomic**: a capture by a normal move explodes (§1 "The blast"). A king never captures, a move whose blast takes your
+  own king is illegal, and one whose blast takes the other king wins at once (reason `explosion`). Powers capture as
+  always, without a blast, so a power still never takes a king.
 - **Clock**: each side has a time budget plus an increment per action. A side whose clock reaches 0 loses (reason
   `time`), unless the other side has only its king (and the game isn't King of the hill): then it is a draw.
+
+### The blast (Atomic only)
+- A capture by a **normal move** sets off a blast on its **capture square**, the square the capturing piece lands on (en
+  passant too: the capturing pawn's new square, not the taken pawn's).
+- The blast removes the captured piece, the capturing piece, and every piece **other than a pawn** on the eight squares
+  around the capture square, of either side, **kings too**. Pawns there stay.
+- **Powers never explode**: a capture by Leap, Cannon, Pierce, Step, Phase, Vault or Rampage takes only its target, as
+  in every game, and a power never takes a king. (Every capture exploding would let a power blow up a king from afar:
+  with Leap and Pierce, White could win by force in two moves from the start, or in one with Power Surge.)
+- **A king never captures**: no king step onto an enemy piece (Blink never captures anyway).
+- **Your own king**: a move whose blast would take it is illegal, whatever else the blast takes.
+- **The other king**: a move whose blast takes it wins at once, reason `explosion`, even if it leaves your own king
+  attacked.
+- The capture earns its +1 power once, however many pieces the blast takes, and resets the 50-move clock.
+- Every piece the blast takes is lost by its side, as if captured: it joins the other side's captures (`caps`, §2), so a
+  side's own pieces lost in its own blast join its opponent's list, and a Revive can bring it back. Kings never join the
+  lists. A king or rook blown off its starting square takes its castling rights with it.
 
 ### The draft powers
 | Piece | Power | Cost | Effect |
@@ -86,6 +106,13 @@ A game may switch on any of these; with none of them it is exactly the game abov
 - **Three-check** (that option only): an action after which the other side's king is attacked is a check for the side
   that acted, whatever the action was. A side with three checks has won, reason `checks`: after the hill and before
   everything else, so a third check wins even if it also checkmates, stalemates or completes the 50-move count.
+- **Atomic** (that option only): while the two kings stand next to each other, neither is in check, since a capture of
+  either would blow up both: a king may step next to the other king, and stay on an attacked square there. A capture
+  next to a king that would blow it up isn't check, and a side may leave its king where one could. A side whose king has
+  been blown up has lost, reason `explosion`: first in `status()` after `end`'s. With Three-check, checks are counted the
+  same way (never while the kings touch). Castling is as always: never from, through or onto an attacked square. A piece
+  next to the other king can't be taken by a normal move (its blast would take the taker's own king), but a power may
+  take it.
 - **50-move rule**: 100 plies with no capture (any kind), no pawn move (incl. Charge and Sidestep), no Convert and no
   Revive → draw.
 - **Insufficient material**: K v K, K+B v K, K+N v K → draw (even if a later Revive could bring a piece back). Not in a
@@ -124,12 +151,13 @@ State (plain JSON-able object, treated as immutable by callers):
   wd: [],               // always empty since version 2 (kept for compatibility)
   half: number,         // 50-move clock in plies
   ply: number,          // plies played
-  caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters (a Revive takes its piece back out)
+  caps: { w: string, b: string },          // pieces captured BY white / BY black, as piece letters (a Revive takes its piece back out;
+                        // with Atomic every piece a blast takes is listed under its opponent, its own blasts' too)
   chk?: { w: number, b: number },          // Three-check only: checks given BY white / BY black, 0..3 (stops at 3)
   last: Action | null,  // the action that produced this state
   end: null | { result: '1-0'|'0-1'|'1/2-1/2', reason: 'resign'|'time' } // resignation ('1/2-1/2' when both resigned at
                         // once, online) or a time-out (flag)
-  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, hill?: true, check3?: true,
+  opt?: { surge: bool, shuffle: bool, clock: null | { base, inc }, hill?: true, check3?: true, atomic?: true,
           pw?: { w: 'AAAAAA', b: 'AAAAAA' } }
                         // game options (MODES.md); only present when one is on, keys in this order
 }
@@ -141,8 +169,9 @@ shuffled back rank, with no castling (MODES.md C); the board itself holds the se
 letter per piece type in the order P N B R Q K for each side, `A` for the standard power and `B` for the draft one; present
 only when some letter is `B` (an all-`A` `pw` decodes away). `hill`: King of the hill (MODES.md I), present only when on
 (`hill: false` decodes away). `check3`: Three-check (MODES.md J), present only when on, and with it the state's `chk`
-(a Three-check state without `chk` decodes with both counts 0; `decode` rejects a `chk` without `check3`). `decode`
-rejects any other key or shape.
+(a Three-check state without `chk` decodes with both counts 0; `decode` rejects a `chk` without `check3`). `atomic`:
+Atomic (MODES.md K), present only when on; a finished Atomic game's board lacks the king its last action blew up, the
+side to move's, and `decode` accepts a missing king only there. `decode` rejects any other key or shape.
 
 Actions (plain objects):
 ```js
@@ -175,8 +204,8 @@ Functions on `api`:
   blink:2}`; `MAXP` = 10
 - `POWERS` = array of `{t, piece:'P'|'N'|'B'|'R'|'Q'|'K', name, cost, std, text}` — display names/rules text (short,
   plain): the six standard powers (`std: true`), then the six draft ones (`std: false`), each in the order P N B R Q K.
-- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, hill, check3, clock }`, each optional; no opts → the
-  standard game. With `check3` the state has `chk: {w: 0, b: 0}`.
+- `newGame(opts?)` → state. `opts = { surge, shuffle, seed, pw, hill, check3, atomic, clock }`, each optional; no opts →
+  the standard game. With `check3` the state has `chk: {w: 0, b: 0}`.
   `shuffle` with a `seed` (number or string) is deterministic; without one it is random. `pw = {w, b}`: each side a
   6-letter `A`/`B` string (P N B R Q K) or a map such as `{P:'sidestep', Q:'rampage'}`; a missing piece or side gets the
   standard power. Anything else (other letters, unknown keys, a power of another piece) throws.
@@ -186,12 +215,15 @@ Functions on `api`:
   passant square, captures, `last` or `end`; ply and the 50-move count 0; no checks given (`chk`); White to move.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
-- `apply(state, action)` → new state (does not mutate input). Assumes legality.
+- `apply(state, action)` → new state (does not mutate input). Assumes legality. With `opt.atomic`, after a normal capture
+  the captured piece joins the mover's `caps` first, then each piece the blast takes, the capturing piece first and the
+  others from a1 to h8, joins its opponent's (kings never).
 - `isLegal(state, action)` → bool (matches against `legalActions` by t/from/to/mid/target/promo)
-- `inCheck(state, side?)` → bool (default side to move)
-- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'hill'|'checks'|'fifty'|'material'|'resign'|'time'|null, check }`
-  (after `end`'s reasons: `hill` (only with `opt.hill`), `checks` (only with `opt.check3`), then `checkmate` or
-  `stalemate`, `fifty`, `material` (never with `opt.hill`, only bare kings with `opt.check3`))
+- `inCheck(state, side?)` → bool (default side to move); with `opt.atomic` never while the kings touch or once a king is gone
+- `status(state)` → `{ over, result: '1-0'|'0-1'|'1/2-1/2'|null, reason: 'checkmate'|'stalemate'|'explosion'|'hill'|'checks'|'fifty'|'material'|'resign'|'time'|null, check }`
+  (after `end`'s reasons: `explosion` (only with `opt.atomic`), `hill` (only with `opt.hill`), `checks` (only with
+  `opt.check3`), then `checkmate` or `stalemate`, `fifty`, `material` (never with `opt.hill`, only bare kings with
+  `opt.check3`))
 - `resign(state, side)` → new state with `end` set (ply + 1, everything else unchanged)
 - `flag(state, side?)` → like `resign`, for a side whose clock ran out (default: the side to move): it loses, reason
   `'time'`, unless the other side has only its king in a game without `opt.hill`, then `'1/2-1/2'`.
@@ -232,6 +264,10 @@ Functions on `api`:
   the side to move, and a quiescence node where the side to move has two and can give check as its mate in one. The
   evaluation adds about a pawn for the first check a side has given and three and a half for two. A lone minor piece is
   no draw there.
+  Atomic (`opt.atomic`): the search plays the blasts out (make/unmake restore every piece they take). A node whose side to
+  move has lost its king scores as mated, and a quiescence node where the side to move has a legal normal capture whose
+  blast takes the other king as its mate in one; such captures are searched first. Check isn't extended while the kings
+  touch.
   The bot must not know which piece a Revive will bring back, since the players can't see it coming: its search plans
   every Revive, either side's, with the middle piece of the pool (`pool[n >> 1]`, §1), and a Revive it returns names the
   real one.
@@ -248,8 +284,9 @@ Puzzles (MODES.md G):
 - `forcedWin(state, n)` → `{ win, moves }`: every first action of the side to move that forces checkmate or a
   stalemate-win within n of its own actions (n ≥ 1) against any defence. After each action, a side to move with no legal
   action has lost; otherwise the 50-move rule or insufficient material is a draw, which is no win. With `opt.hill` a king
-  that reaches the hill has won first, and with `opt.check3` a third check (puzzles have neither). A Revive brings back
-  the real piece (§1). Two Leap paths to one square are two actions. A finished state gives `{ win:false, moves:[] }`.
+  that reaches the hill has won first, with `opt.check3` a third check, and with `opt.atomic` a blown-up king (puzzles
+  have none of them). A Revive brings back the real piece (§1). Two Leap paths to one square are two actions. A finished
+  state gives `{ win:false, moves:[] }`.
   It takes milliseconds for n ≤ 2 and tens of milliseconds for n = 3 on positions from games.
 - `defence(state, n)` → Action | null: the side to move's reply to an attacker with n actions left: the one after which
   the attacker needs the most actions to force the win (winning outright beats a draw, which beats lasting past n, which
@@ -312,6 +349,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Draft powers: Sidestep and Step slide with a streak; Phase runs a lance; Vault hops over the jumped piece in an arc with
   that square framed; Rampage travels by way of its middle square, marked with a node; Blink fades the king out and back
   in with rings; a capture bursts.
+  Atomic: as the capturing piece lands, an orange blast flashes over the capture square and the squares around it, and
+  every piece it takes fades out with the capturing piece. With reduced motion they just go.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Under forced colours (Windows High Contrast) the board keeps its two square colours and marks
@@ -322,12 +361,16 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   check red for each check that side has given, the others thin and faint, so shape tells them apart as well as colour
   (under forced colours CanvasText and GrayText). One image to screen readers: "White has given 1 of 3 checks"; the same
   as a tooltip.
+- Atomic: with a piece selected, pointing at or focusing one of its normal captures marks every piece the blast would
+  take, the capturing piece's own square included, with a dashed orange frame (under forced colours a double CanvasText
+  frame). The capture square's name says the same: ", blast takes 2 of theirs and 1 of yours", or ", blows up the black
+  king".
 
 ### Layout
 - Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
   moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
   switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
-  "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · 5+3", "Two players · 3+2" (options in that order, from the
+  "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Two players · 3+2" (options in that order, from the
   state's `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
@@ -357,7 +400,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   the move that got it there, "White’s king reached e4" before the result. Three-check: a check names its place in the
   count ("First check — your move", "Second check — your move", "White to move — second check"), and the third ends the
   game: "Third check — you win" (or "— Medium bot wins", "— White wins"), with "White gave a third check" before the
-  result where the second line doesn't name the move.
+  result where the second line doesn't name the move. Atomic: "King blown up — you win" (or "— Medium bot wins", "— White
+  wins"), with "White blew up the black king" before the result where the second line doesn't name the move.
 - **Hint and Solve**: on your turn against the bot, and on every turn with two players on one device, the status line has a
   **Hint** button. Never online, where it would play the engine against your friend.
   - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the
@@ -373,8 +417,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     itself. A Revive is shown without the piece it will bring back, which is drawn at random (§1), or anything that would
     give it away.
   - Solve gives at most two reasons, in this order: the end the action brings (checkmate, a stalemate win, "Your king
-    reaches the hill, so this wins", "Your third check, so this wins", a draw) or what the search proved (the only legal
-    action, a forced win in so many turns, a loss it can only delay); what it takes, destroys or turns; a promotion;
+    reaches the hill, so this wins", "Your third check, so this wins", "Blows up the black king, so this wins", a draw) or
+    what the search proved (the only legal action, a forced win in so many turns, a loss it can only delay); what it
+    takes, destroys or turns (for a normal capture in an Atomic game, what its blast takes of the other side's: "blows up
+    the queen on d8 and the rook on e8", dearest first, two at most, then "and 2 more"); a promotion;
     getting out of check; keeping the other king off the hill ("keeps the black king off the hill": it could reach it on
     its next turn if this side passed, and can't after the action); giving check ("gives check (2 of 3)" in a Three-check
     game); castling. An action with none of these gives the first of these that the
@@ -389,6 +435,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     half or more), "keeps the game level" or "your best try from behind". So a quiet action ends with it unless it has
     both a reason and a guard to tell of, and a capture that will be taken back says whether it still goes well ("Takes
     the rook on h7 · keeps you ahead").
+    In an Atomic game there is no quiet reason and no guard: they weigh captures as in standard chess, where a capture
+    doesn't cost the capturing piece.
   - While the action is set up, the button is hidden. Once the player picks something else, the arrow and the words stay
     without "choose f7 to play it", and the button, Solve again, sets the action up once more.
   - Any change of the board ends the hint and a search still running; so does Esc, once nothing is selected. When stacked, the
@@ -418,8 +466,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and
   both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
   castling."), "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one."), "King of
-  the hill" ("A king that reaches a centre square (d4, e4, d5 or e5) wins at once.") and "Three-check" ("Give check three
-  times to win."), and "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every
+  the hill" ("A king that reaches a centre square (d4, e4, d5 or e5) wins at once."), "Three-check" ("Give check three
+  times to win.") and "Atomic" ("Normal captures explode and take the pieces around them, except pawns. Blow up the other
+  king to win."), and "Clock": Off / 3+2 / 5+3 / 10+5 ("Minutes for each side, plus seconds added after every
   action."). The switches are checkboxes with `role="switch"`. The choices are remembered and take effect when a game
   starts from the dialog; New game and Play again keep the game's options, with a fresh shuffle (and draft) each time. A
   Surge game's first-turn hint and not-enough-power reason say "Each normal move earns 2 power, a capture 1 more."
@@ -498,7 +547,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
-  The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
+  The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3`, `atomic` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
   side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
@@ -538,7 +587,7 @@ neither, the online pane says why and how to get access.
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
   own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
-  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?, hill?, check3?}`) and whether the
+  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?, hill?, check3?, atomic?}`) and whether the
   code is drafted (`draft: true | false`, once the seat knows). A seat taken back through the ring (coming back, or with its
   opponent locked) takes only a game with those options, and in a drafted code only the draft as game 1 (see Power
   draft). Such a host times its own side itself (Clocks).
@@ -573,10 +622,10 @@ neither, the online pane says why and how to get access.
   connect and 2 s for the room's first list of peers. If saved games answer only later, the code is checked on their first
   answer, before anything is saved; a taken code moves the host to a fresh one ("Code KXQM was taken — your code is now
   ABCD"). The host picks a side (default White) and the game options in the Create a game box (Power Surge, Shuffle start,
-  Power draft, King of the hill, Three-check, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the
+  Power draft, King of the hill, Three-check, Atomic, Clock, as under the bot; remembered with the settings); `g=1, s=0`, st = game 1 of the
   code (with the power draft, its draft); it publishes and saves it. The friend's page takes the options with the game (the
-  header shows them: "Online · KXQM · Surge · Shuffle · Draft · Hill · 3-check · 5+3", Draft from the first draft on).
-- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, hill, check3, seed: CODE +
+  header shows them: "Online · KXQM · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", Draft from the first draft on).
+- **Every game of a code starts as both pages make it**: game `g` is `newGame({surge, shuffle, clock, hill, check3, atomic, seed: CODE +
   '/' + g, pw})` with the code's options (every game of a code keeps them) and each player's last picks on the side they play in
   it (none before a draft; a draft is that start with no `pw`). So a shuffled start is fresh in each game, and two pages
   that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again
