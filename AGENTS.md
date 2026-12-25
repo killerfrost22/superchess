@@ -133,7 +133,7 @@ The suites that `npm test` runs:
 | `tests/fuzz-engine.js` | Random games, standard, with random draft sets for both sides, King of the hill, Three-check and Atomic, checked against an independent reference implementation of the rules. |
 | `tests/bot-engine.js` | Bot strength and speed per preset, in standard, drafted, King of the hill, Three-check and Atomic games. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
-| `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark. Writes `shots/`. |
+| `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark, the power effects under normal and reduced motion, and the checkmate finisher. Writes `shots/`. |
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
