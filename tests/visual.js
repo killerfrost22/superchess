@@ -1410,6 +1410,24 @@ function reportContrast(label, rows) {
         check(lbl + ': log scrolls inside itself', r.scrolls, r);
         check(lbl + ': newest row visible inside the log', r2.shown >= 0.75 * r2.rowH, r2);
       }
+      if (plies === 64) {
+        const scroll = (end) => page.locator('#moves').evaluate((ol, end) => new Promise((resolve) => {
+          ol.addEventListener('scroll', () => resolve(ol.scrollTop), { once: true });
+          ol.scrollTop = end ? ol.scrollHeight : Math.round(ol.scrollHeight / 4);
+        }), end);
+        const reading = await scroll(false);
+        await clickSq(page, 'e2'); await clickSq(page, 'e4');
+        const log = page.locator('#moves');
+        const at = await log.evaluate((ol) => ol.scrollTop);
+        check(lbl + ': a new move keeps the earlier row being read', at === reading && reading > 0 && (await log.locator('li').last().textContent()).includes('e4'), [reading, at]);
+        await clickSq(page, 'e7'); await clickSq(page, 'e5');
+        await scroll(true);
+        await clickSq(page, 'g1'); await clickSq(page, 'f3');
+        check(lbl + ': scrolling to the bottom follows the newest move again', await log.evaluate((ol) =>
+          ol.scrollHeight - ol.scrollTop - ol.clientHeight < 2 && ol.lastElementChild.textContent.includes('Nf3')));
+        await page.click('#btn-undo'); await clickSq(page, 'b1'); await clickSq(page, 'c3');
+        check(lbl + ': a different move after Undo replaces the original notation', (await log.locator('li').last().textContent()).includes('Nc3'));
+      }
       await ctx.close();
     }
   });
