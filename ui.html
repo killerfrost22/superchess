@@ -451,7 +451,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .it-list dd{margin:3px 0 0;font:400 clamp(17px,1.7vw,20px)/1.35 var(--sans);text-wrap:balance}
 .it-nb{white-space:nowrap} /* a name is never split across lines */
 .it-title{background:radial-gradient(60% 55% at 50% 40%,#5c0e1c,#2a060d 52%,#0c0507 88%)}
-.it-mark{position:relative;display:grid;place-items:center}
+.it-mark{position:relative;display:grid;place-items:center;pointer-events:none} /* its glow reaches over what is below */
 .it-mark::before{content:"";position:absolute;width:280%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgb(70 224 238 / .32),rgb(70 224 238 / .08) 55%,transparent)}
 .it-mark svg{position:relative;display:block;width:clamp(84px,15vh,132px);height:auto;aspect-ratio:1;color:#46e0ee}
 .it-game{font:700 clamp(34px,9vw,88px)/1.05 var(--serif);color:#ecd394;letter-spacing:0}
@@ -729,7 +729,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .play.sy .st-msg{font-size:18px}
   .sy-bar{max-width:27rem}
 }
-@media (min-width:700px) and (min-height:700px){
+@media (min-width:700px) and (min-height:740px){
   .sy-costs{padding:12px 24px 14px}
   .sy-costs h3{font-size:24px;padding-bottom:8px}
   .sy-costs li{gap:16px}
