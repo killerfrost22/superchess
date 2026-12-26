@@ -588,10 +588,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     the game does.
   - The end: "Solved — checkmate" (or "Solved — Black has no legal action left") with "13 of 30 solved". A puzzle finished
     after Show solution reads "Done with the solution shown — …" and "Not ticked: retry it without the solution to tick
-    it"; it isn't ticked. Next puzzle goes to the next unsolved one.
-  - Fresh puzzle runs `makePuzzle` (8 s, win in 1 and win in 2 in turn) in a Worker of its own ("Looking for a win in 1 in
-    the bot’s games… this can take a few seconds."), adds the result to Your puzzles (the newest 20 are kept) and starts
-    it; when it gives up: "No puzzle turned up this time. Try again: each search plays new games."
+    it"; it isn't ticked. If an earlier solve without the solution ticked it, that tick stays and the line reads "Still
+    ticked: you solved it on your own before · 13 of 30 solved". Next puzzle goes to the next unsolved one.
+  - Fresh puzzle runs `makePuzzle` (8 s; a win in 2 when the newest of Your puzzles is a win in 1, else a win in 1, so they
+    come in turn) in a Worker of its own ("Looking for a win in 1 in the bot’s games… this can take a few seconds."), adds
+    the result to Your puzzles (the newest 20 are kept) and starts it; when it gives up: "No puzzle turned up this time.
+    Try again: each search plays new games."
   - Saves: `powerchess.v1` holds mode `'puzzle'` and `puzzle: { id, shown, done, data }` (`data`: the whole puzzle, only for
     a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =

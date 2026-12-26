@@ -6380,8 +6380,10 @@ function puzzleInfo(out, s, t) {
   if (t.over) {
     out.icon = me;
     out.msg = (PZ.shown ? 'Done with the solution shown — ' : 'Solved — ') + (t.reason === 'checkmate' ? 'checkmate' : CNAME[them] + ' has no legal action left');
-    const store = pzStore(), solved = PUZZLES.filter((q) => store.solved.includes(q.id)).length;
-    out.sub = (PZ.shown ? 'Not ticked: retry it without the solution to tick it · ' : p.id.startsWith('u-') ? '' : solved + ' of ' + PUZZLES.length + ' solved · ') + p.title;
+    // after Show solution the tick is the one an earlier solve without it earned, if any: kept, and said so
+    const store = pzStore(), count = p.id.startsWith('u-') ? '' : PUZZLES.filter((q) => store.solved.includes(q.id)).length + ' of ' + PUZZLES.length + ' solved · ';
+    out.sub = (!PZ.shown ? count : store.solved.includes(p.id) ? 'Still ticked: you solved it on your own before · ' + count
+      : 'Not ticked: retry it without the solution to tick it · ') + p.title;
     return;
   }
   if (s.turn !== me) { out.msg = CNAME[them] + ' is replying…'; out.sub = p.title; return; }
@@ -6444,10 +6446,12 @@ function renderPuzzlePane() {
   setText(PD.pzGen, pzGen.msg);
   if (had && had.startsWith('pz-t-') && $(had)) $(had).focus();
 }
-/* Fresh puzzle: a new win in 1 or 2 (in turn) from the bot's own games, kept under "Your puzzles", then started */
+/* Fresh puzzle: a new win in 1 or 2 from the bot's own games, kept under "Your puzzles", then started. They come in turn:
+   a win in 2 after a win in 1 (the newest of Your puzzles, the last one kept), else a win in 1 */
 function pzFresh() {
   if (pzGen.busy) return;
-  const n = (pzStore().mine.length % 2) + 1, seed = Math.floor(Math.random() * 4294967296);
+  const mine = pzStore().mine, last = mine[mine.length - 1];
+  const n = last && last.n === 1 ? 2 : 1, seed = Math.floor(Math.random() * 4294967296);
   pzGen = { busy: true, msg: 'Looking for a win in ' + n + ' in the bot’s games… this can take a few seconds.' };
   renderPuzzlePane();
   askWorker(genMind, { op: 'puzzle', opts: { seed, timeMs: 8000, n } }, () => E.makePuzzle({ seed, timeMs: 8000, n }), 16000).then((r) => {
