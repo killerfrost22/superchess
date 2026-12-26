@@ -1,4 +1,4 @@
-// Power Chess desktop shell: one window around the built single-file page (app/index.html).
+// Super Chess desktop shell: one window around the built single-file page (app/index.html).
 // Offline only: the page runs over file:// with ?shell=desktop, so it shows no online play, and its fonts are bundled
 // (scripts/copy-page.js), so the app makes no network request.
 'use strict';
@@ -9,7 +9,10 @@ const { pathToFileURL } = require('url');
 const steam = require('./steam/client.js');
 
 // Tests point userData at a temp folder. Set before the single-instance lock, which lives in userData.
+// Otherwise the installed game keeps its data in the folder it has always had, named after the game's first name, so that no
+// save is lost (Steam Cloud looks there too).
 if (process.env.POWERCHESS_USER_DATA) app.setPath('userData', process.env.POWERCHESS_USER_DATA);
+else if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Power Chess'));
 
 const PAGE = path.join(__dirname, 'app', 'index.html');
 const isMac = process.platform === 'darwin';
@@ -110,7 +113,7 @@ function buildMenu() {
 
 function createWindow() {
   win = new BrowserWindow({
-    title: 'Power Chess',
+    title: 'Super Chess',
     width: 1280,
     height: 860,
     minWidth: 360,

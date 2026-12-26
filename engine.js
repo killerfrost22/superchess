@@ -2,7 +2,7 @@ function PowerChess() {
   'use strict';
 
   /* ================================================================
-   * Power Chess engine. Self-contained: no references outside this
+   * Super Chess engine. Self-contained: no references outside this
    * function, so PowerChess.toString() can be shipped to a Web Worker.
    * ================================================================ */
 

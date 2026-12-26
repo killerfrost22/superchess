@@ -1,4 +1,4 @@
-# Power Chess — game modes (rules version 5)
+# Super Chess — game modes (rules version 5)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
 timed games (E), online play with options on protocol `v:7` (F), puzzles (G), the mode dialog and header (H), King of the

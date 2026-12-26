@@ -85,11 +85,11 @@ const WIN = path.join(DIST, 'win-unpacked');
 const LINUX = path.join(DIST, 'linux-unpacked');
 const MAC = path.join(DIST, 'mac-universal');
 const KEEP = {
-  windows: ['Power Chess.exe', 'resources/app.asar', 'LICENSES.chromium.html', 'ffmpeg.dll'],
+  windows: ['Super Chess.exe', 'resources/app.asar', 'LICENSES.chromium.html', 'ffmpeg.dll'],
   linux: ['powerchess', 'chrome-sandbox', 'resources/app.asar', 'LICENSE.electron.txt'],
-  macos: ['Power Chess.app/Contents/MacOS/Power Chess', 'Power Chess.app/Contents/Resources/app.asar', 'Power Chess.app/Contents/Info.plist'],
+  macos: ['Super Chess.app/Contents/MacOS/Super Chess', 'Super Chess.app/Contents/Resources/app.asar', 'Super Chess.app/Contents/Info.plist'],
 };
-const JUNK = ['Power Chess.pdb', 'resources/.DS_Store', '._Power Chess.exe', 'Thumbs.db', 'desktop.ini', 'steam_appid.txt'];
+const JUNK = ['Super Chess.pdb', 'resources/.DS_Store', '._Super Chess.exe', 'Thumbs.db', 'desktop.ini', 'steam_appid.txt'];
 for (const f of [...KEEP.windows, ...JUNK]) writeFile(path.join(WIN, f));
 for (const f of KEEP.linux) writeFile(path.join(LINUX, f));
 
@@ -145,7 +145,7 @@ step('all three builds, then a narrower config: stale depot scripts are removed'
   check('three OS: exits 0', r.status === 0, r.out);
   check('three depot scripts', outFiles().filter((f) => f.startsWith('depot_')).length === 3, outFiles());
   const mac = readVdf('depot_build_1003.vdf').DepotBuild;
-  check('macOS ContentRoot is mac-universal (holds Power Chess.app)', mac.ContentRoot === MAC, mac.ContentRoot);
+  check('macOS ContentRoot is mac-universal (holds Super Chess.app)', mac.ContentRoot === MAC, mac.ContentRoot);
 
   writeConfig(config({ appId: 2000, depots: { windows: 2001, linux: false, macos: false } }));
   r = makeVdf();
@@ -159,9 +159,15 @@ step('a configured depot whose build is missing fails', () => {
   fs.rmSync(OUT, { recursive: true, force: true });
   const r = makeVdf();
   check('exits non-zero', r.status === 1, r.status);
-  check('names the depot and the missing build', r.out.includes('depots.macos') && r.out.includes(path.join('mac-universal', 'Power Chess.app')), r.out);
+  check('names the depot and the missing build', r.out.includes('depots.macos') && r.out.includes(path.join('mac-universal', 'Super Chess.app')), r.out);
   check('does not name the builds that exist', !r.out.includes('depots.windows') && !r.out.includes('depots.linux'), r.out);
   check('writes nothing', outFiles().length === 0, outFiles());
+});
+
+step('the save folder in STEAM.md is the one main.js sets', () => {
+  const main = /setPath\('userData', path\.join\(app\.getPath\('appData'\), '([^']+)'\)\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'));
+  const md = /`WinAppDataRoaming` \| `([^/`]+)\/saves\//.exec(fs.readFileSync(path.join(__dirname, '..', 'STEAM.md'), 'utf8'));
+  check('both name the game\'s first name, so that no save is lost', !!main && !!md && main[1] === md[1] && main[1] === 'Power Chess', [main && main[1], md && md[1]]);
 });
 
 step('setLive and preview', () => {

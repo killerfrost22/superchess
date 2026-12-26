@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40 # a slow runner has needed 28
     steps:
       - uses: actions/checkout@v7
 

@@ -115,7 +115,7 @@ function framePage(card) {
   const logo = title(0, 0, LOGO), lh = Math.ceil(logo.height);
   return html(`<div id="col">${caps}<div id="row">${[...ROW].map((p) => icon(p)).join('')}</div>` +
     `<svg id="logo" width="${LOGO}" height="${lh}" viewBox="0 0 ${LOGO} ${lh}" overflow="visible">${logo.svg}</svg></div>
-  <div id="view"><iframe id="game" title="Power Chess"></iframe><div id="veil"></div></div>
+  <div id="view"><iframe id="game" title="Super Chess"></iframe><div id="veil"></div></div>
   <div id="end"><img src="data:image/png;base64,${card}" alt=""></div>
   <svg id="cur" viewBox="0 0 26 38"><path d="M3 2v28.5l7-6.4 4.4 10.4 4.6-2-4.3-10.1h9.6z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>
   <script>${SHOW}</script>`, CSS);

@@ -1,5 +1,5 @@
 'use strict';
-// Power Chess engine tests: `node test-engine.js` (exits non-zero on any failure)
+// Super Chess engine tests: `node test-engine.js` (exits non-zero on any failure)
 const assert = require('assert');
 const PowerChess = require('./engine.js');
 const api = PowerChess();

@@ -1,4 +1,4 @@
-# Power Chess
+# Super Chess
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
@@ -15,10 +15,12 @@ player creates a game and sends the other its 4-letter code. On GitHub Pages it 
 MQTT brokers (anyone can see the moves go by, nobody can play them for you); opened as a local file,
 the page has no online play.
 
-The first time you open the game it goes straight into its tutorial, *The Fall of the Queens*: ten short parts in which you are
-the black king and the powers wake one by one. It plays most of the moves for you and explains the power meter and what each
-power costs; once every piece is back, a real match begins. **Skip** leaves it at any time. **Tutorial**, beside the title,
-plays it again, and your own game comes back after it. It is in the mode menu too.
+The first time you open the game it goes straight into its tutorial, *The Fall of the Queens*, a short film in ten parts: you are
+the black king, and the powers wake one by one. Tap to go on, or turn on **Auto** and watch (about four minutes). It explains
+the power meter and what each power costs, and leaves two moves to you: the first Revive and the last Cannon. Then the title
+comes up, and **Start** begins a real match. **Skip** leaves it at any time. **Tutorial**, beside the title,
+plays it again, and your own game comes back after it. It is in the mode menu too. With reduced motion turned on in your
+system it tells the same story on a still board.
 
 Stuck against the bot, or on a shared device? **Hint**, beside the turn line, picks the piece to use and says
 whether to move it or use its power; **Solve** then draws the whole action on the board and says why it helps,
@@ -110,7 +112,7 @@ npm install                       # Playwright, for the browser tests
 npx playwright install chromium
 npm run build                     # rebuild index.html after editing engine.js or ui.html
 npm run test:engine               # fast engine tests, no browser
-npm test                          # everything (about 17–20 minutes)
+npm test                          # everything (about 25 minutes)
 ```
 
 Desktop app for Steam (Electron, offline only; not code-signed yet):

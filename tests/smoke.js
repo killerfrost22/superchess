@@ -883,7 +883,7 @@ async function contrastReport(page, selectors) {
     await page.click('#mo-online');
     check('the online note says "Online play isn\'t in the desktop version yet."', await visible(page, '#on-unavail') && (await text(page, '#on-unavail')) === 'Online play isn\'t in the desktop version yet.', await text(page, '#on-unavail'));
     check('Create and Join disabled', (await page.isDisabled('#on-create')) && (await page.isDisabled('#on-join')));
-    check('the dialog has "Quit Power Chess"', await visible(page, '#dm-quit') && (await text(page, '#dm-quit')) === 'Quit Power Chess');
+    check('the dialog has "Quit Super Chess"', await visible(page, '#dm-quit') && (await text(page, '#dm-quit')) === 'Quit Super Chess');
     check('the footer does not offer online play', !/online/i.test(await text(page, '.foot')), await text(page, '.foot'));
     await page.keyboard.press('Escape');
     await ctx.close();
@@ -1151,7 +1151,7 @@ async function contrastReport(page, selectors) {
       return { icon: icon ? icon.href.slice(0, 5) : '', w, desc: meta('name=description'), title: meta('property="og:title"'), ogDesc: meta('property="og:description"') };
     });
     check('the icon is inline and draws', head.icon === 'data:' && head.w > 0, head);
-    check('description and og: preview tags', head.desc.length > 50 && head.title === 'Power Chess' && head.ogDesc === head.desc, head);
+    check('description and og: preview tags', head.desc.length > 50 && head.title === 'Super Chess' && head.ogDesc === head.desc, head);
     const sizes = await page.$$eval('#pieces .pc .art', (els) => els.slice(0, 4).map((e) => { const b = e.getBBox ? e.getBBox() : null; return b ? b.width * b.height : 0; }));
     check('piece art has drawn geometry', sizes.every((v) => v > 100), sizes);
     await ctx.close();

@@ -30,8 +30,8 @@ async function step(name, fn) {
 // The build `npm run dist` makes on this OS.
 function packagedApp() {
   const exe = path.join(__dirname, 'dist', {
-    darwin: 'mac-universal/Power Chess.app/Contents/MacOS/Power Chess',
-    win32: 'win-unpacked/Power Chess.exe',
+    darwin: 'mac-universal/Super Chess.app/Contents/MacOS/Super Chess',
+    win32: 'win-unpacked/Super Chess.exe',
     linux: 'linux-unpacked/powerchess',
   }[process.platform]);
   return fs.existsSync(exe) ? exe : null;
@@ -131,15 +131,15 @@ async function suite(target) {
   try {
     await step(target.name + ': window and board', async () => {
       ({ app, page } = await launch(target, userData, errors));
-      check('window title is Power Chess', (await page.title()) === 'Power Chess', await page.title());
+      check('window title is Super Chess', (await page.title()) === 'Super Chess', await page.title());
       const winTitle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
-      check('BrowserWindow title is Power Chess', winTitle === 'Power Chess', winTitle);
+      check('BrowserWindow title is Super Chess', winTitle === 'Super Chess', winTitle);
       check('page loaded from file:// with shell=desktop, and intro=off from --no-intro', /^file:\/\/.*\/app\/index\.html\?shell=desktop&intro=off$/.test(page.url()), page.url());
       check('board renders (#sq-e2)', await page.isVisible('#sq-e2'));
       // STEAM.md's Steam Cloud paths name this folder
       if (target.packaged) {
         const name = await app.evaluate(({ app }) => app.getName());
-        check('its data folder is called "Power Chess"', name === 'Power Chess', name);
+        check('the program is called "Super Chess"', name === 'Super Chess', name);
       }
     });
 
@@ -422,7 +422,7 @@ async function controllerSuite(target) {
       if (await page.evaluate(() => document.getElementById('dlg-mode').hidden)) await tap(app, 'menu');
       await page.focus('#dm-close');
       await tap(app, 'up');
-      check('up from the top wraps to "Quit Power Chess"', await focusOn(page, 'dm-quit'), await focused(page));
+      check('up from the top wraps to "Quit Super Chess"', await focusOn(page, 'dm-quit'), await focused(page));
       const closed = app.waitForEvent('close', { timeout: 5000 }).then(() => true, () => false);
       tap(app, 'select').catch(() => {}); // the app may be gone before it answers
       const quit = await closed;
@@ -524,15 +524,36 @@ async function deckSuite(target) {
 }
 
 /* ---------- opening titles ---------- */
-// Launched without --no-intro, the app opens on the page's opening titles (SPEC §3). Any controller button ends them, into the
-// tutorial as this is the first start; the next press shows where on the board the player is, as at any start, and a reload
-// goes straight back to it.
+// Launched without --no-intro, the first start goes into the tutorial, which opens like a film (SPEC §3): a controller goes
+// through it with one button. Every start after that opens on the page's opening titles, which any controller button ends; the
+// next press shows where on the board the player is, and a reload goes straight to the board.
 async function introSuite(target) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-intro-'));
   const errors = [];
   let app, page;
   try {
-    await step(target.name + ': the opening titles at launch', async () => {
+    await step(target.name + ': the first start is the tutorial', async () => {
+      ({ app, page } = await launch(Object.assign({}, target, { intro: true }), dir, errors));
+      check('no titles before it', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))) && await page.isVisible('#story'));
+      await connectPad(app);
+      await soon(page, () => !document.querySelector('.film .fl-card'));
+      await tap(app, 'down');
+      check('a controller\'s first press goes to Next', await focusOn(page, 'sy-next'), await focused(page));
+      const text = await pageText(page);
+      check('no key or mouse is named', text.named.length === 0, text.named);
+      const line = () => page.textContent('#sy-say'), first = await line();
+      for (let n = 0; n < 8 && (await line()) === first; n++) await tap(app, 'select');
+      check('and the select button goes on from there', (await line()) !== first, await line());
+      await page.reload();
+      await page.waitForSelector('#sq-e2');
+      check('a reload plays no titles, and goes on with the tutorial', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))) && await page.isVisible('#story'));
+      await page.click('#sy-skip');
+      check('Skip leads to the board', !(await page.isVisible('#story')) && await page.isVisible('#btn-mode'));
+      await app.close();
+      app = null;
+    });
+
+    await step(target.name + ': the opening titles at the next launch', async () => {
       ({ app, page } = await launch(Object.assign({}, target, { intro: true }), dir, errors));
       check('page loaded with shell=desktop, without intro=off', /\/app\/index\.html\?shell=desktop$/.test(page.url()), page.url());
       check('the titles open on the studio, with Skip focused', await soon(page, () => document.documentElement.hasAttribute('data-intro') &&
@@ -544,12 +565,10 @@ async function introSuite(target) {
       await tap(app, 'down');
       check('a controller button ends them', await soon(page, () => !document.documentElement.hasAttribute('data-intro')));
       await tap(app, 'down');
-      check('the first start goes on into the tutorial; the next press shows its first piece: e4', await page.isVisible('#story') && await focusOn(page, 'sq-e4'), await focused(page));
-      await tap(app, 'select');
-      check('select picks it', await soon(page, () => document.getElementById('st-msg').textContent === 'Take the white queen on e8.'), await page.textContent('#st-msg'));
+      check('they lead to the board; the next press shows where the player is on it', !(await page.isVisible('#story')) && await soon(page, () => /^sq-/.test(document.activeElement.id)), await focused(page));
       await page.reload();
       await page.waitForSelector('#sq-e2');
-      check('a reload plays no titles, and goes on with the tutorial', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))) && await page.isVisible('#story'));
+      check('a reload plays no titles', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))) && await page.isVisible('#btn-mode'));
       check('no console or page errors', errors.length === 0, errors);
     });
   } finally {
