@@ -17,7 +17,7 @@ const look = () => { const t = window.__t, s = t.cur(); return { mode: t.G.mode,
 const rest = () => { const t = window.__t, b = t.cur().b, out = []; const els = document.querySelectorAll('#pieces .pc'), want = [...b].filter((c) => c !== '.').length;
   if (els.length !== want) out.push('pieces ' + els.length + ' of ' + want);
   const br = document.getElementById('board').getBoundingClientRect(), k = br.width / 8;
-  for (let q = 0; q < 64; q++) if (b[q] !== '.') { const e = t.pieceEls.get(q); if (!e) { out.push('no piece'); continue; } const r = e.getBoundingClientRect(), d = t.sqToDisp(q), x = r.left + r.width / 2 - br.left, y = r.top + r.height / 2 - br.top; if (Math.abs(x - ((d & 7) + .5) * k) > k * .3 || Math.abs(y - ((d >> 3) + .5) * k) > k * .3) out.push('piece off its square'); if (Number(getComputedStyle(e).opacity) < .99) out.push('piece see-through'); const h = e.querySelector('use').getAttribute('href'), w = '#p-' + (b[q] === b[q].toUpperCase() ? 'w' : 'b') + b[q].toUpperCase(); if (h !== w) out.push('wrong picture ' + h + ' for ' + w); }
+  for (let q = 0; q < 64; q++) if (b[q] !== '.') { const e = t.pieceEls.get(q); if (!e) { out.push('no piece'); continue; } const r = e.getBoundingClientRect(), d = t.sqToDisp(q), x = r.left + r.width / 2 - br.left, y = r.top + r.height / 2 - br.top; if (Math.abs(x - ((d & 7) + .5) * k) > k * .3 || Math.abs(y - ((d >> 3) + .5) * k) > k * .3) out.push('piece off its square ' + (r.width < 5 ? 'no size' : 'moved')), window.__off = { q, dx: Math.round(x - ((d & 7) + .5) * k), dy: Math.round(y - ((d >> 3) + .5) * k), w: r.width, k, cls: e.className, st: e.getAttribute('style'), an: e.getAnimations().map((a) => [a.playState, a.currentTime, a.transitionProperty]), tr: getComputedStyle(e).transform }; if (Number(getComputedStyle(e).opacity) < .99) out.push('piece see-through'); const h = e.querySelector('use').getAttribute('href'), w = '#p-' + (b[q] === b[q].toUpperCase() ? 'w' : 'b') + b[q].toUpperCase(); if (h !== w) out.push('wrong picture ' + h + ' for ' + w); }
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push('sideways scroll ' + document.documentElement.scrollWidth + ' at ' + innerWidth);
   if (t.ui.orient !== t.wantOrient()) out.push('board not turned');
   const m = (document.querySelector('main').innerText + document.querySelector('claude-header').innerText).match(/.{0,30}(undefined|NaN|\[object).{0,30}/); if (m) out.push('odd word ' + m[0]);
@@ -76,7 +76,7 @@ const rest = () => { const t = window.__t, b = t.cur().b, out = []; const els = 
         if (on(.25)) {
           for (let k = 0; k < 60; k++) { const x = await page.evaluate(look); if (!x.think && !x.fin && !x.wrong && (x.orient === x.want)) break; await wait(200); if (k === 59) bad('never at rest', x); }
           await wait(still ? 100 : 1000);
-          const x = await page.evaluate(look); if (!x.story && !x.think && !x.fin && !x.dlg && !x.wrong) for (const p of await page.evaluate(rest)) bad(p, { v: x });
+          const x = await page.evaluate(look); if (!x.story && !x.think && !x.fin && !x.dlg && !x.wrong) for (const p of await page.evaluate(rest)) bad(p, { still, off: await page.evaluate(() => window.__off), later: (await wait(1500), await page.evaluate(rest)), v: { mode: x.mode, n: x.n, msg: x.msg, orient: x.orient } });
         }
       }
     } catch (x) { bad('stuck: ' + String(x.message).split('\n')[0].slice(0, 140), { x: String(x.message).slice(0, 900), v: await page.evaluate(look).catch(() => null) }); }

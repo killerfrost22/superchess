@@ -5,7 +5,7 @@ const { launch, NAME, SEEN_INTRO } = require('../tests/browser');
 const E = require('../engine.js')();
 const HOOK = path.resolve(__dirname, 'hook.html');
 const mark = '/* ================= boot ================= */';
-const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+const html = fs.readFileSync(path.resolve(__dirname, process.env.HUNT_PAGE || '../index.html'), 'utf8');
 if (html.split(mark).length !== 2) throw new Error('boot marker');
 fs.writeFileSync(HOOK, html.replace(mark, () => `window.__t = { get G(){return G}, get S(){return S}, get ON(){return ON}, get PZ(){return PZ}, get TL(){return TL}, get film(){return film}, get openDlg(){return openDlg}, get intro(){return intro}, ui, E, D, FIN, FIN3, pieceEls, st, cur, legalActions, canAct, sqToDisp, undoTarget, inStory, wantOrient, clockLeft };\n` + mark));
 const rngOf = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -17,7 +17,7 @@ function summary() { console.log('SUMMARY ' + NAME + '\n' + ([...found].map(([k,
 async function open(browser, o = {}) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 1 }, o.ctx || {}));
   await ctx.addInitScript(SEEN_INTRO);
-  if (o.save) await ctx.addInitScript({ content: (process.env.TOUCH ? 'if (!sessionStorage.length)' : 'if (location.protocol === "file:" && !window.name && (window.name = "seen"))') + ' window.claude = { hot: { data: ' + JSON.stringify(o.save) + ' } };' });
+  if (o.save) await ctx.addInitScript({ content: (NAME === 'webkit' || process.env.TOUCH ? 'if (!sessionStorage.length)' : 'if (location.protocol === "file:" && !window.name && (window.name = "seen"))') + ' window.claude = { hot: { data: ' + JSON.stringify(o.save) + ' } };' });
   if (o.light) await ctx.addInitScript({ content: 'document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.scheme = "light"; });' });
   await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => (o.fonts ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
