@@ -621,7 +621,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .sy-text{grid-area:say;align-self:end;width:min(100%,41rem);padding:2px 10px 6px;box-sizing:border-box;text-align:center;text-wrap:balance;font:500 18px/1.34 var(--sans);color:#fdf1e0;text-shadow:0 1px 2px #000,0 0 12px rgb(0 0 0 / .85)}
 /* the words come one after the other; a tap shows them all at once */
 .sy-text .w{animation:syWord .3s ease-out calc(var(--i) * 38ms + .1s) both}
-.sy-text.told .w{animation:none}
+.sy-text.told .w,.play.sy.hush .sy-text .w{animation:none}
 @keyframes syWord{from{opacity:0}}
 .play.sy.hush :is(.sy-text,.st-text),.play.sy.card :is(.sy-top h2,.panel,.sy-bar){visibility:hidden}
 .play.sy .status{display:contents}
@@ -632,7 +632,7 @@ fieldset.seg .sw-d{margin-top:6px}
 #sy-next{flex:1}
 .play.sy #sy-auto[aria-pressed=true]{background:#ecd394;border-color:#ecd394;color:#2a0b10;font-weight:700}
 /* the Powers card is there only for the player's own power, over the words; Use has the next step's brass ring as the squares do */
-.play.sy .powers{grid-area:say;width:min(100%,30rem);margin:0;display:none}
+.play.sy .powers{grid-area:say;justify-self:center;width:min(100%,30rem);margin:0;display:none}
 .play.sy.pick:not(.plain) .powers{display:block;padding-top:12px}
 .play.sy #pp-rule{display:none} /* the rules are away with the rest of the page */
 @media (min-aspect-ratio:1/2){.play.sy .pp-text{display:none}} /* only a tall phone has room for what the power does; the lesson after it says so too */
@@ -1070,7 +1070,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <h2 id="sy-title"><span class="sy-k" id="sy-k"></span><span id="sy-name"></span></h2>
         <button class="btn" id="sy-skip" type="button" title="Skip the tutorial">Skip</button>
       </div>
-      <div class="sy-text" id="sy-text"><p id="sy-say" aria-live="polite"></p></div>
+      <div class="sy-text" id="sy-text"><p id="sy-say" aria-live="polite" aria-atomic="true"></p></div>
       <div class="sy-end it-title on" id="sy-end" hidden>
         <div class="it-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#i-crest"/></svg></div>
         <h2 class="it-game" id="se-name"></h2>
@@ -3674,6 +3674,7 @@ const PIECES = 'PNBRQK';
 // the power of a piece type for a side in this game (a drafted set, or the standard one)
 const powerOf = (s, side, P) => E.powersOf(s, side)[P];
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const colorsMq = window.matchMedia ? window.matchMedia('(forced-colors: active)') : null;
 const motion = () => !(mq && mq.matches);
 /* where there is likely no keyboard, the page names no key: a touchscreen, or the desktop version (on a Steam Deck the player
    holds a controller) */
@@ -3819,6 +3820,8 @@ function legalActions() {
    unless the save has them (`clock`). A flash belongs to the old game too: a new one starts from the same position, where
    the flash would show again (see renderStatus). */
 function setHistory(states, hinted, clock) {
+  // The controller's menu and an invite link can replace the tutorial without going through Skip.
+  if (TL && G.mode !== 'story') storyStop();
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's or the tutorial's wrong action waiting to be taken back
   S = states;
@@ -3912,7 +3915,10 @@ function cleanSettings(x) {
   o.hill = x.hill === true;
   o.check3 = x.check3 === true;
   o.atomic = x.atomic === true;
-  o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
+  if (Array.isArray(x.storyParts)) {
+    o.storyParts = STORY.filter((p) => x.storyParts.includes(p.id)).map((p) => p.id);
+    o.story = o.storyParts.length;
+  } else o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -6554,6 +6560,18 @@ const SD = {};
 const inStory = () => G.mode === 'story' && !!TL;
 const storyPart = () => STORY[TL.i];
 const storyBeat = () => storyPart().beats[TL.at];
+/* A count is enough for a story played in order. Only a jump past an unseen part needs the individual ids. */
+const storySeen = (i) => G.settings.storyParts ? G.settings.storyParts.includes(STORY[i].id) : i < G.settings.story;
+const storyResume = () => STORY.findIndex((_, i) => !storySeen(i));
+function storyMark() {
+  if (storySeen(TL.i)) return;
+  const s = G.settings;
+  if (s.storyParts || TL.i !== s.story) {
+    const parts = s.storyParts || STORY.slice(0, s.story).map((p) => p.id);
+    s.storyParts = parts.concat(storyPart().id);
+  }
+  s.story++;
+}
 const storyShows = () => inStory() && TL.show;
 /* the player's own action is waited for */
 const storyYours = () => inStory() && !!storyBeat().want && !TL.show && !ui.pzWrong;
@@ -6595,9 +6613,13 @@ function saveGoing(k) {
    the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
    board.) */
 function storyDue() {
-  const q = new URLSearchParams(location.search), L = window.localStorage, mark = L.getItem(STORY_KEY), old = readSaved('localStorage');
+  const q = new URLSearchParams(location.search);
   if (q.get('intro') === 'off' || q.has('join')) return false;
-  if (mark === 'next') return !(old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)));
+  const L = window.localStorage, mark = L.getItem(STORY_KEY);
+  if (mark === 'next') {
+    const old = readSaved('localStorage');
+    return !(old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)));
+  }
   return mark === null && L.getItem(KEY) === null;
 }
 function storyFirst() {
@@ -6637,9 +6659,10 @@ function storyStart(i, kept, first) {
   storyTurn();
 }
 const storyRetry = () => { storyStart(TL.i, TL.kept, TL.first); storyAim(); };
-function storyStop() {
-  if (TL) { clearTimeout(TL.timer); TL.timer = 0; }
-  filmDrop();
+function storyStop(fade) {
+  if (TL) clearTimeout(TL.timer);
+  TL = null;
+  filmDrop(fade);
 }
 /* a beat begins: the board's Tab stop is the piece it is about, else the player's king; an action the page makes stands on the
    board, ready, where there is no motion to show it by */
@@ -6649,7 +6672,7 @@ function storyEnter() {
   ui.focus = w ? E.sq(w.from) : cur().b.indexOf('k');
   Object.assign(TL, { show: !!w && !!b.show, pose: 0, asked: false });
   if (TL.show && !filmable()) storyPose(2);
-  if (b.title) G.settings.story = STORY.length;
+  if (b.title) storyMark();
 }
 /* the page's own hand on the board: the piece picked (1), then its power aimed (2) */
 function storyPose(n) {
@@ -6688,8 +6711,8 @@ function storyTurn() {
     }, ms);
   };
   if (ui.pzWrong) wait(1100, storyDo);
-  else if (b.play && !b.say) wait(motion() ? 1000 : 500, storyDo);
-  else if (TL.asked) wait(TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300, storyDo);
+  else if (b.play && !b.say) wait(filmable() ? 1000 : 500, storyDo);
+  else if (TL.asked) { if (filmable()) wait(TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300, storyDo); }
   else if (TL.auto && !b.title && !storyYours()) wait(readMs(b), storyGo);
 }
 function storyDo() {
@@ -6717,9 +6740,9 @@ function storyGo() {
   storyStop1();
   if (storyYours()) {
     Object.assign(TL, { show: true, asked: true, nudge: '' });
-    storyPose(motion() ? 1 : 2);
+    storyPose(filmable() ? 1 : 2);
     render({ keepOrient: true });
-    if (motion()) storyTurn();
+    storyTurn();
   } else if (b.play || TL.show) {
     if (TL.pose) storyPose(2); // a second press: at once
     storyDo();
@@ -6745,7 +6768,7 @@ function storyNext() {
     return;
   }
   const i = TL.i + 1;
-  G.settings.story = Math.max(G.settings.story, i);
+  storyMark();
   if (i < STORY.length) { storyStart(i, TL.kept, TL.first); storyAim(); }
   else storyEnd();
 }
@@ -6753,22 +6776,23 @@ function storyNext() {
 function storyEnd() { if (keptGoing()) storyLeave(); else storyMatch(); }
 /* the focus follows whose turn it is: to the piece where the player acts, else it stays on the button (`all`: goes there) */
 function storyAim(all) {
-  const at = document.activeElement, on = at === SD.syNext || at === document.body;
-  if (!inStory()) return;
+  if (!inStory() || openDlg || intro.on) return;
+  const at = document.activeElement;
   if (storyBeat().title) {
-    if (!film.busy) setTimeout(() => { if (inStory() && !SD.syEnd.hidden) SD.syPlay.focus({ preventScroll: true }); }, motion() ? 1200 : 0);
+    if (!film.busy && !TL.timer) TL.timer = setTimeout(() => {
+      TL.timer = 0;
+      if (!openDlg && !intro.on) SD.syPlay.focus({ preventScroll: true });
+    }, filmable() ? 1200 : 0);
     return;
   }
-  if (storyYours() && !D.hit.inert) { if (all || (on && at !== document.body)) focusSquare(ui.focus); }
+  if (storyYours() && !D.hit.inert) { if (all || at === SD.syNext) focusSquare(ui.focus); }
   else if (all || D.hit.contains(at)) SD.syNext.focus({ preventScroll: true });
 }
 /* The real match: the standard game against the bot, as Black, as in the tutorial. A player new to the game meets the Easy bot,
    anyone else the level they chose last. */
 function storyMatch() {
   const first = TL.first;
-  filmFade();
-  storyStop();
-  TL = null;
+  storyStop(true);
   G.mode = 'bot';
   Object.assign(G.settings, { sideChoice: 'b', flipped: false }, first ? { diff: 'easy' } : {});
   ui.focus = 52;
@@ -6778,15 +6802,13 @@ function storyMatch() {
 /* Skip: back to the game the tutorial was opened over, or a new one against the bot */
 function storyLeave() {
   if (!inStory()) return;
-  const k = TL.kept, seen = G.settings.story, set = G.settings;
-  filmFade();
-  storyStop();
-  TL = null;
-  ui.pzWrong = false;
+  const k = TL.kept, set = G.settings;
+  storyStop(true);
   G.mode = 'bot';
   if (k && k.clock) k.clock.at = Date.now();
   restore(k || { settings: set });
-  G.settings.story = seen;
+  G.settings.story = set.story;
+  G.settings.storyParts = set.storyParts;
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   ui.focus = wantOrient() === 'w' ? 12 : 52;
   save();
@@ -6889,15 +6911,17 @@ function renderStory() {
 }
 /* the story's words: where motion is on they come one after the other, once what is playing is over */
 function storyTell(x, hush) {
-  const e = SD.sySay, was = e.dataset.hush === '1', news = e.textContent !== x;
+  const e = SD.sySay, was = e.dataset.hush === '1', news = e.textContent !== x, animate = filmable();
   e.dataset.hush = hush ? '1' : '';
-  if (news) {
+  // Publish a new line to the live region only when it becomes visible, never behind the action it explains.
+  if (hush) { film.told = 0; return; }
+  if (news || (!animate && e.childElementCount)) {
     SD.syText.classList.remove('told');
-    if (motion()) {
+    if (animate) {
       e.replaceChildren(...(x.match(/\S+\s*/g) || []).map((w, i) => { const t = document.createElement('span'); t.className = 'w'; t.style.setProperty('--i', i); t.textContent = w; return t; }));
     } else e.textContent = x;
   }
-  if (!motion() || hush) film.told = 0;
+  if (!animate) film.told = 0;
   else if (news || was) film.told = performance.now() + e.children.length * 38 + 350;
 }
 /* what each power costs, over the board: the six standard powers, the cheapest first, each with the part of the power meter it
@@ -6921,10 +6945,10 @@ function buildStoryCosts() {
 }
 /* the mode dialog's Tutorial pane: where to start, and a tile per part */
 function renderStoryPane() {
-  const seen = G.settings.story;
-  setText(SD.syStart, seen === 0 ? 'Start the tutorial' : seen < STORY.length ? 'Go on with part ' + (seen + 1) : 'Play it again');
+  const next = storyResume();
+  setText(SD.syStart, next === 0 ? 'Start the tutorial' : next < 0 ? 'Play it again' : 'Go on with part ' + (next + 1));
   SD.syParts.replaceChildren(...STORY.map((p, i) => {
-    const b = document.createElement('button'), done = i < seen;
+    const b = document.createElement('button'), done = storySeen(i);
     b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'sy-p-' + p.id;
     for (const [cls, text] of [['tn', String(i + 1)], ['tt', p.name]]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; b.appendChild(e); }
     if (done) b.appendChild(svgUse('#i-tick', 'tk'));
@@ -6938,10 +6962,13 @@ function bindStory() {
   buildStoryCosts();
   SD.btnLearn.addEventListener('click', () => storyOpen(0));
   SD.btnLearnGuide.addEventListener('click', () => storyOpen(0));
-  SD.syStart.addEventListener('click', () => storyOpen(G.settings.story < STORY.length ? G.settings.story : 0));
+  SD.syStart.addEventListener('click', () => storyOpen(Math.max(0, storyResume())));
   SD.moStory.addEventListener('click', () => showPane('story'));
-  // the second click of a double click (detail 2) would go past words nobody has read: with motion it only brings them all
-  SD.syNext.addEventListener('click', (e) => { if (storyYours()) storyGo(); else if (motion() || e.detail < 2) storyTap(); });
+  // A double click on Next must not also press Show me when the player's turn begins.
+  SD.syNext.addEventListener('click', (e) => {
+    if (e.detail >= 2) return;
+    if (storyYours()) storyGo(); else storyTap();
+  });
   SD.syAgain.addEventListener('click', storyRetry);
   SD.syAuto.addEventListener('click', () => {
     TL.auto = !TL.auto;
@@ -6955,9 +6982,10 @@ function bindStory() {
   // A tap anywhere goes on, but on a control, and on anything where the move is the player's. Whose turn it is counts from
   // before the tap: the player's own last tap on the board mustn't end what it sets off.
   let mine = false;
-  const free = (e) => inStory() && !openDlg && !intro.on && !ui.promo && !e.target.closest('button:not(.sq),a,input,.powers,.scrim');
+  const free = (e) => inStory() && !openDlg && !intro.on && !ui.promo &&
+    (e.key === 'ArrowRight' || !e.target.closest('button:not(.sq),a,input,.powers,.scrim'));
   document.addEventListener('click', () => { mine = !inStory() || (storyYours() && !film.busy) || ui.pzWrong; }, true);
-  document.addEventListener('click', (e) => { if (!mine && free(e) && (motion() || e.detail < 2)) storyTap(); });
+  document.addEventListener('click', (e) => { if (!mine && free(e) && e.detail < 2) storyTap(); });
   document.addEventListener('keydown', (e) => {
     if (![' ', 'Enter', 'ArrowRight'].includes(e.key) || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !free(e) || (storyYours() && !film.busy)) return;
     if (e.defaultPrevented) return;
@@ -6977,7 +7005,7 @@ function bindStory() {
    film: el: the stage (null: none), els: its pieces by square, stands: all that stands on the board, path: the camera's way,
    busy: what plays right now, which a tap ends at once ({ timer, done, hush: the words wait for it }), told: when the words
    have all come. */
-const film = { el: null, els: new Map(), stands: new Set(), moves: [], jobs: [], extra: [], path: null, light: '', busy: null, told: 0, mid: 0, raf: 0, still: 0 };
+let film = { el: null, busy: null, told: 0 };
 const FK = 1.5; // the stage's board is drawn this much larger than the real one, so that it is sharp from close by
 const FLAT = [4, 4, 1, 0, 0, 0]; // the shot that matches the real board: the middle, whole, not tipped back
 const FOOT = .834; // where a piece stands in its square, as the sprites draw it
@@ -6991,7 +7019,7 @@ function bezAt(e, x) {
   for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (f(a, c, m) < x) lo = m; else hi = m; }
   return f(b, d, (lo + hi) / 2);
 }
-const filmable = () => motion() && !!D.play.animate && !matchMedia('(forced-colors:active)').matches;
+const filmable = () => motion() && !!D.play.animate && !colorsMq?.matches;
 const box = (c, up) => { const e = document.createElement('div'); e.className = c; if (up) up.appendChild(e); return e; };
 const cellOf = (sq) => { const d = sqToDisp(sq); return [d & 7, d >> 3]; };
 /* a shot is [x, y (in squares, from the board's top left corner), zoom, tilt, turn, how far under the board's own middle it is
@@ -7007,9 +7035,10 @@ function filmMeasure() {
   Object.assign(film, { w: r.width, u: r.width * FK / 8, x: r.left + r.width / 2, y: r.top + r.height / 2, mid: ((r.top + low) / 2 - r.top - r.height / 2) / r.width });
 }
 /* the stage with the pieces of `s`, seen as shot `v` */
-function filmOpen(s, v) {
+function filmOpen(s, v, center) {
   filmDrop();
   filmMeasure();
+  if (center) film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // the title spans both columns on a sideways phone
   const el = box('film'), shake = box('fl-shake', el), { w, u } = film, oy = film.y + film.mid * w;
   el.setAttribute('aria-hidden', 'true');
   const side = box('fl-side', shake), cam = box('fl-cam', shake);
@@ -7032,20 +7061,15 @@ function filmOpen(s, v) {
   }
   D.play.prepend(el);
   filmSet(s);
-  filmFrame(performance.now());
 }
-function filmDrop() {
-  if (film.busy) { clearTimeout(film.busy.timer); film.busy = null; }
-  cancelAnimationFrame(film.raf);
-  if (film.el) film.el.remove();
-  film.el = null;
-}
-/* fades out over the page */
-function filmFade() {
+function filmDrop(fade) {
   const el = film.el;
-  film.el = null;
-  filmDrop();
   if (!el) return;
+  if (film.busy) clearTimeout(film.busy.timer);
+  if (film.raf) cancelAnimationFrame(film.raf);
+  // Release the whole stage, including pieces and animations. The words belong to the page, not the stage.
+  film = { el: null, busy: null, told: film.told };
+  if (!fade) { el.remove(); return; }
   el.classList.add('out');
   setTimeout(() => el.remove(), 480);
 }
@@ -7063,13 +7087,12 @@ function filmSet(s) {
   }
   for (const j of film.jobs) j.cancel();
   film.jobs = [];
-  film.still = 0;
+  filmFrame(performance.now());
 }
 /* something that stands on the board and faces the camera: a piece, or a holder for a pillar of light, motes or splinters */
 function filmStand(cls) {
   const e = box(cls, film.pcs), o = { e, tip: box('fl-tip', e), x: 0, y: 0, z: null };
   film.stands.add(o);
-  film.still = 0;
   return o;
 }
 function filmPiece(p) {
@@ -7105,7 +7128,14 @@ function camGo(segs, drift) {
   for (const [ms, v, e] of segs) { const last = kf[kf.length - 1]; last[2] = e; kf.push([last[0] + ms, v]); }
   if (drift) { const last = kf[kf.length - 1]; kf.push([last[0] + 16000, driftOf(last[1])]); }
   film.path = { t: performance.now(), from: kf[0][1], segs: kf };
-  film.still = 0;
+  filmWake();
+}
+function filmWake() {
+  if (!film.raf) film.raf = requestAnimationFrame(filmTick);
+}
+function filmTick(now) {
+  film.raf = 0;
+  filmFrame(now);
 }
 /* the camera's eye in shot `v`: where a point of the board is seen (x, y), at what size, and how near (in squares) */
 function lens(v) {
@@ -7118,8 +7148,6 @@ function lens(v) {
 /* One picture: the board's plane as the camera sees it, then all that stands on it, each at its place and size on the screen,
    nearer ones in front. Nothing is written while the camera and the pieces stand still. */
 function filmFrame(now) {
-  if (!film.el) return;
-  film.raf = requestAnimationFrame(filmFrame);
   now = Math.max(now, performance.now() - 40);
   const { path, u } = film, end = path.segs.length ? path.segs[path.segs.length - 1][0] : 0;
   let on = now - path.t < end;
@@ -7129,8 +7157,7 @@ function filmFrame(now) {
     filmPut(m.o, ...wayAt(m.kf, now - m.t));
     on = true;
   }
-  if (!on && film.still > 1) return;
-  film.still = on ? 0 : film.still + 1;
+  if (on) filmWake();
   const v = camNow(now), see = lens(v);
   const css = 'translate(' + film.x.toFixed(2) + 'px,' + (film.y + v[5] * film.w).toFixed(2) + 'px) rotateX(' + v[3].toFixed(3) + 'deg) rotateZ(' + v[4].toFixed(3) + 'deg) scale(' + (v[2] / FK).toFixed(5) + ') translate(' + (-v[0] * u).toFixed(2) + 'px,' + (-v[1] * u).toFixed(2) + 'px)';
   film.cam.style.transform = css;
@@ -7192,7 +7219,7 @@ function filmPlay(todo, len) {
     if (f[f.length - 1][0] < len) f.push([len, f[f.length - 1][1]]);
     film.jobs.push(e.animate(f.map(([ms, v, z]) => Object.assign({}, v, { offset: Math.min(1, ms / len), easing: bezCss(z) })), { duration: len, fill: 'both' }));
   }
-  film.still = 0;
+  filmWake();
 }
 /* a piece's own pose, facing the camera: lifted off its square (in squares), leaning (degrees) */
 const pose = (h, r, o) => ({ transform: 'translateY(' + f1(-h * 100) + '%) rotate(' + f1(r || 0) + 'deg)', opacity: o === undefined ? 1 : o });
@@ -7381,8 +7408,9 @@ function filmAct(s, a, next, b, done) {
   filmPlay(todo, len);
   if (F.cam) camGo([[Math.max(500, hit * .92), shotOf(F.cam), 'io']], true);
   else camGo([[Math.max(700, hit), shotAt(...p2, 1.9, 60, 10), 'io']], true);
-  if (F.light) setTimeout((el) => { if (film.el === el) filmLight(F.light); }, hit, film.el);
+  const light = F.light && setTimeout((el) => { if (film.el === el) filmLight(F.light); }, hit, film.el);
   filmRun(len, true, () => {
+    clearTimeout(light);
     for (const o of film.els.values()) o.dark.style.opacity = '';
     filmSet(next);
     filmLight(F.light);
@@ -7457,9 +7485,8 @@ function titleShot() {
 function filmTitle() {
   renderStory(); // (the name and the words are there, so that the board can stand between them)
   filmMeasure();
-  film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // under the name, on a sideways phone too
   const s = E.newGame(), todo = [], v = shotOf(['e7', 1.75, 70, 16]);
-  filmOpen(s, v);
+  filmOpen(s, v, true);
   filmLight('gold');
   for (const [q, o] of film.els) {
     const [x, y] = cellOf(q), t = 350 + Math.hypot(x - 3, y - 7) * 190;
@@ -7513,7 +7540,7 @@ function filmBeat(fresh) {
   filmLight(b.light);
   if (flat) {
     camGo([...(fresh ? [[1500, v, 'out']] : []), [1500, FLAT, 'io']]);
-    filmRun(fresh ? 3000 : 1500, false, () => { filmFade(); filmOn(); });
+    filmRun(fresh ? 3000 : 1500, false, () => { filmDrop(true); filmOn(); });
   } else if (b.jolt) {
     // the shock: the camera is thrown at the king
     camGo([[260, v, 'in']], true);
@@ -7537,16 +7564,16 @@ function filmTake(s, a, b) {
   if (!film.el) { filmOpen(s, FLAT); filmLight(b.light || 'magic'); }
   filmAct(s, a, cur(), b, () => {
     if (!inStory()) return;
-    const x = storyBeat();
-    if (x.play && !x.say && !openDlg) { storyDo(); return; }
+    // White's reply goes through storyTurn too: it waits a second, and never starts behind a dialog or in a hidden tab.
     filmBeat();
     filmOn();
   });
 }
 window.addEventListener('resize', () => {
-  if (!film.el || !inStory()) return;
+  const stage = film.el;
+  if (!stage) return;
   filmEnd();
-  if (!film.el || !inStory()) return;
+  if (film.el !== stage) return; // the card opened the war, the last Cannon opened the title, or the board took over
   if (storyBeat().title) { filmTitle(); return; }
   const v = camNow(), light = film.light;
   filmOpen(cur(), v);
@@ -9399,7 +9426,8 @@ function closeDialog(noRestore) {
   openDlg = null;
   confirmFn = null;
   clockPause();
-  if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
+  if (!noRestore && inStory() && !SD.syEnd.hidden) SD.syPlay.focus({ preventScroll: true });
+  else if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
   dlgReturn = null;
   queueMicrotask(syncBack); // not at once: another may open next (a question first), and then takes this one's step over
 }
@@ -9857,7 +9885,17 @@ function bindEvents() {
       else if (ui.tip) { e.preventDefault(); dropTip(); render({ keepOrient: true }); }
     }
   });
-  if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));
+  const motionChanged = () => {
+    if (inStory() && !filmable()) {
+      // The move is already on the board. Drop only the decoration, keeping the beat and any pending reply.
+      filmDrop();
+      if (TL.asked) storyStop1();
+      if (TL.show) storyPose(2);
+    }
+    render({ keepOrient: true });
+    if (inStory()) { storyAim(); storyTurn(); }
+  };
+  for (const media of [mq, colorsMq]) media?.addEventListener?.('change', motionChanged);
   D.btnTheme.addEventListener('click', toggleTheme);
   // the viewer may switch theme at any time: keep the button's label and icon in step
   new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -9941,14 +9979,14 @@ function start(data) {
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
     // just reloading another tab must never replace the shared save.
-    const hot = data && Array.isArray(data.history) && data.history.length;
+    const hot = data && Array.isArray(data.history) && (data.history.length || data.mode === 'story');
     const own = !hot && readSaved('sessionStorage');
     if (!hot && !own) try { first = storyFirst(); } catch (x) { /* storage unavailable */ }
     const old = own || readSaved('localStorage');
     restore(hot ? data : first && old ? { settings: old.settings } : old); // (the tutorial after a friend's game: not back into it)
     if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
-    ui.focus = ui.orient === 'w' ? 12 : 52;
+    if (!inStory()) ui.focus = ui.orient === 'w' ? 12 : 52;
     render({});
   } catch (x) {
     // a saved game this version cannot show (e.g. from an older page): start a fresh one, keep the settings

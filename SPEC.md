@@ -654,7 +654,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     White moves first. Someone who was taken in on their first visit meets the Easy bot, anyone else the level they chose last.
   - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept, first, auto }` (the part, the save of the
     game to come back to, whether it started by itself, and Auto); a reload, or the next visit after closing the page halfway,
-    starts the part again. `settings.story` counts the parts seen (0 to 10). It earns no achievement in the desktop version.
+    starts the part again. `settings.story` counts the parts seen (0 to 10). When the player finishes parts out of order,
+    `settings.storyParts` lists their ids, so only those tiles are ticked and the pane offers the first unseen part.
+    A count on its own means the first that many parts, as in earlier saves. The tutorial earns no desktop achievement.
 - After that first visit the page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
