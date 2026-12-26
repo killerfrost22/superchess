@@ -276,8 +276,8 @@ puzzles never use it.
   last action blew up (the side to move's), which `decode` accepts only in an Atomic game. The bot plays the blasts out: a
   blown-up king ends a search line, a side that can blow up the other king at a quiescence node has won, and such
   captures are searched first.
-- Page: " · Atomic" in the header summary; with a piece selected, pointing at or focusing one of its normal captures
-  frames every piece the blast would take, and the capture square's name says it ("blast takes 2 of theirs and 1 of
+- Page: " · Atomic" in the header summary; with a piece selected, pointing at or focusing one of its normal captures (or
+  a finger held on it) frames every piece the blast would take, and the capture square's name says it ("blast takes 2 of theirs and 1 of
   yours", "blows up the black king"); an orange blast as the capturing piece lands; the result "King blown up — White
   wins" with "White blew up the black king" under it (unless the line under it names the move); Solve's reasons. The
   guide's "Game modes" block has an item on it.

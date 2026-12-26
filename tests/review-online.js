@@ -38,6 +38,8 @@ function pageMock() {
   const ID = 'd' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
   const T = window.__T = { id: ID, handlerErrors: [] };
   const call = (m) => window.__hub(Object.assign({ id: ID }, m));
+  const hello = () => (window.__hub ? call({ t: 'hello' }) : setTimeout(hello, 0)); // a new document: the tab's last one is gone
+  hello();
   const fail = (e) => Object.assign(new Error((e && (e.message || e.code)) || 'error'), { code: e && e.code });
   const req = (m) => call(m).then((r) => { if (r && r.err) throw fail(r.err); return r ? r.val : undefined; });
   const freeze = (x) => { if (x && typeof x === 'object') { Object.freeze(x); for (const k of Object.keys(x)) freeze(x[k]); } return x; };
@@ -144,7 +146,9 @@ class Hub {
   setup(page, tag, cfg) {
     this.tags.set(page, tag);
     this.cfgs.set(page, Object.assign({}, DEFAULT_CFG, { user: tag.replace(/\d+$/, '') }, cfg || {}));
-    page.on('framenavigated', (f) => { if (f === page.mainFrame()) this.dropPage(page); });
+    // away from the game. A reload says hello instead (see handle): a dialog's step in the tab's history navigates too, in
+    // the same document
+    page.on('framenavigated', (f) => { if (f === page.mainFrame() && f.url() === 'about:blank') this.dropPage(page); });
     page.on('close', () => this.dropPage(page));
   }
   cfg(page, patch) { const c = this.cfgs.get(page); if (patch) Object.assign(c, patch); return c; }
@@ -192,6 +196,7 @@ class Hub {
   async handle(page, m) {
     const c = this.cfgs.get(page);
     if (!c || this.dead.has(m.id)) return m.t === 'poll' ? [] : { err: { code: 'unavailable', message: 'gone' } };
+    if (m.t === 'hello') { for (const o of this.liveIds(page)) if (o.id !== m.id) this.drop(o); return undefined; }
     let r = this.recs.get(m.id);
     if (!r) { r = { id: m.id, page, queue: [], subs: new Map(), inRoom: false }; this.recs.set(m.id, r); }
     const tag = this.tags.get(page);

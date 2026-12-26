@@ -187,6 +187,27 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
+  await step('On a phone, Start game stays on screen under the long list of options', async () => {
+    const { ctx, page } = await open(browser, { viewport: { width: 390, height: 700 } });
+    const inView = (id) => page.evaluate((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
+    }, id);
+    await page.click('#btn-mode');
+    await page.click('#mo-bot');
+    check('the bot pane\'s Start game shows without scrolling the dialog', await inView('start-bot'));
+    await page.click('#mo-local');
+    check('the two-player pane\'s Start game too', await inView('start-local'));
+    await page.click('#mo-bot');
+    await page.focus('#opt-atomic');
+    check('a switch focused from the keyboard is not under the Start game row', await page.evaluate(() => {
+      const a = document.getElementById('opt-atomic').getBoundingClientRect(), b = document.querySelector('#pane-bot > .dlg-actions').getBoundingClientRect();
+      return a.bottom <= b.top;
+    }));
+    await page.keyboard.press('Escape');
+    await ctx.close();
+  });
+
   await step('Options are remembered, applied to the new game and summed up in the header; New game and Play again keep them', async () => {
     const { ctx, page } = await open(browser, { fake: true, tag: 'apply' });
     await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
@@ -394,7 +415,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       ['the resign confirm', async () => { await page.click('#btn-resign'); }, 30000],
       ['the new-game confirm', async () => { await page.click('#btn-new'); }, 30000],
       ['the mode dialog', async () => { await page.click('#btn-mode'); }, 30000],
-      // Credits plays the opening titles again; they end by themselves after 19 s
+      // Credits plays the opening titles; they end by themselves after 19 s
       ['the opening titles', async () => { await page.click('#btn-credits'); }, 15000]
     ]) {
       const before = await clockOf(page, 'w');
@@ -710,6 +731,25 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await page.focus('#sq-e5');
     check('focusing the capture marks the same squares', JSON.stringify(await blastMarks(page)) === JSON.stringify(['d6', 'e5', 'f3', 'f6']), await blastMarks(page));
     await page.screenshot({ path: path.join(SHOTS, 'modes-atomic-preview.png') });
+    // a finger has no pointer to aim with: held still on the capture, it marks the same squares, and lifting it plays nothing
+    await page.evaluate(() => document.activeElement.blur());
+    const finger = (types) => page.evaluate((types) => {
+      const el = document.getElementById('sq-e5'), r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      for (const t of types) {
+        const o = { bubbles: t !== 'pointerleave', cancelable: true, pointerType: 'touch', pointerId: 9, isPrimary: true, button: 0, clientX: x, clientY: y };
+        if (t === 'click') el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+        else (t === 'pointerleave' ? document.getElementById('hit') : el).dispatchEvent(new PointerEvent(t, o));
+      }
+    }, types);
+    const before = (await states(page)).length;
+    await finger(['pointerover', 'pointerdown']);
+    await page.waitForTimeout(700);
+    check('a finger held on the capture marks every piece its blast would take', JSON.stringify(await blastMarks(page)) === JSON.stringify(['d6', 'e5', 'f3', 'f6']), await blastMarks(page));
+    await finger(['pointerup', 'click', 'pointerleave']);
+    await page.waitForTimeout(150);
+    check('…and lifting it plays nothing, the knight still selected', (await states(page)).length === before &&
+      (await page.getAttribute('#sq-f3', 'aria-label')).endsWith('selected') && (await blastMarks(page)).length === 0,
+      { n: (await states(page)).length, before, f3: await page.getAttribute('#sq-f3', 'aria-label'), marks: await blastMarks(page) });
     await page.click('#sq-e5');
     const after = (await states(page)).pop();
     check('the capture blows them all up', E.toFEN(after) === 'k7/8/4p3/8/3P4/8/8/7K b - - 0 1', E.toFEN(after));

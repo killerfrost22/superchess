@@ -24,8 +24,8 @@ knocked over, where it then lies on its side. With reduced motion turned on in y
 The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
 back to dark; the page remembers your choice.
 
-A new tab opens on short titles: the studio, references, acknowledgements and the game's title. Any key, click or tap
-skips them, and **Credits** at the bottom of the page shows them again.
+The page opens straight on the board. **Credits** at the bottom of the page plays the opening titles: the studio,
+references, acknowledgements and the game's title. Any key, click or tap ends them.
 
 ## Rules in short
 
@@ -63,7 +63,7 @@ They combine freely.
 - **Atomic**: a capture by a normal move explodes, blowing the captured piece, the piece that took it and every piece but
   a pawn on the squares around off the board, kings too. Blow up the other king to win; a king never captures, and you may
   never blow up your own. Powers capture as usual, without a blast. While the two kings touch, neither is in check.
-  Pointing at a capture shows what its blast would take.
+  Pointing at a capture, or pressing and holding it on a phone, shows what its blast would take.
 - **Clocks**: 3+2, 5+3 or 10+5 (minutes each, plus seconds added after every action). Run out of time and you lose,
   unless your opponent has only its king (outside King of the hill). Online, if your friend leaves with their time run
   out, you can claim the win.

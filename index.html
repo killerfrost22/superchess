@@ -5,6 +5,7 @@
 <title>Power Chess</title>
 <meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#140a0d" id="theme-color">
 <meta name="description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Power Chess">
@@ -89,7 +90,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 #mode-label{overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- layout ---------- */
-.play{--bw:min(100%,max(300px,calc(100svh - 282px)));display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "status" "card" "log";gap:14px;padding:12px clamp(10px,2.6vw,24px) 30px;max-width:1340px;margin:0 auto}
+/* stacked, the board gives up height so that the status line under your panel stays on the first screen too */
+.play{--bw:min(100%,max(300px,calc(100svh - 360px)));display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "status" "card" "log";gap:14px;padding:12px clamp(10px,2.6vw,24px) 30px;max-width:1340px;margin:0 auto}
 .board-col{grid-area:board;display:flex;flex-direction:column;gap:8px}
 .status{grid-area:status}
 .powers{grid-area:card}
@@ -185,7 +187,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .frame{--fp:clamp(20px,5%,30px);position:relative;padding:var(--fp);border-radius:20px;background:radial-gradient(110% 70% at 18% 0%,rgb(255 200 210 / .13),transparent 62%),var(--velvet),radial-gradient(150% 120% at 50% 35%,var(--crimson-hi) 0%,var(--crimson) 48%,var(--crimson-lo) 100%);box-shadow:inset 0 0 0 1px rgb(241 218 149 / .3),inset 0 2px 0 rgb(255 255 255 / .1),inset 0 -12px 26px rgb(0 0 0 / .28),0 26px 52px -26px light-dark(rgb(90 10 25 / .6),rgb(0 0 0 / .85)),0 2px 8px light-dark(rgb(90 10 25 / .22),rgb(0 0 0 / .5))}
 .frame::before{content:"";position:absolute;inset:7px;border-radius:14px;border:1px solid rgb(236 211 148 / .22);pointer-events:none}
 .bevel{position:relative;padding:3px;border-radius:5px;background:linear-gradient(135deg,#f4de9c 0%,#c9a24a 26%,#9a7226 50%,#dcbb66 74%,#9c7428 100%);box-shadow:0 0 0 1px rgb(40 4 10 / .75),0 10px 20px -8px rgb(0 0 0 / .55)}
-.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:2px;box-shadow:0 0 0 1px rgb(70 36 12 / .6);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.board{position:relative;width:100%;aspect-ratio:1/1;border-radius:2px;box-shadow:0 0 0 1px rgb(70 36 12 / .6);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 .files,.ranks{position:absolute;display:grid;pointer-events:none;color:var(--label);font:700 13px/1 var(--sans);font-variant-numeric:lining-nums;text-shadow:0 1px 0 rgb(0 0 0 / .5);user-select:none}
 .files{left:calc(var(--fp) + 3px);right:calc(var(--fp) + 3px);bottom:0;height:var(--fp);grid-template-columns:repeat(8,1fr);place-items:center}
 .ranks{top:calc(var(--fp) + 3px);bottom:calc(var(--fp) + 3px);left:0;width:var(--fp);grid-template-rows:repeat(8,1fr);place-items:center}
@@ -225,14 +227,17 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .sq::after{content:"";position:absolute;pointer-events:none}
 .sq.mv::after{left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:rgb(40 22 10 / .6)}
 .sq.on-d.mv::after{background:rgb(255 242 214 / .7)}
-.sq.cap::after{inset:0;background:radial-gradient(circle,transparent 0 63%,rgb(50 28 14 / .36) 64%)}
+/* capture ring: dark on ivory; on walnut cream with dark edges, so that it also reads on a last-move tint */
+.sq.cap::after{inset:0;background:radial-gradient(closest-side,transparent 80%,rgb(40 22 10 / .62) 82% 97%,transparent 99%)}
+.sq.on-d.cap::after{background:radial-gradient(closest-side,transparent 75%,rgb(20 8 2 / .8) 76.5% 81%,rgb(255 244 220 / .88) 83% 95%,rgb(20 8 2 / .8) 96.5% 99%,transparent)}
 .sq.pt::after{left:50%;top:50%;width:32%;height:32%;margin:-16% 0 0 -16%;border-radius:50%;background:var(--pw);box-shadow:0 0 0 3px rgb(255 255 255 / .6),0 0 0 5px rgb(3 39 43 / .25),0 0 14px 3px var(--pw-glow);animation:ptPulse 1.5s ease-in-out infinite}
 .sq.pt.pto::after{left:5%;top:5%;width:90%;height:90%;margin:0;background:transparent;border:3px solid var(--pw);box-shadow:0 0 0 2px rgb(3 39 43 / .35),inset 0 0 0 2px rgb(255 255 255 / .5),inset 0 0 14px var(--pw-glow),0 0 14px var(--pw-glow)}
 @keyframes ptPulse{50%{box-shadow:0 0 0 3px rgb(255 255 255 / .6),0 0 0 5px rgb(3 39 43 / .25),0 0 24px 7px var(--pw-glow)}}
 @media (hover:hover){
   .sq.mv:hover::after{width:40%;height:40%;margin:-20% 0 0 -20%;background:rgb(40 22 10 / .72)}
   .sq.on-d.mv:hover::after{background:rgb(255 242 214 / .85)}
-  .sq.cap:hover::after{background:radial-gradient(circle,transparent 0 58%,rgb(50 28 14 / .5) 59%)}
+  .sq.cap:hover::after{background:radial-gradient(closest-side,transparent 74%,rgb(40 22 10 / .74) 76% 97%,transparent 99%)}
+  .sq.on-d.cap:hover::after{background:radial-gradient(closest-side,transparent 69%,rgb(20 8 2 / .8) 70.5% 75%,rgb(255 244 220 / .95) 77% 95%,rgb(20 8 2 / .8) 96.5% 99%,transparent)}
   .sq.own:hover{box-shadow:inset 0 0 0 3px rgb(255 240 200 / .55)}
 }
 .board.locked .sq{cursor:default}
@@ -562,19 +567,24 @@ fieldset.seg .sw-d{margin-top:6px}
 .conn{display:grid;gap:4px}
 .conn .note b{font-weight:700;color:var(--ink)}
 .dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+/* a long dialog (the game options, the draft) keeps its Start game / Ready row at the bottom of the screen while it scrolls */
+.pane>.dlg-actions,#dlg-draft .dlg-actions{position:sticky;bottom:-22px;z-index:1;margin-bottom:-22px;padding:12px 0 22px;background:var(--card);box-shadow:0 -12px 12px -8px var(--card)} /* -22px: the dialog's padding, which it covers */
+.dialog{scroll-padding-bottom:84px} /* what the keyboard focuses scrolls into view above that row */
 .dlg-actions.quit{justify-content:flex-start;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .dialog.small p{color:var(--ink-2);margin:8px 0 20px}
-/* puzzles (MODES.md G): the pane's numbered tiles (a solved one has a tick, the current one a ring) and the puzzle's
+/* puzzles (MODES.md G): the pane's tiles, each a number and a name (a solved one has a tick, the current one a ring), and the puzzle's
    buttons on their own row of the status line */
 .pz-progress{font-weight:700}
 .pz-groups{display:grid;gap:16px}
 .pz-group{display:grid;gap:8px}
 .pz-group h3{font:700 17px/1.2 var(--sans)}
-.pz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
+.pz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .pz-tiles:empty{display:none}
-.pz-tile{position:relative;display:grid;place-items:center;min-height:48px;padding:0;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card-2);font:700 17px/1 var(--sans);font-variant-numeric:lining-nums;cursor:pointer}
+.pz-tile{position:relative;display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 8px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card-2);text-align:left;cursor:pointer}
+.pz-tile .tn{flex:none;min-width:1.2em;text-align:center;font:700 17px/1 var(--sans);font-variant-numeric:lining-nums}
+.pz-tile .tt{flex:1;font-size:14px;font-weight:500;line-height:1.2;overflow-wrap:break-word}
 .pz-tile:hover{border-color:var(--brass)}
-.pz-tile.done{background:light-dark(#fff1cf,#3a2a12);border-color:var(--brass-ink)}
+.pz-tile.done{padding-right:21px;background:light-dark(#fff1cf,#3a2a12);border-color:var(--brass-ink)}
 .pz-tile .tk{position:absolute;top:3px;right:3px;width:16px;height:16px;color:var(--brass-ink)}
 .pz-tile[aria-current=true]{border-color:var(--crimson-ink);box-shadow:inset 0 0 0 2px var(--crimson-ink)}
 .pz-fresh{display:grid;justify-items:start;gap:6px}
@@ -640,17 +650,25 @@ fieldset.seg .sw-d{margin-top:6px}
 }
 /* Phones up to 700px tall: the reason beside the action has room for one short sentence */
 @media (max-width:440px) and (max-height:700px){.pp-why .earn{display:none}}
-/* Short upright phones, as with the browser's bars showing: less room above the board, so a selected piece's action
-   still fits under it. */
-@media (max-width:440px) and (max-height:570px){
+/* Stacked, but for phones over 780px tall, which have the room: a slimmer header, panels and status line, so the turn, the
+   other side's last move and Hint are on the first screen under a board as large as before, and so is a selected piece's
+   action. The three queries leave out the short landscape screens below. */
+@media (max-width:440px) and (max-height:780px), (min-width:441px) and (max-width:559px), (min-width:560px) and (max-width:959px) and (min-height:541px){
   claude-header{padding-block:4px;row-gap:4px}
-  .play{padding-top:6px}
+  .play{--bw:min(100%,max(300px,calc(100svh - 284px)));padding-top:4px}
+  .play:not(.pick) .status{margin-top:-8px}
   .board-col{gap:4px}
   .panel{min-height:44px;padding-block:2px}
   .panel .av{width:34px;height:34px}
   .panel .av svg{width:29px;height:29px}
   .who{gap:0}
   .nm{line-height:1.2}
+  .status{gap:8px;min-height:54px;padding:5px 10px}
+  .st-ic{width:32px;height:32px;border-radius:10px}
+  .st-ic svg{width:27px;height:27px}
+  .st-text{line-height:1.2}
+  .st-msg{font-size:17px}
+  .st-sub{font-size:14px}
 }
 /* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
@@ -696,7 +714,7 @@ fieldset.seg .sw-d{margin-top:6px}
   /* check: Mark where the browser knows that system colour, else the first box-shadow (CanvasText) stays */
   .bg i.chk::after{background:none;box-shadow:inset 0 0 0 5px CanvasText,inset 0 0 0 7px Canvas;box-shadow:inset 0 0 0 5px Mark,inset 0 0 0 7px CanvasText}
   .sq.mv::after,.sq.on-d.mv::after,.sq.mv:hover::after,.sq.on-d.mv:hover::after{background:Highlight;box-shadow:0 0 0 2px Canvas}
-  .sq.cap::after,.sq.cap:hover::after{background:none;border-radius:50%;box-shadow:inset 0 0 0 4px Highlight,inset 0 0 0 6px Canvas}
+  .sq.cap::after,.sq.on-d.cap::after,.sq.cap:hover::after,.sq.on-d.cap:hover::after{background:none;border-radius:50%;box-shadow:inset 0 0 0 4px Highlight,inset 0 0 0 6px Canvas}
   .sq.pt::after{border-radius:0;transform:rotate(45deg);background:LinkText;box-shadow:0 0 0 2px Canvas}
   .sq.pt.pto::after{transform:none;background:none;border:4px dashed LinkText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
   /* Solve's arrow in the colours of what it shows: a normal move like the move dots, a power like the power targets */
@@ -731,11 +749,12 @@ fieldset.seg .sw-d{margin-top:6px}
 <script>
 /* The player's theme choice (theme button, SPEC §3), applied before the first paint so a saved light theme never flashes dark. */
 { try { const t = localStorage.getItem('powerchess.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.scheme = t; } catch (e) { /* storage unavailable: the viewer's theme, else dark */ } }
-/* The opening titles (SPEC §3) play once in each new tab, from its first paint: the mark in sessionStorage sends a reload
-   straight to the board. It is only read here and set as they start: written this early in a load (by a test's init script,
-   on CI's Linux runners), it made Chromium drop the tab's later sessionStorage writes. Without sessionStorage, or with the
-   query intro=off (the desktop app's --no-intro), they don't play. */
-{ try { if (new URLSearchParams(location.search).get('intro') !== 'off' && !sessionStorage.getItem('powerchess.intro')) document.documentElement.dataset.intro = ''; } catch (e) { /* storage unavailable: no titles */ } }
+/* The page opens on the board, and Credits in the footer plays the opening titles (SPEC §3). Only the desktop version
+   (?shell=desktop over file://) also opens on them, from its first paint: the mark in sessionStorage sends a reload
+   straight to the board. It is only read here and set as they start: written this early in a load (by a test's init
+   script, on CI's Linux runners), it made Chromium drop the tab's later sessionStorage writes. Without sessionStorage, or
+   with the query intro=off (the app's --no-intro), they don't play. */
+{ try { const q = new URLSearchParams(location.search); if (location.protocol === 'file:' && q.get('shell') === 'desktop' && q.get('intro') !== 'off' && !sessionStorage.getItem('powerchess.intro')) document.documentElement.dataset.intro = ''; } catch (e) { /* storage unavailable: no titles */ } }
 </script>
 </head>
 <body>
@@ -954,7 +973,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
-            <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture to see what its blast would take.</li>
+            <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture, or on a touchscreen press and hold it, to see what its blast would take.</li>
             <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
@@ -1041,6 +1060,13 @@ fieldset.seg .sw-d{margin-top:6px}
         <label class="field"><span>Your name</span><input id="opt-name" type="text" maxlength="24" autocomplete="nickname" placeholder="For example, Ada"></label>
         <div class="on-grid">
           <div class="on-box">
+            <h3>Join a game</h3>
+            <label class="field"><span>Code from your friend</span><input id="opt-code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-describedby="on-err"></label>
+            <button class="btn" id="on-join" type="button">Join</button>
+            <p class="note" id="on-wait" role="status"></p>
+            <p class="err" id="on-err" role="alert"></p>
+          </div>
+          <div class="on-box">
             <h3>Create a game</h3>
             <fieldset class="seg"><legend>Play as</legend><div class="seg-row">
               <label><input type="radio" name="hostside" value="w" checked><span>White</span></label>
@@ -1048,14 +1074,7 @@ fieldset.seg .sw-d{margin-top:6px}
             </div></fieldset>
             <button class="btn primary" id="on-create" type="button">Create game</button>
           </div>
-          <div class="on-box">
-            <h3>Join a game</h3>
-            <label class="field"><span>Code from your friend</span><input id="opt-code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-describedby="on-err"></label>
-            <button class="btn" id="on-join" type="button">Join</button>
-          </div>
         </div>
-        <p class="note" id="on-wait" role="status"></p>
-        <p class="err" id="on-err" role="alert"></p>
       </div>
       <div id="on-live" class="pane" style="border:0;padding:0" hidden>
         <p class="code-big"><span class="vh">Game code </span><span id="on-code">KXQM</span></p>
@@ -5118,6 +5137,7 @@ function openPromo(acts) {
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
   if (first) first.focus();
+  syncBack();
 }
 /* the open picker sits by its square, wherever the board's orientation puts that square */
 function placePromo() {
@@ -5137,6 +5157,7 @@ function closePromo(silent) {
   D.promoRow.replaceChildren();
   clockPause();
   if (!silent) focusSquare(ui.focus);
+  queueMicrotask(syncBack);
 }
 function undoTarget() {
   if (S.length < 2 || G.clock) return 0; // no Undo in a timed game
@@ -6059,17 +6080,26 @@ function renderPuzzleBar() {
   PD.pzRetry.disabled = S.length < 2;
   PD.pzNext.classList.toggle('primary', over);
 }
+/* a tile's name: the title, without the "Mate in 1:" that its group's heading already says ("Harder" and "Your puzzles"
+   mix lengths, so theirs keep it) */
+function pzTileName(p) {
+  return /^w\d-/.test(p.id) ? cap1(p.title.replace(/^(Mate|Win) in \d+: /, '')) : p.title;
+}
 function pzTile(p, k, store) {
   const b = document.createElement('button'), done = store.solved.includes(p.id);
   b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'pz-t-' + p.id;
-  b.textContent = String(k);
+  for (const [cls, text] of [['tn', String(k)], ['tt', pzTileName(p)]]) {
+    const e = document.createElement('span');
+    e.className = cls; e.textContent = text;
+    b.appendChild(e);
+  }
   if (done) b.appendChild(svgUse('#i-tick', 'tk'));
   b.setAttribute('aria-label', pzGroupOf(p.id).name + ', puzzle ' + k + ': ' + p.title + (done ? ', solved' : ''));
   if (G.mode === 'puzzle' && PZ && PZ.p.id === p.id) b.setAttribute('aria-current', 'true');
   b.addEventListener('click', () => replaceFromMenu(b, () => { leaveOnline(); closeDialog(); pzStart(p); }, 'Start puzzle'));
   return b;
 }
-/* the mode dialog's Puzzles pane: progress, a numbered tile per puzzle by group, and Fresh puzzle */
+/* the mode dialog's Puzzles pane: progress, a tile per puzzle by group, and Fresh puzzle */
 function renderPuzzlePane() {
   const store = pzStore(), had = document.activeElement && document.activeElement.id;
   setText(PD.pzProgress, PUZZLES.filter((p) => store.solved.includes(p.id)).length + ' of ' + PUZZLES.length + ' solved');
@@ -7974,6 +8004,7 @@ function openDialog(scrim, focusEl) {
   clockPause();
   const f = focusEl || focusables(scrim)[0];
   if (f) f.focus();
+  syncBack();
 }
 function closeDialog(noRestore) {
   if (!openDlg) return;
@@ -7984,7 +8015,34 @@ function closeDialog(noRestore) {
   clockPause();
   if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
   dlgReturn = null;
+  queueMicrotask(syncBack); // not at once: another may open next (a question first), and then takes this one's step over
 }
+/* Back (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the board,
+   as Esc does, and leaves the page only when nothing does. Browsers go back through a tab's history, so one step is added to
+   it as a dialog, the promotion picker or the opening titles come up, and taken out again when they close another way. */
+let backing = false; // our own history.back() is on its way
+const overBoard = () => !!(openDlg || ui.promo || intro.on);
+const onStep = () => !!(history.state && history.state.over);
+function syncBack() {
+  if (DESKTOP || backing || overBoard() === onStep()) return; // (the desktop app has no Back)
+  if (onStep()) { backing = true; history.back(); return; }
+  // Browsers pass over a step that was added before the player touched the page (an invite link's dialog): wait for a tap
+  const act = navigator.userActivation;
+  if (act && !act.hasBeenActive) { window.addEventListener('click', syncBack, { once: true }); return; }
+  try {
+    history.scrollRestoration = 'manual'; // closing it must not scroll the page to where it was as it opened
+    history.pushState({ over: true }, '');
+  } catch (x) { /* not allowed here: Back leaves the page */ }
+}
+window.addEventListener('popstate', () => {
+  const ours = backing;
+  backing = false;
+  if (!onStep()) {
+    try { history.scrollRestoration = 'auto'; } catch (x) { /* ignore */ }
+    if (!ours) { if (intro.on) endIntro(); else if (openDlg) closeDialog(); else closePromo(); }
+  }
+  syncBack(); // Forward to a step with nothing to show goes back again
+});
 function askConfirm(title, text, okLabel, fn) {
   D.dcTitle.textContent = title;
   D.dcText.textContent = text;
@@ -8026,7 +8084,10 @@ function showPane(which) {
   if (which === 'online') { connectAll(); renderOnlinePane(); }
 }
 function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
-/* the online form's error line, under both boxes: brought into view, since the Create box with its game options is tall */
+/* the online form's "Connecting…" and error lines sit under the button they answer: Join, or Create game once it is pressed
+   (its box, with the game options, is tall, so a line under the other button would be off the screen) */
+function answerUnder(btn) { if (D.onErr.parentNode !== btn.parentNode) btn.after(D.onWait, D.onErr); }
+/* the error line, brought into view */
 function onlineErr(text) {
   D.onErr.textContent = text;
   if (text && openDlg === D.dlgMode && panes === 'online' && !D.onForm.hidden) D.onErr.scrollIntoView({ block: 'nearest' });
@@ -8078,6 +8139,7 @@ function openModeDialog() {
   for (const r of document.querySelectorAll('input[name=clock]')) r.checked = r.value === set.clock;
   D.optName.value = set.name || '';
   D.onErr.textContent = '';
+  answerUnder(D.onJoin);
   showPane(G.mode);
   openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : D.moOnline);
 }
@@ -8096,6 +8158,9 @@ function renderTheme() {
   D.btnTheme.title = label;
   D.btnTheme.setAttribute('aria-label', label);
   D.themeIc.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+  // a phone's browser bar takes the page's ground colour (--ground), in the theme it shows
+  const tc = document.getElementById('theme-color');
+  if (tc) tc.content = dark ? '#140a0d' : '#fbf7f2';
 }
 function toggleTheme() {
   const want = shownTheme() === 'dark' ? 'light' : 'dark';
@@ -8185,6 +8250,34 @@ function bindEvents() {
   D.hit.addEventListener('focusin', aimAt);
   D.hit.addEventListener('pointerleave', () => setAim(-1));
   D.hit.addEventListener('focusout', (e) => { if (!e.relatedTarget || !D.hit.contains(e.relatedTarget)) setAim(-1); });
+  /* A finger has no pointer to aim with: on a touchscreen the mark shows while the finger is down, and a finger held still
+     on a capture (Atomic) or a Pierce, Vault or Rampage target for HOLD_MS is looking, not playing: lifting it plays nothing.
+     A tap plays as before. */
+  const HOLD_MS = 450;
+  let hold = null, held = false;
+  const dropHold = () => { if (hold) clearTimeout(hold.timer); hold = null; };
+  D.hit.addEventListener('pointerdown', (e) => {
+    dropHold();
+    held = false; // a new press: its click is a tap's
+    const b = e.target.closest('.sq');
+    if (e.pointerType !== 'touch' || !b || !(ui.tgt || blastMap.size)) return;
+    const sq = Number(b.dataset.sq);
+    hold = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+      hold = null;
+      setAim(sq); // pointerover already did, unless the board changed under the finger
+      if (blastSqs() || screenSq() >= 0) held = true;
+    }, HOLD_MS) };
+  });
+  D.hit.addEventListener('pointermove', (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) dropHold(); });
+  D.hit.addEventListener('pointercancel', dropHold);
+  D.hit.addEventListener('pointerup', dropHold);
+  // the click that lifting the held finger makes (if the browser makes one) plays nothing; the next press starts afresh
+  D.hit.addEventListener('click', (e) => {
+    if (!held) return;
+    held = false;
+    if (e.detail > 0) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  D.hit.addEventListener('contextmenu', (e) => { if (held || hold) e.preventDefault(); });
   D.promo.addEventListener('click', (e) => { if (e.target === D.promo) closePromo(); });
   D.btnUse.addEventListener('click', startTargeting);
   D.btnCancel.addEventListener('click', cancelTargeting);
@@ -8282,10 +8375,11 @@ function bindEvents() {
       el.value = v;
       try { el.setSelectionRange(pos, pos); } catch (x) { /* not focused */ }
     }
+    answerUnder(D.onJoin);
     D.onErr.textContent = codeProblem(v); // just under the field being typed in (and scrolling would move its caret)
   });
   D.optCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); D.onJoin.click(); } });
-  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => whenOnline(() => {
+  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => { answerUnder(D.onCreate); whenOnline(() => {
     const set = G.settings;
     set.name = cleanName(D.optName.value);
     set.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
@@ -8299,9 +8393,10 @@ function bindEvents() {
     set.check3 = D.optCheck3.checked;
     set.atomic = D.optAtomic.checked;
     createOnline(set.hostSide);
-  })));
+  }); }));
   D.onJoin.addEventListener('click', () => {
     const code = normCode(D.optCode.value);
+    answerUnder(D.onJoin);
     if (D.optCode.value !== code) D.optCode.value = code;
     const bad = codeProblem(code);
     if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
@@ -8373,6 +8468,7 @@ function playIntro(back) {
   for (const el of document.body.children) if (el !== D.intro) el.inert = true;
   D.introSkip.focus();
   nextSlide();
+  syncBack();
 }
 function nextSlide() {
   const slides = D.intro.querySelectorAll('.it-slide');
@@ -8396,6 +8492,7 @@ function endIntro() {
   const f = openDlg ? focusables(openDlg)[0] : intro.back;
   if (f) f.focus();
   else D.introSkip.blur();
+  queueMicrotask(syncBack);
 }
 const introKey = (e) => !/^(Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn|F\d+)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey;
 D.intro.addEventListener('click', endIntro);
@@ -8464,6 +8561,8 @@ function start(data) {
   tickTimer = setInterval(tick, 1000);
   maybeBot();
   openInvite();
+  // a reload with a dialog open starts without it, but still on its step of the tab's history
+  if (document.readyState === 'complete') syncBack(); else window.addEventListener('load', syncBack, { once: true });
 }
 // A dynamically inserted sheet doesn't block parsing, first paint or play with fallback fonts.
 const fonts = document.createElement('link');

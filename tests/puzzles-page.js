@@ -122,9 +122,13 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     check('groups "Win in 1", "Win in 2", "Harder" and "Your puzzles"', heads.join('|') === 'Win in 1|Win in 2|Harder|Your puzzles', heads);
     const counts = await page.evaluate(() => [...document.querySelectorAll('#pane-puzzle [role=group]')].map((g) => [g.getAttribute('aria-labelledby'), g.querySelectorAll('button').length]));
     check('12, 12 and 6 tiles in groups named by their headings, none of your own yet', JSON.stringify(counts) === JSON.stringify([['pzg-w1', 12], ['pzg-w2', 12], ['pzg-h', 6], ['pzg-u', 0]]), counts);
-    check('a tile shows its number and is named for its group, number and title',
-      (await txt(page, '#pz-t-w1-03')) === '3' && (await label(page, '#pz-t-w1-03')) === 'Win in 1, puzzle 3: Mate in 1: the cannon’s reach', await label(page, '#pz-t-w1-03'));
-    check('…a harder one too', (await label(page, '#pz-t-h-05')) === 'Harder, puzzle 5: Mate in 3: an opening trap', await label(page, '#pz-t-h-05'));
+    const tile = async (id) => [await txt(page, '#pz-t-' + id + ' .tn'), await txt(page, '#pz-t-' + id + ' .tt'), await label(page, '#pz-t-' + id)];
+    check('a tile shows its number and its name, and is named for its group, number and title',
+      JSON.stringify(await tile('w1-03')) === JSON.stringify(['3', 'The cannon’s reach', 'Win in 1, puzzle 3: Mate in 1: the cannon’s reach']), await tile('w1-03'));
+    check('…a harder one says how many moves too, which its heading doesn\'t',
+      JSON.stringify(await tile('h-05')) === JSON.stringify(['5', 'Mate in 3: an opening trap', 'Harder, puzzle 5: Mate in 3: an opening trap']), await tile('h-05'));
+    const blank = await page.evaluate(() => [...document.querySelectorAll('.pz-tile')].filter((t) => { const n = t.querySelector('.tt'); return !n.textContent || n.getBoundingClientRect().width < 40; }).map((t) => t.id));
+    check('every tile shows a name', blank.length === 0, blank);
     check('"Your puzzles" explains Fresh puzzle', await visible(page, '#pz-mine-none') && await visible(page, '#pz-fresh'));
     const snap = await page.locator('#pane-puzzle').ariaSnapshot();
     check('screen readers get the groups and buttons', /group "Win in 2"/.test(snap) && /button "Fresh puzzle"/.test(snap), snap.slice(0, 400));
@@ -371,12 +375,17 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
         const dlg = document.querySelector('#dlg-mode .dialog');
         return { sw: document.documentElement.scrollWidth, dsw: dlg.scrollWidth - dlg.clientWidth, choices: [...document.querySelectorAll('.mode-opt')].map((e) => Math.round(r(e).height)),
           minW: Math.min(...tiles.map((t) => t.width)), minH: Math.min(...tiles.map((t) => t.height)), right: Math.max(...tiles.map((t) => t.right)),
+          cut: [...document.querySelectorAll('.pz-tile')].filter((e) => {
+            const n = e.querySelector('.tt'), t = e.querySelector('.tk'), a = r(n), b = r(e), k = t && r(t);
+            return n.scrollWidth > n.clientWidth + 1 || a.right > b.right || a.top < b.top || a.bottom > b.bottom || (k && a.right > k.left && a.top < k.bottom);
+          }).map((e) => e.id),
           small: [...document.querySelectorAll('#pane-puzzle *')].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).length };
       });
       check(theme + ': no sideways scroll, in the page or the dialog', m.sw <= 360 && m.dsw <= 0, m);
       check(theme + ': four choices of 44 px or more', m.choices.length === 4 && m.choices.every((h) => h >= 44), m.choices);
       check(theme + ': tiles at least 44 px each way, inside the screen', m.minW >= 44 && m.minH >= 44 && m.right <= 360, m);
       check(theme + ': no text under 13 px', m.small === 0, m.small);
+      check(theme + ': every name fits its tile, clear of a solved one\'s tick', m.cut.length === 0, m.cut);
       for (const id of ['w1-01', 'w1-02']) {
         const c = await contrastOf(page, '#pz-t-' + id);
         check(theme + ': tile ' + id + (id === 'w1-02' ? ' (solved)' : '') + ' reads well (contrast ' + c.toFixed(1) + ')', c >= 4.5);
