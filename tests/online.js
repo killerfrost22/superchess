@@ -610,7 +610,20 @@ async function scenario6() {
   check('hot ready: snapshot registered again after restore', (await Q.evaluate(() => window.__hot.snapFns.length)) >= 1);
   const again = await Q.evaluate(() => window.__hot.snapFns[window.__hot.snapFns.length - 1]());
   check('hot ready: re-snapshot equals the restored data', JSON.stringify(again.history) === JSON.stringify(data.history), again.history && again.history.length);
+  await Q.click('#btn-mode');
+  await Q.click('#mo-story');
+  await Q.click('#sy-p-revive');
+  const tutorial = await Q.evaluate(() => window.__hot.snapFns.at(-1)());
   await ctx2.close();
+
+  // A tutorial has no move history of its own. Its snapshot is still the current game.
+  const ctxStory = await newCtx(hotInit(tutorial, true));
+  const T = await ctxStory.newPage(); watchErrors(T, 'tutorial', errs);
+  await T.goto(URL);
+  check('hot ready: the tutorial resumes at the chosen part', await until(T, () => document.getElementById('sy-k').textContent === 'Part 3 of 10'));
+  await T.click('#sy-skip');
+  check('hot ready: Skip restores the game behind the tutorial', await waitBoard(T, lastB) && (await logText(T)) === logBefore && (await panelNames(T)).orient === 'b');
+  await ctxStory.close();
 
   // third life: no ready(), only hot.data -> start(hot.data)
   const ctx3 = await newCtx(hotInit(data, false));
