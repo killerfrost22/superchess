@@ -1,3 +1,4 @@
+/* global PowerChess */ // added to the page by addScriptTag
 const { chromium } = require('playwright');
 const fs = require('fs');
 (async () => {

@@ -95,6 +95,7 @@ test('engine.js is one self-contained function (Web Worker via toString)', () =>
   const src = require('fs').readFileSync(__dirname + '/engine.js', 'utf8');
   assert.ok(/^function PowerChess\(\) \{/.test(src), 'starts with function PowerChess()');
   assert.ok(/\nif \(typeof module !== 'undefined'\) module\.exports = PowerChess;\s*$/.test(src), 'ends with module.exports line');
+  // eslint-disable-next-line no-control-regex -- every character outside ASCII, control characters included
   assert.ok(!/[^\x00-\x7f]/.test(src), 'pure ASCII source');
   assert.ok(!/\brequire\s*\(|\bdocument\.|\bwindow\.|\bself\.|\bglobalThis\b/.test(PowerChess.toString()), 'no require / DOM inside');
   // rebuild from source text alone, as a worker would, in a scope with no module variables

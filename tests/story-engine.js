@@ -42,7 +42,7 @@ STORY.forEach((p, i) => {
     const words = ['say', 'show', 'ask', 'no', 'tip', 'back'].filter((x) => b[x]).map((x) => storyText(b[x]));
     if (b.say) check(n + 'the words fit the card (120 characters)', storyText(b.say).length <= 120, b.say.length + ': ' + b.say);
     if (b.tip) check(n + 'the lesson fits the status line (90 characters)', words.slice(b.say ? 1 : 0).every((x) => x.length <= 90), words);
-    check(n + 'no dash, no double space, no cost left out', !/[—–{}]|  |undefined/.test(words.join('\n')), words);
+    check(n + 'no dash, no double space, no cost left out', !/[—–{}]| {2}|undefined/.test(words.join('\n')), words);
     const w = b.want || b.play;
     if (!w) continue;
     check(n + (b.want ? 'Black is to move' : 'White is to move'), s.turn === (b.want ? 'b' : 'w'), s.turn);

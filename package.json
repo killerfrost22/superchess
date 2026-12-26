@@ -5,10 +5,15 @@
   "description": "An original chess variant where every piece type has a special power. Play a bot, a friend on the same device, or online.",
   "scripts": {
     "build": "node build.js",
+    "lint": "eslint .",
     "test": "bash tests/run-all.sh",
     "test:engine": "node test-engine.js && node tests/edge-engine.js && node tests/modes-engine.js && node tests/puzzles-engine.js && node tests/story-engine.js && node tests/playtest-engine.js && node tests/fuzz-engine.js && node tests/bot-engine.js"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-html": "8.2.1",
+    "globals": "17.15.1",
     "playwright": "1.63.0"
   }
 }

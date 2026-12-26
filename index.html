@@ -3642,7 +3642,6 @@ let logKey = '';
    room is asked for again when its stream fails for a passing reason (see watchPeers). */
 let room = null;
 let roomState = 'idle';
-let roomPromise = null;
 let roomSince = 0;
 let roomPeers = [];
 let roomErr = '';     // code of the last presence() rejection ('' = the last update was accepted)
@@ -3657,7 +3656,6 @@ let pcShared = false;
 let peersSeen = false; // the live room has delivered its list of peers at least once
 let db = null;
 let dbState = 'idle';
-let dbPromise = null;
 let dbSince = 0;
 let dbWrite = '';     // 'denied' once a write was refused for good (read-only viewer)
 let dbErr = '';       // code of the last failed write ('' = the last write went through)
@@ -7422,8 +7420,7 @@ function connectRoom() {
   if (!hasPlatform()) { roomState = 'unavailable'; return; }
   roomState = 'connecting';
   roomSince = Date.now();
-  roomPromise = useCap('room').then(({ api: r, err }) => {
-    roomPromise = null;
+  useCap('room').then(({ api: r, err }) => {
     if (!r || typeof r.presence !== 'function' || typeof r.onPeers !== 'function') { roomOpenErr = err; roomState = 'unavailable'; transportChanged(); return; }
     room = r;
     roomState = 'ready';
@@ -7482,8 +7479,7 @@ function connectDb() {
   if (!hasPlatform()) { dbState = 'unavailable'; return; }
   dbState = 'connecting';
   dbSince = Date.now();
-  dbPromise = useCap('db').then(({ api: d, err }) => {
-    dbPromise = null;
+  useCap('db').then(({ api: d, err }) => {
     if (!d || typeof d.doc !== 'function') { dbOpenErr = err; dbState = 'unavailable'; transportChanged(); return; }
     db = d;
     dbState = 'ready';
