@@ -433,6 +433,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   game: "Third check — you win" (or "— Medium bot wins", "— White wins"), with "White gave a third check" before the
   result where the second line doesn't name the move. Atomic: "King blown up — you win" (or "— Medium bot wins", "— White
   wins"), with "White blew up the black king" before the result where the second line doesn't name the move.
+  From 40 moves each without a reset, the live status also warns "50-move draw in 20 turns", counting each side's
+  action as one turn. A capture, pawn move, Convert or Revive resets the count. The warning disappears on a reset
+  or when the game ends, and follows Undo and reload. Puzzles have no countdown.
 - **Hint and Solve**: on your turn against the bot, and on every turn with two players on one device, the status line has a
   **Hint** button. Never online, where it would play the engine against your friend.
   - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the

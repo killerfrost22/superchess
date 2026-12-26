@@ -331,6 +331,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .st-text{flex:1;display:flex;flex-direction:column;line-height:1.25;gap:2px}
 .st-msg{font-weight:700;font-size:18px}
 .st-sub{font-size:15px;color:var(--ink-2)}
+.st-draw{font-size:14px;font-weight:700;color:var(--warn)}
+.st-draw:empty{display:none}
 .status.over{border-color:var(--brass);background:linear-gradient(180deg,light-dark(#fff6e3,#2b1b12),var(--card))}
 .status.check .st-msg{color:var(--check-ink)}
 .status .flash{color:var(--warn)}
@@ -901,7 +903,10 @@ fieldset.seg .sw-d{margin-top:6px}
 
     <div class="status" id="status" role="status" aria-live="polite">
       <span class="st-ic" aria-hidden="true"><svg viewBox="0 0 100 100"><use id="st-use" href="#p-wK"/></svg></span>
-      <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
+      <span class="st-text">
+        <span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span>
+        <span class="st-draw" id="st-draw" title="A capture, pawn move, Convert or Revive resets the count."></span>
+      </span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
       <button class="btn primary" id="btn-claim" type="button" hidden>Claim the win</button>
@@ -1222,7 +1227,7 @@ const atomicGame = (s) => !!(s && s.opt && s.opt.atomic);
 
 const D = {};
 ['play', 'board', 'bg', 'hill', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
-  'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
+  'status', 'st-msg', 'st-sub', 'st-draw', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-drafts', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-clock', 'pp-text',
   'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs', 'btn-guide',
   'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
@@ -2513,7 +2518,9 @@ function renderStatus() {
   if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
-  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
+  // The engine counts half-moves: one turn by either player takes one off the warning.
+  const left = !i.over && G.mode !== 'puzzle' && cur().half >= 80 ? 100 - cur().half : 0;
+  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, left, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
   if (key === stShown) return;
   stShown = key;
   D.status.classList.toggle('over', i.over);
@@ -2526,6 +2533,7 @@ function renderStatus() {
   } else D.stMsg.textContent = fl || i.msg;
   D.stMsg.classList.toggle('flash', !!fl);
   D.stSub.textContent = i.sub;
+  setText(D.stDraw, left ? '50-move draw in ' + left + (left === 1 ? ' turn' : ' turns') : '');
   const showAgain = i.over && G.mode !== 'puzzle' && (G.mode !== 'online' || !!ON.side);
   D.btnAgain.hidden = !showAgain;
   D.btnAgain.textContent = G.mode === 'online' ? 'Rematch' : 'Play again';
