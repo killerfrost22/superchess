@@ -11,7 +11,8 @@ const PARTS = [
   { file: 'finish3d.js', marker: '/*__FINISH3D__*/', name: 'Finish3D' },
 ];
 
-let out = fs.readFileSync(path.join(dir, 'ui.html'), 'utf8');
+// Match the scripts' LF below even when Git checked out the template with CRLF on Windows.
+let out = fs.readFileSync(path.join(dir, 'ui.html'), 'utf8').replace(/\r\n/g, '\n');
 for (const { file, marker, name } of PARTS) {
   const count = out.split(marker).length - 1;
   if (count !== 1) {
