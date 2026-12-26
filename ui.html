@@ -85,7 +85,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .btn.power:hover:not(:disabled){background:linear-gradient(#8ff0f7,var(--pw-hi));border-color:light-dark(#0f98a6,#33c4d1)}
 .btn.power:disabled{background:var(--card-2);border-color:var(--line-2);color:var(--ink-2);box-shadow:none;opacity:1}
 .btn.icon{padding:0;width:44px}
-#btn-theme,#btn-guide{flex:none;margin:-1px 0} /* on the title's row they must not make the row taller than the 42px crest */
+#btn-theme,#btn-learn{flex:none;margin:-1px 0} /* keep the title row the height of the 42px crest */
+#btn-guide{flex:none}
 .tb .chev{width:16px;height:16px;opacity:.7}
 .mode-name{overflow:hidden;text-overflow:ellipsis}
 
@@ -500,6 +501,10 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .mo-ic .ic{width:24px;height:24px}
 .mo-t{font-weight:700;font-size:17px;line-height:1.2}
 .mo-d{font-size:15px;color:var(--ink-2);line-height:1.3}
+/* Tutorial and Puzzles share a row, so that what a choice opens stays in view under the choices */
+.modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mode-opt:not(#mo-story,#mo-puzzle){grid-column:1 / -1}
+@media (max-width:520px){:is(#mo-story,#mo-puzzle){column-gap:10px;padding-right:8px}:is(#mo-story,#mo-puzzle) .mo-d{display:none}:is(#mo-story,#mo-puzzle) .mo-ic{grid-row:1}}
 .mode-opt[aria-pressed=true]{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
 .mode-opt[aria-pressed=true] .mo-ic{background:var(--btn-pri);color:#fdf3e6}
 .pane{display:grid;gap:16px;border-top:1px solid var(--line);padding-top:18px}
@@ -597,18 +602,81 @@ fieldset.seg .sw-d{margin-top:6px}
 .status.pz{flex-wrap:wrap}
 .pz-bar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
 .pz-bar .btn{flex:1 1 auto;padding:0 12px}
+/* the tutorial (SPEC §3): its card holds the part's name and the words, over the board when stacked and beside it on wide screens;
+   what to do next is the status line. The square to choose next has a brass ring. */
+.story{grid-area:story;justify-self:center;width:var(--bw);padding:4px 6px 10px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px -24px var(--shadow)}
+.sy-top{display:flex;align-items:center;gap:6px}
+.sy-top h2{flex:1;min-width:0;font:700 19px/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.sy-k{display:block;font:500 14px/1.2 var(--sans);font-variant-numeric:lining-nums;color:var(--ink-2)}
+#sy-skip{padding:0 14px}
+/* the longest line of the part keeps the card's height, so that the board never moves under the words */
+.sy-text{display:grid;padding-right:8px;font-size:16.5px;line-height:1.32}
+.sy-text>*{grid-area:1 / 1}
+.sy-size{display:grid;visibility:hidden}
+.sy-size p{grid-area:1 / 1}
+.play.sy{grid-template-areas:"story" "board" "status" "card"}
+.play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
+.play.sy .st-msg{font-size:17px;line-height:1.25}
+.play.sy .status.tip .st-msg{font-size:15.5px;font-weight:500}
+#sy-next{padding:0 13px}
+/* the Powers card is there only for a piece about to use its power; Use has the next step's brass ring as the squares do */
+.play.sy.use #btn-use,.play.sy.mtr #panel-bottom .meter{outline:3px solid var(--brass);outline-offset:2px;animation:cueRing 1.6s ease-in-out infinite}
+.play.sy.mtr #panel-bottom .meter{outline-offset:5px;border-radius:4px}
+@keyframes cueRing{50%{outline-color:color-mix(in srgb,var(--brass) 35%,transparent)}}
+/* what a side's last action did to its power meter, under its name (its captures aren't shown in the tutorial) */
+.spent{height:22px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14.5px/22px var(--sans);font-variant-numeric:lining-nums;color:var(--pw-ink)}
+.play.sy .who{min-height:50px;justify-content:center} /* room for both, so the board under it stays put */
+/* what each power costs, over the board */
+.sy-costs{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;padding:6px 10px 8px;border-radius:2px;background:var(--card)}
+.sy-costs h3{padding:2px 0 3px;font:700 18px/1.2 var(--serif);text-align:center;color:var(--crimson-ink)}
+.sy-costs ul{flex:1;display:grid;grid-auto-rows:minmax(0,1fr);margin:0;padding:0;list-style:none}
+.sy-costs li{display:flex;align-items:center;gap:8px;min-height:0;border-top:1px solid var(--line)}
+.sc-p{flex:none;width:36px;height:36px;border-radius:8px;background:var(--sq-l)}
+.sc-t{flex:1;min-width:0;display:grid;font-size:14px;line-height:1.15;color:var(--ink-2)}
+.sc-t b{font-size:16px;color:var(--ink)}
+.sy-costs .pv{min-width:1.3em;font-size:20px}
+.play.sy:not(.pick) .powers,.play.sy.plain .powers{display:none}
+.play.sy .st-sub:empty,.play.sy #panel-top .ps{display:none} /* ("The white king" says White) */
+.bg i.cue::after{background:rgb(236 186 58 / .3);box-shadow:inset 0 0 0 4px #e9b93c,inset 0 0 0 6px rgb(40 14 0 / .5);animation:cuePulse 1.6s ease-in-out infinite}
+@keyframes cuePulse{50%{background:rgb(236 186 58 / .62)}}
+.sy-go{display:grid;justify-items:start;gap:8px}
+/* the way into the tutorial, beside the title: brass until a part has been seen */
+#btn-learn.new{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
+.guide-head .btn{justify-self:start}
+@media (min-width:960px){
+  .play.sy{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story" "board status" "board card" "board ."}
+  .story{width:auto;justify-self:stretch;padding:12px 10px 14px 16px}
+  .sy-top h2{font-size:21px}
+  .sy-text{margin-top:6px;font-size:18px;line-height:1.4}
+  .sy-costs{padding:12px 24px 14px}
+  .sy-costs h3{font-size:24px;padding-bottom:8px}
+  .sy-costs li{gap:16px}
+  .sc-p{width:56px;height:56px}
+  .sc-t{font-size:16px}
+  .sc-t b{font-size:20px}
+  .sy-costs .pv{font-size:26px}
+}
+/* room for its word beside the full toolbar: Flip, Undo and Resign are icons, as on phones */
+@media (min-width:960px) and (max-width:1139px){
+  :is(#btn-flip,#btn-undo,#btn-resign) .lbl{display:none}
+  :is(#btn-flip,#btn-undo,#btn-resign){padding:0;width:44px}
+}
 
 /* ---------- narrow ---------- */
-/* Keep help and theme on the title row even when the toolbar needs a row of its own. */
-@media (max-width:519px), (min-width:960px) and (max-width:1199px), (orientation:landscape) and (max-height:540px){
+/* Tutorial stays with the title. The guide is the first game control, a question mark where space is tight. */
+@media (max-width:819px), (min-width:960px) and (max-width:1339px), (orientation:landscape) and (max-height:540px){
   #btn-guide{padding:0;width:44px}
   #btn-guide span{display:none}
 }
-@media (min-width:960px) and (max-width:1279px) and (min-height:541px){
+@media (min-width:701px) and (max-width:1419px) and (min-height:541px){
   .tools .tb{padding-inline:8px}
 }
+@media (min-width:960px) and (max-width:1199px) and (min-height:541px){
+  #btn-learn .ic{display:none}
+  #btn-learn{padding-inline:8px}
+}
+@media (max-width:519px){.crest{display:none}}
 @media (max-width:419px){
-  .crest{display:none}
   .brand h1{font-size:min(32px,calc(15vw - 22px))}
 }
 @media (max-width:959px){
@@ -622,8 +690,14 @@ fieldset.seg .sw-d{margin-top:6px}
   .tb.mode{width:auto;flex:1 1 auto;padding:0 6px;gap:2px;justify-content:space-between}
   .tb.mode .mode-ic{display:none}
 }
-@media (max-width:399px), (orientation:landscape) and (max-height:540px) and (max-width:700px){
+@media (orientation:landscape) and (max-height:540px) and (max-width:760px){
   .tb.mode{font-size:14px}
+}
+@media (max-width:440px){
+  /* Two short lines leave room for the level and the guide without a third row of controls. */
+  .tb.mode{padding-inline:2px;font-size:13px;gap:0;justify-content:space-evenly}
+  .tb.mode .chev{width:12px}
+  #mode-label{display:block;overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:959px), (orientation:landscape) and (max-height:540px){
   /* The action and its reason share the first row, then the piece and its Rule button, then the longer rule. */
@@ -692,6 +766,35 @@ fieldset.seg .sw-d{margin-top:6px}
   .st-msg{font-size:17px}
   .st-sub{font-size:14px}
 }
+/* The tutorial, stacked: the words take the other side's panel's place (the toolbar's too: the card has its own way out). Where
+   that side's power counts (.foe) its panel shows in place of yours, under the board, so the board stays put from part to
+   part. The board gives up the height the words need. */
+@media (max-width:959px) and (orientation:portrait), (max-width:959px) and (min-height:541px){
+  .sy-on .tools{display:none}
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 318px)));gap:6px}
+  .story,.play.sy .status,.play.sy .powers{width:min(100%,max(var(--bw),440px))}
+  .play.sy.pick{grid-template-areas:"story" "board" "status" "card"}
+  .play.sy .status,.play.sy.pick .powers{margin-top:0}
+  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
+  .play.sy.plain:not(.foe) #panel-bottom,.play.sy.foe #panel-top{display:flex}
+  .play.sy.foe #panel-top{order:1}
+  .play.sy.foe.pick:not(.plain) #panel-top{display:none}
+}
+@media (max-width:440px){
+  .story,.play.sy .status,.play.sy .powers{width:calc(100% - 12px)}
+  #btn-learn{padding:0 10px}
+  #btn-learn .ic,.brand .crest{display:none} /* the title, Tutorial and the theme button share a row 360px wide */
+  claude-header{column-gap:6px;padding-inline:9px}
+  .play.sy .status.tip .st-msg{font-size:15px;line-height:1.22}
+}
+@media (max-width:380px){
+  .sy-text{font-size:15.5px;line-height:1.28}
+  #btn-learn{padding:0 5px;font-size:15px}
+}
+@media (max-width:349px){#btn-learn{display:none}} /* the mode menu has the tutorial too */
+@media (max-width:440px) and (min-height:781px){
+  .play.sy{--bw:min(100%,max(288px,calc(100svh - 372px)));gap:10px}
+}
 /* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
   claude-header{flex-wrap:nowrap;gap:6px;padding:4px 10px}
@@ -722,7 +825,18 @@ fieldset.seg .sw-d{margin-top:6px}
   .pn{overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   .caps{height:auto;min-height:22px;flex-wrap:wrap;row-gap:2px;overflow:visible}
   .caps>*{flex:none}
+  #btn-learn .lbl{display:none}
+  #btn-learn{padding:0;width:44px}
+  .play.sy,.play.sy.pick{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story story" "board status status" "board bottom bottom" "board card card"}
+  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
+  .play.sy.foe #panel-top{display:flex;grid-area:bottom}
+  .play.sy .panel .segs{display:flex}
+  .story{width:auto;justify-self:stretch;padding:2px 4px 6px 10px;border-radius:14px}
+  .sy-top h2{font-size:17px}
+  .sy-text{font-size:15.5px;line-height:1.28}
 }
+/* the narrowest of them have no room for Tutorial beside the toolbar: the mode menu has it */
+@media (orientation:landscape) and (min-width:560px) and (max-width:739px) and (max-height:540px){#btn-learn{display:none}}
 /* Windows High Contrast and other forced colours: keep the board's own two square colours, and mark every highlight
    with system-colour outlines and shapes so it reads in light and dark high-contrast themes */
 @media (forced-colors:active){
@@ -745,6 +859,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .arrow.pw{color:LinkText}
   .arrow .edge{color:Canvas}
   .bg i.peek::after{box-shadow:none;outline:3px dotted LinkText;outline-offset:-6px}
+  .bg i.cue::after{box-shadow:none;outline:4px solid CanvasText;outline-offset:-5px}
   .hill{border-color:CanvasText;box-shadow:0 0 0 2px Canvas,inset 0 0 0 2px Canvas}
   .caps .chk{forced-color-adjust:none}
   .caps .chk i{opacity:1}
@@ -796,6 +911,7 @@ fieldset.seg .sw-d{margin-top:6px}
   </symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.8 1.8 4.6 13.7h6.3L9.4 22.2l10-12.6h-6.5z" fill="currentColor"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 3.5V9h-5.5"/></g></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 9.2A8 8 0 1 1 4 13"/><path d="M4.2 4v5.4h5.4"/></g></symbol>
   <symbol id="i-flip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4M4 7.5 7.5 4 11 7.5"/><path d="M16.5 4v16M13 16.5l3.5 3.5 3.5-3.5"/></g></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V3.5"/><path d="M5.5 4.5h12l-2.6 4.3 2.6 4.3h-12"/></g></symbol>
@@ -806,6 +922,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.6 20c.7-3.7 3.2-5.6 6.4-5.6s5.7 1.9 6.4 5.6"/><circle cx="17.2" cy="9" r="2.6"/><path d="M16.8 14.4c2.5.2 4.1 2 4.7 4.8"/></g></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></g></symbol>
   <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 4.5a2 2 0 0 1 4 0V6h3.5a1 1 0 0 1 1 1v3.5H17a2 2 0 0 0 0 4h1.5V18a1 1 0 0 1-1 1H14v-1.5a2 2 0 0 0-4 0V19H6.5a1 1 0 0 1-1-1v-3.5H7a2 2 0 0 0 0-4H5.5V7a1 1 0 0 1 1-1H10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.6C9.9 5.1 7.2 4.5 3.5 4.5v13c3.7 0 6.4.6 8.5 2.1 2.1-1.5 4.8-2.1 8.5-2.1v-13c-3.7 0-6.4.6-8.5 2.1zv13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a7.5 7.5 0 0 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></symbol>
@@ -849,9 +966,10 @@ fieldset.seg .sw-d{margin-top:6px}
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
     <h1>Power Chess</h1>
   </div>
-  <button class="btn" id="btn-guide" type="button" aria-controls="guide-h" aria-label="How to play" title="How to play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg><span>How to play</span></button>
+  <button class="btn" id="btn-learn" type="button" title="Learn the powers in a story" aria-label="Tutorial"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg><span class="lbl">Tutorial</span></button>
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
+    <button class="btn" id="btn-guide" type="button" aria-controls="guide-h" aria-label="How to play" title="How to play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg><span>How to play</span></button>
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
     <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span class="mode-name">Play: <span id="mode-label">Medium bot</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="btn tb" id="btn-flip" type="button" title="Flip board" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg><span class="lbl">Flip</span></button>
@@ -862,6 +980,14 @@ fieldset.seg .sw-d{margin-top:6px}
 
 <main>
   <section class="play" id="play" aria-label="Game">
+    <section class="story" id="story" aria-labelledby="sy-title" hidden>
+      <div class="sy-top">
+        <h2 id="sy-title"><span class="sy-k" id="sy-k"></span><span id="sy-name"></span></h2>
+        <button class="btn icon" id="sy-again" type="button" title="Play this part again" aria-label="Play this part again"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-again"/></svg></button>
+        <button class="btn" id="sy-skip" type="button" title="Skip the tutorial">Skip</button>
+      </div>
+      <div class="sy-text"><div class="sy-size" id="sy-size" aria-hidden="true"></div><p id="sy-say" aria-live="polite"></p></div>
+    </section>
     <div class="board-col">
       <div class="panel" id="panel-top">
         <div class="av" aria-hidden="true"><svg viewBox="0 0 100 100"><use href="#p-bK"/></svg></div>
@@ -869,6 +995,7 @@ fieldset.seg .sw-d{margin-top:6px}
           <div class="nm"><span class="pn">Medium bot</span><span class="ps">Black</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
           <div class="caps"></div>
           <div class="picks" hidden></div>
+          <div class="spent" hidden></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="Black power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
         <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
@@ -885,6 +1012,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <div class="hit" id="hit"></div>
             <svg class="fx" id="fx" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
             <svg class="arrow" id="arrow" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="sy-costs" id="sy-costs" hidden></div>
             <div class="promo" id="promo" hidden>
               <div class="promo-card" id="promo-card" role="dialog" aria-modal="true" aria-label="Choose a promotion piece">
                 <div class="promo-title">Promote to</div>
@@ -900,6 +1028,7 @@ fieldset.seg .sw-d{margin-top:6px}
           <div class="nm"><span class="pn">You</span><span class="ps">White</span><span class="thinking" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Thinking…</span></div>
           <div class="caps"></div>
           <div class="picks" hidden></div>
+          <div class="spent" hidden></div>
         </div>
         <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-label="White power"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg><span class="segs"></span><b class="pv">0</b></div>
         <div class="clock" role="timer" hidden><span class="vh"></span><span class="ct" aria-hidden="true"></span></div>
@@ -914,6 +1043,7 @@ fieldset.seg .sw-d{margin-top:6px}
       </span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
+      <button class="btn" id="sy-next" type="button" hidden>Continue</button>
       <button class="btn primary" id="btn-claim" type="button" hidden>Claim the win</button>
       <button class="btn primary" id="btn-draft" type="button" hidden>Choose your powers</button>
       <button class="btn" id="btn-redraft" type="button" hidden>Re-draft</button>
@@ -966,6 +1096,7 @@ fieldset.seg .sw-d{margin-top:6px}
       <div class="guide-head">
         <h2 id="guide-h" tabindex="-1">How the powers work</h2>
         <p>It is normal chess with one twist: every piece type has a power. On your turn you take exactly one action, either a normal move or one power your meter can pay for.</p>
+        <button class="btn" id="btn-learn-guide" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg>Play the tutorial</button>
       </div>
       <div class="pgrid" id="pgrid"></div>
       <div class="guide-sub">
@@ -1019,7 +1150,15 @@ fieldset.seg .sw-d{margin-top:6px}
       <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Beginner, Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
+      <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Tutorial</span><span class="mo-d">Learn the six powers.</span></button>
       <button class="mode-opt" id="mo-puzzle" type="button" aria-pressed="false" aria-controls="pane-puzzle"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-puzzle"/></svg></span><span class="mo-t">Puzzles</span><span class="mo-d">Find the win in 1, 2 or 3 moves.</span></button>
+    </div>
+    <div class="pane" id="pane-story" hidden>
+      <div class="sy-go">
+        <p>Watch the story of how the pieces got their powers. You are the black king, and the last part leads into a real match.</p>
+        <button class="btn primary" id="sy-start" type="button">Start the tutorial</button>
+      </div>
+      <div class="pz-tiles" id="sy-parts" role="group" aria-label="Parts of the tutorial"></div>
     </div>
     <div class="pane" id="pane-puzzle" hidden>
       <p class="pz-progress" id="pz-progress"></p>
@@ -1184,6 +1323,7 @@ const PUZZLES = [
 const E = PowerChess();
 const MAXP = E.MAXP || 10;
 const KEY = 'powerchess.v1';
+const STORY_KEY = 'powerchess.story'; // the tutorial has started by itself on this device (storyFirst)
 const SVGNS = 'http://www.w3.org/2000/svg';
 const PRESETS = E.PRESETS;
 const DIFF = { beginner: 'Beginner', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -1225,7 +1365,8 @@ const CLOCKS = { '3+2': { base: 180, inc: 2 }, '5+3': { base: 300, inc: 3 }, '10
    (A standard, B draft): yours against the bot, and White's and Black's on one device. Never changed in place. */
 const STD_PICKS = 'AAAAAA';
 const DEFAULTS = { diff: 'medium', sideChoice: 'w', human: 'w', flipEach: false, name: '', flipped: false, hostSide: 'w', surge: false, shuffle: false, clock: 'off',
-  draft: false, hill: false, check3: false, atomic: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS } };
+  draft: false, hill: false, check3: false, atomic: false, picks: { you: STD_PICKS, w: STD_PICKS, b: STD_PICKS },
+  story: 0 }; // the parts of the tutorial seen
 /* King of the hill (MODES.md I): the four centre squares, d4 e4 d5 e5 */
 const HILL = [27, 28, 35, 36];
 const hillGame = (s) => !!(s && s.opt && s.opt.hill);
@@ -1350,7 +1491,7 @@ function legalActions() {
    the flash would show again (see renderStatus). */
 function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
-  clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's wrong action waiting to be taken back
+  clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's or the tutorial's wrong action waiting to be taken back
   S = states;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
@@ -1408,6 +1549,7 @@ function snapshotData() {
       ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
   // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
+  if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept, first: TL.first } }); // the part, and the game to come back to
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
   return d;
 }
@@ -1441,6 +1583,7 @@ function cleanSettings(x) {
   o.hill = x.hill === true;
   o.check3 = x.check3 === true;
   o.atomic = x.atomic === true;
+  o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1452,6 +1595,7 @@ function restore(d) {
       if (!pzRestore(d)) { G.mode = 'bot'; setHistory([E.newGame()]); }
       return;
     }
+    if (d.mode === 'story' && storyRestore(d)) return;
     const mode = ['bot', 'local', 'online'].includes(d.mode) ? d.mode : 'bot';
     const states = [];
     if (Array.isArray(d.history)) {
@@ -1518,6 +1662,7 @@ function wantOrient() {
   if (G.mode === 'bot') s = humanSide();
   else if (G.mode === 'online') s = ON.side || 'w';
   else if (G.mode === 'puzzle' && PZ) s = PZ.side;
+  else if (inStory()) s = 'b';
   else s = G.settings.flipEach ? cur().turn : 'w';
   return G.settings.flipped ? other(s) : s;
 }
@@ -1532,6 +1677,7 @@ function controls(side) {
   if (G.mode === 'bot') return side === humanSide();
   if (G.mode === 'online') return !!ON.side && side === ON.side;
   if (G.mode === 'puzzle') return !!PZ && side === PZ.side;
+  if (G.mode === 'story') return !!TL && side === 'b' && !!storyBeat().want; // (the page's own hand too: storyShows)
   return false;
 }
 function canAct() {
@@ -1585,7 +1731,7 @@ function buildBoard() {
 function panelRefs(P) {
   return { av: P.querySelector('.av use'), name: P.querySelector('.pn'), sub: P.querySelector('.ps'), think: P.querySelector('.thinking'),
     caps: P.querySelector('.caps'), segs: P.querySelector('.segs'), pv: P.querySelector('.pv'), meter: P.querySelector('.meter'),
-    clock: P.querySelector('.clock'), clockSay: P.querySelector('.clock .vh'), clockTime: P.querySelector('.clock .ct'), picks: P.querySelector('.picks') };
+    spent: P.querySelector('.spent'), clock: P.querySelector('.clock'), clockSay: P.querySelector('.clock .vh'), clockTime: P.querySelector('.clock .ct'), picks: P.querySelector('.picks') };
 }
 const PT = panelRefs(D.panelTop);
 const PB = panelRefs(D.panelBottom);
@@ -2185,7 +2331,7 @@ function renderBoard(o) {
     D.ranks.children[i].textContent = String(ui.orient === 'w' ? 8 - i : i + 1);
   }
   const acting = canAct();
-  D.board.classList.toggle('locked', !acting);
+  D.board.classList.toggle('locked', !acting || storyShows());
   // One destination can represent several Leap paths or all four promotion choices.
   const mv = moveMap, tg = ui.tgMap;
   mv.clear(); tg.clear();
@@ -2205,7 +2351,7 @@ function renderBoard(o) {
   blastMap.clear();
   if (atomicGame(s)) for (const [q, a] of mv) if (a.cap) blastMap.set(q, blastOf(s, a));
   const scr = screenSq(), bl = blastSqs();
-  const pk = peekSq();
+  const pk = peekSq(), cue = storyCue();
   const last = lastSquares(s);
   const kingSq = t.check ? s.b.indexOf(s.turn === 'w' ? 'K' : 'k') : -1;
   const hill = hillGame(s);
@@ -2215,7 +2361,7 @@ function renderBoard(o) {
     const sq = sqToDisp(i);
     const p = s.b[sq];
     const dark = ((sq & 7) + (sq >> 3)) % 2 === 0;
-    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '') + (bl && bl.has(sq) ? ' blast' : '');
+    bgCells[i].className = (dark ? 'd' : 'l') + (last.has(sq) ? ' last' : '') + (sq === ui.sel ? (ui.tgt ? ' psel' : ' sel') : '') + (sq === kingSq ? ' chk' : '') + (sq === scr ? ' scr' : '') + (sq === pk ? ' peek' : '') + (sq === cue ? ' cue' : '') + (bl && bl.has(sq) ? ' blast' : '');
     let cls = dark ? 'sq on-d' : 'sq';
     if (mv.has(sq)) cls += (p !== '.' || mv.get(sq).ep) ? ' cap' : ' mv';
     if (ui.tgt && tg.has(sq)) cls += p !== '.' ? ' pt pto' : ' pt';
@@ -2276,6 +2422,7 @@ function capsHtml(el, side, s) {
 function sideName(side) {
   if (G.mode === 'bot') return side === humanSide() ? 'You' : DIFF[G.settings.diff] + ' bot';
   if (G.mode === 'puzzle' && PZ) return side === PZ.side ? 'You' : 'Defender';
+  if (inStory()) return side === 'b' ? 'You' : 'The white king';
   if (G.mode === 'online') {
     if (ON.side && side === ON.side) return G.settings.name || 'You';
     if (!ON.side && ON.role === 'guest') return side === 'w' ? 'White' : 'Black';
@@ -2404,6 +2551,7 @@ function statusInfo() {
   const s = cur();
   const t = st();
   const out = { msg: '', sub: '', over: !!t.over, check: !!t.check && !t.over, icon: s.turn };
+  if (inStory()) { storyInfo(out); return out; }
   if (G.mode === 'puzzle' && PZ) {
     puzzleInfo(out, s, t);
     if (t.over && !ui.pzWrong) return out;
@@ -2532,7 +2680,7 @@ function renderStatus() {
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
   // The engine counts half-moves: one turn by either player takes one off the warning.
-  const left = !i.over && G.mode !== 'puzzle' && cur().half >= 80 ? 100 - cur().half : 0;
+  const left = !i.over && G.mode !== 'puzzle' && !inStory() && cur().half >= 80 ? 100 - cur().half : 0;
   const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, left, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
   if (key === stShown) return;
   stShown = key;
@@ -2567,6 +2715,7 @@ function setNote(msg, keep) { ui.note = msg; ui.noteKeep = !!keep; renderStatus(
 function viewerSide() {
   if (G.mode === 'bot') return humanSide();
   if (G.mode === 'puzzle' && PZ) return PZ.side;
+  if (inStory()) return 'b';
   if (G.mode === 'online') return ON.side || 'w';
   return cur().turn;
 }
@@ -2626,10 +2775,11 @@ function renderCard() {
   D.ppRule.setAttribute('aria-controls', 'rule-' + pow.t);
   D.ppRule.setAttribute('aria-label', 'Read the ' + pow.name + ' rule');
   if (ui.tgt) {
+    const shown = storyShows(); // the tutorial aims it for the player: nothing to choose or cancel
     D.btnUse.hidden = true;
-    D.btnCancel.hidden = false;
+    D.btnCancel.hidden = shown;
     D.ppWhy.className = 'pp-why aim';
-    D.ppWhy.textContent = noKeys() ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
+    D.ppWhy.textContent = shown ? 'It can reach every highlighted square.' : noKeys() ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
@@ -2786,6 +2936,7 @@ function renderHeader() {
   if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
   else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
   else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
+  else if (inStory()) { D.modeLabel.textContent = 'Tutorial · ' + (TL.i + 1) + ' of ' + STORY.length; D.modeIc.setAttribute('href', '#i-book'); }
   else {
     // a drafted code says so from its first draft on, also when both players keep the standard powers
     const o = cur().opt, opt = ON.draft && !(o && o.pw) ? Object.assign({}, o, { pw: {} }) : o;
@@ -2793,10 +2944,11 @@ function renderHeader() {
     D.modeIc.setAttribute('href', '#i-globe');
   }
   D.btnMode.setAttribute('aria-label', 'Play: ' + D.modeLabel.textContent + '. Change game mode');
-  // a puzzle has no Undo or Resign (a wrong action is taken back by itself), and New game starts it again
-  const retry = G.mode === 'puzzle';
+  // a puzzle and a part of the tutorial have no Undo or Resign (a wrong action is taken back by itself), and New game starts
+  // them again
+  const retry = G.mode === 'puzzle' || G.mode === 'story';
   setText(D.btnNew.querySelector('.lbl'), retry ? 'Retry' : 'New game');
-  D.btnNew.title = retry ? 'Retry the puzzle' : 'New game';
+  D.btnNew.title = G.mode === 'story' ? 'Start this part again' : retry ? 'Retry the puzzle' : 'New game';
   D.btnNew.setAttribute('aria-label', D.btnNew.title);
   D.btnResign.hidden = retry;
   D.btnUndo.hidden = G.mode === 'online' || retry;
@@ -2815,6 +2967,7 @@ function render(o) {
   renderStatus();
   renderHint();
   renderPuzzleBar();
+  renderStory();
   renderCard();
   renderLog();
   renderHeader();
@@ -2844,6 +2997,7 @@ function commit(a) {
   if (G.clock) { clockKeep(); clockAfter(before.turn, before.opt.clock.inc); }
   ui.sel = -1; ui.tgt = null;
   closePromo();
+  if (inStory()) storyActed();
   if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   const flipLater = G.mode === 'local' && G.settings.flipEach;
@@ -2863,10 +3017,12 @@ function scheduleFlip() {
 function onSquare(sq) {
   if (ui.promo) { closePromo(); return; }
   const s = cur();
+  if (storyShows()) { flash('Watch, or press Next'); return; }
   ui.focus = sq;
   if (!canAct()) {
     const t = st();
-    if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
+    if (inStory()) flash('Press ' + SD.syNext.textContent);
+    else if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
     else if (t.over) flash('The game is over');
     else if (ui.thinking) flash('Wait — the bot is thinking');
     else if (G.mode === 'online' && !hasPlatform()) flash(FILE_MSG);
@@ -2897,7 +3053,7 @@ function onSquare(sq) {
 }
 function startTargeting() {
   const s = cur();
-  if (!canAct() || ui.sel < 0) return;
+  if (!canAct() || storyShows() || ui.sel < 0) return;
   const P = U(s.b[ui.sel]);
   if (!PNAME[P]) return;
   const pow = powerOf(s, s.turn, P);
@@ -2916,7 +3072,7 @@ function boardIntoView() {
   try { window.scrollTo({ top, behavior: motion() ? 'smooth' : 'auto' }); } catch (x) { window.scrollTo(0, top); }
 }
 function cancelTargeting() {
-  if (!ui.tgt) return;
+  if (!ui.tgt || storyShows()) return;
   closePromo(true);
   ui.tgt = null;
   render({ keepOrient: true });
@@ -3176,7 +3332,7 @@ function doResign() {
   save();
   render({ keepOrient: true });
 }
-function gameInProgress() { return (G.mode === 'puzzle' ? S.length > 1 : cur().ply > 0) && !st().over; }
+function gameInProgress() { return inStory() ? keptGoing() : (G.mode === 'puzzle' ? S.length > 1 : cur().ply > 0) && !st().over; }
 
 /* ================= clocks (MODES.md E) ================= */
 /* G.clock = { w, b, at, run }: each side's time left in ms as of `at` (Date.now()), when the side to move's time began
@@ -3375,6 +3531,7 @@ function think(m, enc, opts) {
 }
 function maybeBot() {
   if (G.mode === 'puzzle') { puzzleTurn(); return; }
+  if (G.mode === 'story') { storyTurn(); return; }
   if (G.mode !== 'bot' || ui.thinking) return;
   const s = cur();
   if (!s || st().over || s.turn !== botSide()) return;
@@ -3405,7 +3562,7 @@ function cancelBot() {
 /* ================= hint and solve ================= */
 /* Help on your own turn, against the bot or on one device; never online, where it would play the engine against your friend.
    Hint says which piece to use and how; Solve shows the whole action and sets it up, so that choosing the arrow's end plays it. */
-function canHint() { return G.mode !== 'online' && G.mode !== 'puzzle' && canAct(); }
+function canHint() { return (G.mode === 'bot' || G.mode === 'local') && canAct(); }
 function dropTip() {
   if (ui.tip && !ui.tip.a) killWorker(hintMind, 'cancel');
   ui.tip = null;
@@ -3609,7 +3766,7 @@ let arrowShown = '';
 /* The status line's button: Hint, then Solve, which sets the action up again whenever the player has picked something
    else (while it is set up, the board has it). And Solve's arrow, which stays until the hint ends. */
 function renderHint() {
-  const t = ui.tip, a = t && t.solved ? t.a : null;
+  const t = ui.tip, a = t && t.solved ? t.a : storyArrow();
   D.btnHint.hidden = !canHint() || tipSet() || (!!ui.tgt && !t);
   setText(D.btnHint, t && t.a ? 'Solve' : 'Hint');
   // with a piece picked and no hint, Tab goes from the board straight to the piece's power
@@ -3975,6 +4132,429 @@ function bindPuzzle() {
   PD.pzShow.addEventListener('click', () => { closePromo(true); pzShow(); });
   PD.pzRetry.addEventListener('click', () => { if (PZ) pzStart(PZ.p); });
   PD.pzNext.addEventListener('click', () => { if (PZ) pzNext(); });
+}
+
+/* ================= tutorial (SPEC §3) ================= */
+/* The tutorial: the story of how the pieces got their powers, seen from the black king's side. STORY's parts are each a board
+   of its own (`fen`, `pw`, `ply`, the fallen pieces) and its beats in order:
+   - say: the story's words, on the story card until a later beat has its own;
+   - want: an action of Black's (its kind, squares by name; `best`: a square the player may choose freely). With `show`, the page
+     makes it by itself, saying so in the status line; with `ask`, the last step said to the player, it is theirs to make, and
+     `no` is why a normal move to that square is not it. So `show` or `ask` is all that decides who plays an action;
+   - play: White's action, always made by the page (with `show` said meanwhile);
+   - tip: what the part taught, with a Continue button; `back`: the same where a game waits behind the tutorial; meter: a ring
+     round the player's meter; costs: what each power costs, over the board; mine: from here the player's own panel shows (.foe).
+   In say, show, ask, tip and back, {leap} is what Leap costs, for every power, from the engine (storyText).
+   Every action goes through the engine like in any game, a Revive's draw too: the board and `ply` decide the piece it brings
+   (SPEC §1), so each part's draw is always the same. tests/story-engine.js checks them all. */
+/*story:start*/
+const STORY = [
+  { id: 'queens', name: 'The two queens', fen: '4Q1k1/5ppp/1p6/1Bp5/4q3/8/5PPP/3RBNK1', pw: { w: 4, b: 2 }, ply: 61, beats: [
+    { say: 'You are the black king. After years of war, the white queen has you cornered. Only your queen can stop her.',
+      want: { t: 'move', from: 'e4', to: 'e8' }, ask: 'Take the white queen on e8.' },
+    { play: { t: 'move', from: 'b5', to: 'e8' } },
+    { say: 'She saved you. A moment later, on the same square, she was taken too.', tip: 'You play Black, from the bottom of the board. Each turn is one move or one power.' } ] },
+  { id: 'spark', name: 'The spark', fen: '4Bk2/5ppp/1p6/2p5/8/8/5PPP/3RBNK1', pw: { w: 4, b: 6 }, ply: 65, beats: [
+    { say: 'You are furious. You go after the white army yourself, piece by piece. Each one you take feeds a spark inside you.',
+      want: { t: 'move', from: 'f8', to: 'e8' }, show: 'Watch your king take the bishop.' },
+    { play: { t: 'move', from: 'd1', to: 'd8' } },
+    { say: 'A white rook comes for you. You take it too.', want: { t: 'move', from: 'e8', to: 'd8' }, show: 'Watch your king take the rook.' },
+    { say: 'That spark is your power, and your power meter shows how much of it you have. It fills with every move.', meter: true,
+      tip: 'This bar is your power meter. A move earns 1 power, a capture 1 more. It holds 10.' },
+    { say: 'It is full. You could bring someone back. You have never had a power like this.', meter: true,
+      tip: 'Each piece has one power, and using it takes power off the meter.' } ] },
+  { id: 'revive', name: 'Reaching for her', fen: '3k4/5ppp/1p6/2p5/8/5N2/5PPP/4B1K1', pw: { w: 5, b: 10 }, ply: 75, lost: 'QRBNPP', beats: [
+    { say: 'You use it at once. You reach for your queen.', want: { t: 'revive', from: 'd8', best: 'e7' }, ask: 'Choose a square next to your king.' },
+    { say: 'A knight stands up beside you instead.', tip: 'Revive takes {revive} power, the whole meter. You pick the square, luck picks the piece.' } ] },
+  { id: 'leap', name: 'The second jump', fen: '3k4/4nppp/1p6/2p5/5N2/8/5PPP/4B1K1', pw: { w: 5, b: 4 }, ply: 79, beats: [
+    { say: 'It fell one jump from saving a friend. Now it can jump twice in one turn. The white knight thinks it is safe.',
+      want: { t: 'leap', from: 'e7', to: 'f4' }, show: 'Watch your knight use Leap.' },
+    { say: 'Two jumps, and the white knight is yours.', tip: 'Leap costs {leap} power. The first jump lands on an empty square, the second can take a piece.' } ] },
+  { id: 'convert', name: 'A quiet word', fen: '4k3/2n2ppp/1p3b2/2p1P3/3P4/8/5PPP/4B1K1', pw: { w: 5, b: 5 }, ply: 95, beats: [
+    { say: 'You reach for her again, and a bishop stands up. A white pawn attacks it, and another pawn guards that one.',
+      want: { t: 'convert', from: 'f6', to: 'e5' }, show: 'Watch your bishop use Convert.', no: 'Take it, and the other pawn takes your bishop.' },
+    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', tip: 'Convert costs {convert} power. An enemy pawn touching the bishop diagonally becomes yours.' } ] },
+  { id: 'charge', name: 'The last pawns', fen: '2r1k3/5ppp/1p2nb2/2p1p3/8/4P3/3K1PPP/4B3', pw: { w: 4, b: 3 }, ply: 113, beats: [
+    { say: 'Your knight, your bishop and your rook are back. Your last pawns see it, and they stop being afraid.',
+      want: { t: 'charge', from: 'c5', to: 'c3' }, show: 'Watch your pawn use Charge.' },
+    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', tip: 'Charge costs {charge} power. A pawn runs two squares ahead, even from the middle of the board.' } ] },
+  { id: 'queen', name: 'One more time', fen: '2r1k3/5ppp/1p2nb2/4p3/8/4P3/5PPP/4B1K1', pw: { w: 6, b: 10 }, ply: 131, lost: 'QPPP', beats: [
+    { say: 'Only one is still missing. The spark fills you, and you reach for her one more time.', want: { t: 'revive', from: 'e8', to: 'd8' }, show: 'Watch your king use Revive.' },
+    { say: 'There she is.', tip: 'Only your queen was left to bring back, so it had to be her. Pawns never come back.' } ] },
+  { id: 'pierce', name: 'Nothing in her way', fen: '2rqk3/5ppp/1p2nb2/4p3/3P4/4P3/3B1PPP/6K1', pw: { w: 7, b: 5 }, ply: 139, beats: [
+    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn.',
+      want: { t: 'pierce', from: 'd8', to: 'd2' }, show: 'Watch your queen use Pierce.' },
+    { say: 'She goes straight over the pawn and takes the one hiding behind it.', tip: 'Pierce costs {pierce} power. The queen jumps exactly one piece and takes the enemy behind it.' } ] },
+  { id: 'white', name: 'The other king', foe: true, fen: '2rqk3/5ppp/1p2nb2/4p3/8/4P3/5PPP/6K1', pw: { w: 10, b: 6 }, ply: 153, took: 'QRBBNNPPP', beats: [
+    { say: 'With her beside you, the war is almost won. One more move, and the white king has nowhere to go.',
+      want: { t: 'move', from: 'd8', to: 'd1' }, show: 'Watch your queen give check.' },
+    { play: { t: 'revive', from: 'g1', to: 'f1' } },
+    { say: 'A ring of light, just like yours. A white rook stands up. You know that rook. You took it yourself.', tip: 'The white king has Revive too. It took {revive} power, and the new rook blocks your check.' },
+    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his too.', tip: 'Both sides have all six powers, so watch the other side’s power meter too.' } ] },
+  { id: 'cannon', name: 'Four squares away', foe: true, fen: '4k3/2q2ppp/1p2n3/4b3/8/8/5PPP/r3RK2', turn: 'w', pw: { w: 5, b: 6 }, ply: 166, beats: [
+    { say: 'The war starts again. The white rook stands far away, and your bishop feels safe.', play: { t: 'cannon', from: 'e1', to: 'e5' }, show: 'Watch the white rook.' },
+    { say: 'Your bishop is gone. No one came near it, and the rook never moved. But yours has the same power. Fire back.',
+      want: { t: 'cannon', from: 'a1', to: 'e1' }, ask: 'Choose the rook on e1.', no: 'Take it that way, and the king takes your rook.' },
+    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', mine: true,
+      tip: 'Cannon costs {cannon} power. It destroys the first piece in line, up to four squares away.' },
+    { say: 'This is what each piece takes from your power meter. Save up for the big ones.', costs: true,
+      tip: 'A normal move earns 1 power. A turn spent on a power earns none, unless it takes a piece.' },
+    { say: 'The two kingdoms still meet on the board today. This time, all of your pieces are there.', tip: 'Now play a real match. You are Black, and White moves first.',
+      back: 'You know every piece and its power now. Your game is where you left it.' } ] }
+];
+/*story:end*/
+/* TL: the part being played: i: its number, at: its beat, n: the board's place in S as the beat began, kept: the save of the
+   game the tutorial was opened over (null: none), which comes back as the player leaves, first: it started by itself, for a new
+   player, timer: the page's next step, waiting; nudge: said before the next step after a wrong action; show: the page is making
+   the beat's action for the player, and pose: how far it has got (1: the piece is picked, 2: its power is aimed), asked: because
+   they pressed Show me. `settings.story` counts the parts seen. */
+let TL = null;
+const SD = {};
+['story', 'sy-k', 'sy-name', 'sy-again', 'sy-skip', 'sy-size', 'sy-say', 'sy-next', 'sy-costs', 'powers', 'btn-learn', 'btn-learn-guide', 'mo-story', 'pane-story', 'sy-start', 'sy-parts']
+  .forEach((id) => { SD[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
+const inStory = () => G.mode === 'story' && !!TL;
+const storyPart = () => STORY[TL.i];
+const storyBeat = () => storyPart().beats[TL.at];
+const storyShows = () => inStory() && TL.show;
+/* the player's own action is waited for */
+const storyYours = () => inStory() && !!storyBeat().want && !TL.show && !ui.pzWrong;
+const storyText = (x) => x.replace(/\{(\w+)\}/g, (m, k) => E.COST[k]);
+/* a part's board, as a state of the engine's */
+function storyState(p) {
+  let b = '';
+  for (const row of p.fen.split('/').reverse()) b += row.replace(/\d/g, (n) => '.'.repeat(Number(n)));
+  return Object.assign(E.newGame(), { b, turn: p.turn || 'b', pw: Object.assign({}, p.pw), cs: '', ply: p.ply,
+    caps: { w: (p.lost || '').toLowerCase(), b: p.took || '' } });
+}
+/* the legal action a beat means: by kind and squares (`to` is a power's target too); undefined if there is none */
+function storyAction(w) {
+  const to = w.to || w.best;
+  return legalActions().find((a) => a.t === w.t && E.name(a.from) === w.from && E.name(a.to ?? a.target) === to);
+}
+const storyFits = (w, a) => !!a && a.t === w.t && E.name(a.from) === w.from && (!w.to || E.name(a.to ?? a.target) === w.to);
+/* the game on the board, to come back to: as a save, with a timed game's clocks as they stand (they wait meanwhile). An online
+   game is left instead, as for any other game. */
+function storyKeep() {
+  if (G.mode === 'online') return null;
+  if (G.mode === 'story') return TL ? TL.kept : null;
+  const d = snapshotData();
+  if (d.clock) Object.assign(d.clock, { w: Math.round(clockLeft('w')), b: Math.round(clockLeft('b')) });
+  return d;
+}
+/* the kept game has been started and isn't over: leaving the tutorial goes back to it */
+const keptGoing = () => !!TL && saveGoing(TL.kept);
+/* the same of any save (an online game from its code on, before any move too) */
+function saveGoing(k) {
+  const h = k && Array.isArray(k.history) ? k.history : [];
+  const s = h.length ? safeDecode(h[h.length - 1]) : null;
+  if (!s) return false;
+  try { return (k.mode === 'online' || (k.mode === 'puzzle' ? h.length > 1 : s.ply > 0)) && !E.status(s).over; } catch (x) { return false; }
+}
+/* The first time the game is played on this device, the tutorial starts by itself: nothing is saved here yet, and the page
+   wasn't opened by a friend's invite link, which leads to their game. `powerchess.story` marks that it has ('1'), or that a
+   friend's game came first ('next': it starts at the first visit after that with no game under way); where it can't be kept,
+   the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
+   board.) */
+function storyFirst() {
+  const q = new URLSearchParams(location.search), L = window.localStorage, mark = L.getItem(STORY_KEY), old = readSaved('localStorage');
+  if (q.get('intro') === 'off') return false;
+  if (mark === 'next') {
+    if (q.has('join') || (old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)))) return false;
+  } else if (mark !== null || L.getItem(KEY) !== null) return false;
+  const now = q.has('join') ? 'next' : '1';
+  L.setItem(STORY_KEY, now);
+  return now === '1' && L.getItem(STORY_KEY) === '1';
+}
+function storyOpen(i) {
+  const go = () => {
+    const kept = storyKeep(), first = inStory() && TL.first;
+    leaveOnline();
+    closeDialog(true);
+    storyStart(i, kept, first);
+    window.scrollTo(0, 0);
+    storyAim(true);
+  };
+  // Tutorial is one tap from the board: it asks for a game nobody has moved in yet too (a host waiting for a friend)
+  if (G.mode === 'online') replaceFromMenu(SD.btnLearn, go, 'Start the tutorial', !!ON.side && !st().over);
+  else go();
+}
+function storyStart(i, kept, first) {
+  cancelBot();
+  storyStop();
+  G.mode = 'story';
+  G.settings.flipped = false;
+  TL = { i, at: 0, n: 1, kept, first: !!first, timer: 0, nudge: '', show: false, pose: 0, asked: false };
+  setHistory([storyState(STORY[i])]);
+  ui.lastPw = { w: -1, b: -1 };
+  storyEnter();
+  save();
+  render({});
+  storyTurn();
+}
+function storyStop() { if (TL) { clearTimeout(TL.timer); TL.timer = 0; } }
+/* a beat begins: the board's Tab stop is the piece it is about, else the player's king; an action the page makes stands on the
+   board, ready, where there is no motion to show it by */
+function storyEnter() {
+  const w = storyBeat().want;
+  ui.sel = -1; ui.tgt = null;
+  ui.focus = w ? E.sq(w.from) : cur().b.indexOf('k');
+  Object.assign(TL, { show: !!w && !!storyBeat().show, pose: 0, asked: false });
+  if (TL.show && !motion()) storyPose(2);
+}
+/* the page's own hand on the board: the piece picked (1), then its power aimed (2) */
+function storyPose(n) {
+  const w = storyBeat().want;
+  TL.pose = w.t === 'move' ? 1 : n;
+  ui.sel = ui.focus = E.sq(w.from);
+  ui.tgt = TL.pose === 2 ? w.t : null;
+}
+/* an action was just made in the tutorial (commit): it is the beat's own, so the next one begins, or it isn't and will be taken
+   back (storyTurn) */
+function storyActed() {
+  const b = storyBeat(), a = cur().last;
+  if (b.play || (b.want && storyFits(b.want, a))) {
+    Object.assign(TL, { at: TL.at + 1, n: S.length, nudge: '' });
+    storyEnter();
+    return;
+  }
+  ui.pzWrong = true;
+  const same = b.want && a.t === 'move' && b.want.to && E.name(a.to) === b.want.to;
+  TL.nudge = same && b.no ? b.no : 'Not this time.';
+}
+/* time to read the words before the page acts on them */
+const readMs = (x) => 1400 + 42 * x.length;
+/* what the page does next by itself: a wrong action taken back, White's action, or the player's own shown. Next (storyGo) does
+   it at once. It waits while the titles, a dialog or another tab is in front of the board. Where motion is off, nothing the
+   player hasn't read yet goes by itself: it waits for Next. */
+function storyTurn() {
+  if (!inStory() || TL.timer) return;
+  const t = TL, b = storyBeat();
+  const wait = (ms) => {
+    t.timer = setTimeout(() => {
+      t.timer = 0;
+      if (TL !== t || !inStory()) return;
+      if (intro.on || openDlg || document.hidden) wait(300); else storyDo();
+    }, ms);
+  };
+  if (ui.pzWrong) wait(1100);
+  else if (b.play) { if (!b.say || motion()) wait(b.say ? readMs(b.say) : motion() ? 1000 : 500); }
+  else if (TL.show && motion()) wait(TL.pose === 0 ? readMs(b.say) : TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300);
+}
+function storyDo() {
+  const b = storyBeat();
+  if (ui.pzWrong) {
+    ui.pzWrong = false;
+    S.length = G.history.length = TL.n;
+    storyEnter();
+    render({});
+  } else if (b.play || (TL.show && TL.pose === (b.want.t === 'move' ? 1 : 2))) {
+    const a = storyAction(b.play || b.want);
+    if (a) { commit(a); storyAim(); }
+  } else if (TL.show) {
+    storyPose(TL.pose + 1);
+    render({ keepOrient: true });
+    storyTurn();
+  }
+}
+/* the button in the status line: Continue after a lesson; Next, which does what the page is about to do; and Show me, where the
+   action is the player's: the page then makes it */
+function storyGo() {
+  if (!inStory() || ui.pzWrong) return;
+  const b = storyBeat();
+  if (b.tip) { storyNext(); return; }
+  storyStop();
+  if (storyYours()) {
+    Object.assign(TL, { show: true, asked: true, nudge: '' });
+    storyPose(motion() ? 1 : 2);
+    render({ keepOrient: true });
+    storyTurn();
+  } else {
+    if (TL.pose) storyPose(2); // a second press: at once
+    storyDo();
+  }
+}
+/* after a lesson: the next beat, or the next part; after the last one the tutorial is over */
+function storyNext() {
+  if (TL.at < storyPart().beats.length - 1) {
+    TL.at += 1;
+    storyEnter();
+    render({ keepOrient: true });
+    storyTurn();
+    storyAim();
+    return;
+  }
+  const i = TL.i + 1;
+  G.settings.story = Math.max(G.settings.story, i);
+  if (i < STORY.length) { storyStart(i, TL.kept, TL.first); storyAim(); }
+  else if (keptGoing()) storyLeave();
+  else storyMatch();
+}
+/* the focus follows whose turn it is: to the piece where the player acts, else it stays on the button (`all`: goes there) */
+function storyAim(all) {
+  const on = document.activeElement === SD.syNext;
+  if (storyYours() ? on || all : false) focusSquare(ui.focus);
+  else if (all) SD.syNext.focus();
+}
+/* The real match: the standard game against the bot, as Black, as in the tutorial. A player new to the game meets the Easy bot,
+   anyone else the level they chose last. */
+function storyMatch() {
+  const first = TL.first;
+  storyStop();
+  TL = null;
+  G.mode = 'bot';
+  Object.assign(G.settings, { sideChoice: 'b', flipped: false }, first ? { diff: 'easy' } : {});
+  ui.focus = 52;
+  startGame({}, null);
+  focusSquare(ui.focus);
+}
+/* Skip: back to the game the tutorial was opened over, or a new one against the bot */
+function storyLeave() {
+  if (!inStory()) return;
+  const k = TL.kept, seen = G.settings.story, set = G.settings;
+  storyStop();
+  TL = null;
+  ui.pzWrong = false;
+  G.mode = 'bot';
+  if (k && k.clock) k.clock.at = Date.now();
+  restore(k || { settings: set });
+  G.settings.story = seen;
+  ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
+  ui.focus = wantOrient() === 'w' ? 12 : 52;
+  save();
+  render({});
+  focusSquare(ui.focus);
+  maybeBot();
+}
+/* from a save: the part starts again (its few actions aren't kept) */
+function storyRestore(d) {
+  const x = d.story;
+  if (!x || typeof x !== 'object' || !isInt(x.i) || !STORY[x.i]) return false;
+  const k = x.kept && typeof x.kept === 'object' && ['bot', 'local', 'puzzle'].includes(x.kept.mode) ? x.kept : null;
+  G.mode = 'story';
+  TL = { i: x.i, at: 0, n: 1, kept: k, first: x.first === true, timer: 0, nudge: '', show: false, pose: 0, asked: false };
+  setHistory([storyState(STORY[x.i])]);
+  storyEnter();
+  return true;
+}
+/* the player's next step: the piece, then its power's button, then the square */
+function storyStep() {
+  const w = storyBeat().want;
+  return ui.sel !== E.sq(w.from) ? 'piece' : w.t !== 'move' && !ui.tgt ? 'use' : 'square';
+}
+/* the square of the next step (-1: none), for its brass ring; Use has one of its own (.use) */
+function storyCue() {
+  if (!inStory() || ui.pzWrong) return -1;
+  const b = storyBeat(), w = b.want;
+  if (b.play && b.show) return E.sq(b.play.from);
+  if (!w) return -1;
+  const step = storyStep();
+  return step === 'piece' ? E.sq(w.from) : step === 'square' && w.to ? E.sq(w.to) : TL.show && step === 'square' ? E.sq(w.best) : -1;
+}
+/* the arrow of an action the page is about to make */
+function storyArrow() {
+  if (!storyShows() || !TL.pose || storyStep() === 'use') return null;
+  return storyAction(storyBeat().want) || null;
+}
+/* the status line in the tutorial: what is about to happen, what to do next, or what the part taught */
+function storyInfo(out) {
+  const b = storyBeat(), w = b.want;
+  Object.assign(out, { over: false, check: false, icon: 'b', sub: '' });
+  if (ui.pzWrong) out.msg = TL.nudge;
+  else if (b.tip) out.msg = storyText(b.back && keptGoing() ? b.back : b.tip);
+  else if (b.play) out.msg = b.show ? storyText(b.show) : 'White answers…';
+  else if (TL.show) out.msg = b.show ? storyText(b.show) : 'Watch how it goes.';
+  else {
+    const step = storyStep();
+    out.msg = (TL.nudge ? TL.nudge + ' ' : '') + (step === 'piece' ? 'Select your ' + PNAME[U(cur().b[E.sq(w.from)])] + ' on ' + w.from + '.'
+      : step === 'use' ? 'Press Use ' + POWT[w.t].name + '.' : storyText(b.ask));
+  }
+}
+/* what a side's last action in this part did to its meter: "Leap −2 · capture +1" */
+function storySpent(side) {
+  let i = S.length - 1;
+  while (i > 0 && S[i - 1].turn !== side) i--;
+  const a = i > 0 && S[i].last;
+  if (!a) return '';
+  const cost = a.t === 'move' ? 0 : E.COST[a.t], got = S[i].pw[side] - S[i - 1].pw[side] + cost;
+  return a.t === 'move' ? (got ? 'Move +1' : '') + (got > 1 ? ' · capture +' + (got - 1) : '') : POWT[a.t].name + ' −' + cost + (got ? ' · capture +' + got : '');
+}
+/* the story card, the panels' lines, and the button in the status line */
+function renderStory() {
+  const on = inStory(), b = on ? storyBeat() : {}, C = D.play.classList;
+  SD.story.hidden = !on;
+  C.toggle('sy', on);
+  C.toggle('foe', on && !!storyPart().foe && !storyPart().beats.slice(0, TL.at + 1).some((x) => x.mine));
+  document.body.classList.toggle('sy-on', on);
+  SD.btnLearn.hidden = on;
+  SD.btnLearn.classList.toggle('new', G.settings.story === 0);
+  C.toggle('plain', on && !(b.want && b.want.t !== 'move'));
+  C.toggle('mtr', on && !!b.meter);
+  C.toggle('use', on && canAct() && storyStep() === 'use');
+  SD.powers.inert = storyShows();
+  D.status.classList.toggle('tip', !!b.tip);
+  SD.syCosts.hidden = !b.costs;
+  D.hit.inert = !!b.costs; // they cover the board
+  SD.syNext.hidden = !on;
+  for (const R of [PT, PB]) { const x = on ? storySpent(R === PB ? 'b' : 'w') : ''; R.spent.hidden = !x; setText(R.spent, x); }
+  if (!on) return;
+  const p = storyPart(), last = TL.i === STORY.length - 1 && TL.at === p.beats.length - 1;
+  setText(SD.syNext, b.tip ? (!last ? 'Continue' : keptGoing() ? 'Back to your game' : 'Play') : b.want && !TL.show ? 'Show me' : 'Next');
+  // Next is the way on where nothing goes by itself
+  SD.syNext.classList.toggle('primary', !!b.tip || (!motion() && !!b.show));
+  setText(SD.syK, 'Part ' + (TL.i + 1) + ' of ' + STORY.length);
+  setText(SD.syName, p.name);
+  let say = '';
+  for (let i = 0; i <= TL.at; i++) say = p.beats[i].say || say;
+  setText(SD.sySay, storyText(say));
+  if (SD.sySize.dataset.part !== p.id) {
+    SD.sySize.dataset.part = p.id;
+    SD.sySize.replaceChildren(...p.beats.filter((b) => b.say).map((b) => { const e = document.createElement('p'); e.textContent = storyText(b.say); return e; }));
+  }
+}
+/* what each power costs, over the board: the six standard powers, the cheapest first, each with the part of the power meter it
+   takes */
+function buildStoryCosts() {
+  const h = document.createElement('h3'), ul = document.createElement('ul');
+  h.textContent = 'What each power costs';
+  for (const p of STD_POWERS.slice().sort((a, b) => a.cost - b.cost)) {
+    const li = document.createElement('li'), t = document.createElement('span'), n = document.createElement('b'), who = document.createElement('span');
+    const segs = document.createElement('span'), c = document.createElement('b'), said = document.createElement('span');
+    t.className = 'sc-t'; n.textContent = p.name; who.textContent = cap1(PNAME[p.piece]);
+    t.append(n, who);
+    segs.className = 'segs'; segs.setAttribute('aria-hidden', 'true');
+    buildSegs(segs); setSegs(segs, p.cost, -1);
+    c.className = 'pv'; c.textContent = p.cost;
+    said.className = 'vh'; said.textContent = ' power';
+    li.append(svgUse(sprite('b', p.piece), 'sc-p'), t, segs, c, said);
+    ul.append(li);
+  }
+  SD.syCosts.append(h, ul);
+}
+/* the mode dialog's Tutorial pane: where to start, and a tile per part */
+function renderStoryPane() {
+  const seen = G.settings.story;
+  setText(SD.syStart, seen === 0 ? 'Start the tutorial' : seen < STORY.length ? 'Go on with part ' + (seen + 1) : 'Play it again');
+  SD.syParts.replaceChildren(...STORY.map((p, i) => {
+    const b = document.createElement('button'), done = i < seen;
+    b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'sy-p-' + p.id;
+    for (const [cls, text] of [['tn', String(i + 1)], ['tt', p.name]]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; b.appendChild(e); }
+    if (done) b.appendChild(svgUse('#i-tick', 'tk'));
+    b.setAttribute('aria-label', 'Part ' + (i + 1) + ': ' + p.name + (done ? ', seen' : ''));
+    if (inStory() && TL.i === i) b.setAttribute('aria-current', 'true');
+    b.addEventListener('click', () => storyOpen(i));
+    return b;
+  }));
+}
+function bindStory() {
+  buildStoryCosts();
+  SD.btnLearn.addEventListener('click', () => storyOpen(0));
+  SD.btnLearnGuide.addEventListener('click', () => storyOpen(0));
+  SD.syStart.addEventListener('click', () => storyOpen(G.settings.story < STORY.length ? G.settings.story : 0));
+  SD.moStory.addEventListener('click', () => showPane('story'));
+  // the second click of a double click (detail 2) on Next would land on Continue before the lesson is read
+  SD.syNext.addEventListener('click', (e) => { if (e.detail < 2) storyGo(); });
+  SD.syAgain.addEventListener('click', () => { storyStart(TL.i, TL.kept, TL.first); storyAim(); });
+  SD.sySkip.addEventListener('click', storyLeave);
 }
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
@@ -5863,8 +6443,8 @@ function askConfirm(title, text, okLabel, fn) {
 }
 /* Keep the current settings and history until the player accepts. Online setup needs its pane
    open again to show connection progress, the game code or a recoverable error. */
-function replaceFromMenu(button, start, label) {
-  if (!gameInProgress()) { start(); return; }
+function replaceFromMenu(button, start, label, ask) {
+  if (!ask && !gameInProgress()) { start(); return; }
   closeDialog();
   const online = G.mode === 'online';
   let warning = 'The current game and its move history will be lost.';
@@ -5879,12 +6459,13 @@ function replaceFromMenu(button, start, label) {
 function showPane(which) {
   panes = which;
   if (which !== 'online') waitAct = null;
-  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle]]) {
+  for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle], ['story', SD.moStory, SD.paneStory]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
   }
   // puzzles: always the standard game, so no game options
   if (which === 'puzzle') renderPuzzlePane();
+  if (which === 'story') renderStoryPane();
   // the game options show under the bot and two-player choices, before Start game, and online in the Create a game box,
   // before Create game (MODES.md F)
   if (which === 'bot' || which === 'local') {
@@ -5952,7 +6533,7 @@ function openModeDialog() {
   D.onErr.textContent = '';
   answerUnder(D.onJoin);
   showPane(G.mode);
-  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : D.moOnline);
+  openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : G.mode === 'story' ? SD.moStory : D.moOnline);
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
 
@@ -6010,7 +6591,7 @@ function bindEvents() {
   D.hit.addEventListener('pointerdown', (e) => {
     endDrag(); pressed = -1;
     const b = e.target.closest('.sq');
-    if (e.pointerType === 'touch' || e.button !== 0 || !b || ui.promo || !canAct()) return;
+    if (e.pointerType === 'touch' || e.button !== 0 || !b || ui.promo || !canAct() || storyShows()) return;
     const sq = Number(b.dataset.sq), s = cur(), p = s.b[sq];
     if (p === '.' || colorOf(p) !== s.turn || (ui.tgt ? ui.tgMap : moveMap).has(sq)) return;
     if (ui.sel !== sq) {
@@ -6129,6 +6710,7 @@ function bindEvents() {
   D.btnRedraft.addEventListener('click', () => rematch(true));
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'puzzle') { if (PZ) pzStart(PZ.p); return; }
+    if (G.mode === 'story') { if (TL) storyStart(TL.i, TL.kept, TL.first); return; }
     if (G.mode === 'online') {
       if (!ON.side) return;
       askConfirm('Start a new game?', 'Your friend’s board resets too, and you swap colours.', 'New game', rematch);
@@ -6275,7 +6857,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       if (ui.promo) { e.preventDefault(); closePromo(); }
       else if (ui.tgt) { e.preventDefault(); cancelTargeting(); }
-      else if (ui.sel >= 0) { e.preventDefault(); ui.sel = -1; render({ keepOrient: true }); }
+      else if (ui.sel >= 0 && !storyShows()) { e.preventDefault(); ui.sel = -1; render({ keepOrient: true }); }
       else if (peekSq() >= 0) { e.preventDefault(); ui.peek = null; render({ keepOrient: true }); }
       else if (ui.tip) { e.preventDefault(); dropTip(); render({ keepOrient: true }); }
     }
@@ -6355,15 +6937,19 @@ function start(data) {
   buildCard();
   buildGuide();
   buildDraft();
+  let first = false; // a new player: the tutorial starts by itself
   bindEvents();
   bindPuzzle();
+  bindStory();
   renderTheme();
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
     // just reloading another tab must never replace the shared save.
     const hot = data && Array.isArray(data.history) && data.history.length;
     const own = !hot && readSaved('sessionStorage');
-    restore(hot ? data : own || readSaved('localStorage'));
+    if (!hot && !own) try { first = storyFirst(); } catch (x) { /* storage unavailable */ }
+    const old = own || readSaved('localStorage');
+    restore(hot ? data : first && old ? { settings: old.settings } : old); // (the tutorial after a friend's game: not back into it)
     if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;
@@ -6380,6 +6966,7 @@ function start(data) {
     render({});
     save();
   }
+  if (first) storyStart(0, null, true);
   try { window.claude?.hot?.snapshot?.(() => snapshotData()); } catch (x) { /* ignore */ }
   if (G.mode === 'online') {
     keepSeat(); // this tab holds the seat again (a reload, or a tab that took the last save)

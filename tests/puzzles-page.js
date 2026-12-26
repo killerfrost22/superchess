@@ -113,7 +113,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
   await step('The Puzzles pane: groups of numbered tiles, progress, names, no game options, and the guide', async () => {
     const { ctx, page } = await open(browser, { tag: 'pane' });
     await page.click('#btn-mode');
-    check('a fourth choice, "Puzzles"', /Puzzles/.test(await txt(page, '#mo-puzzle')) && (await page.locator('#dlg-mode .mode-opt').count()) === 4);
+    check('a last choice, "Puzzles"', /Puzzles/.test(await txt(page, '#mo-puzzle')) && (await page.locator('#dlg-mode .mode-opt').count()) === 5);
     await page.click('#mo-puzzle');
     check('it is pressed and shows its pane', (await page.getAttribute('#mo-puzzle', 'aria-pressed')) === 'true' && await visible(page, '#pane-puzzle'));
     check('no game options for puzzles', !(await visible(page, '#game-opts')));
@@ -365,7 +365,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     await g.ctx.close();
   });
 
-  await step('Phones at 360 px in both themes: the four choices, the tiles and a puzzle fit, 44 px targets, readable', async () => {
+  await step('Phones at 360 px in both themes: the five choices, the tiles and a puzzle fit, 44 px targets, readable', async () => {
     for (const theme of ['dark', 'light']) {
       const { ctx, page } = await open(browser, { viewport: { width: 360, height: 740 }, theme, tag: 'phone-' + theme, store: { v: 1, solved: ['w1-02'], mine: [] } });
       await openPane(page);
@@ -374,6 +374,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
         const tiles = [...document.querySelectorAll('.pz-tile')].map(r);
         const dlg = document.querySelector('#dlg-mode .dialog');
         return { sw: document.documentElement.scrollWidth, dsw: dlg.scrollWidth - dlg.clientWidth, choices: [...document.querySelectorAll('.mode-opt')].map((e) => Math.round(r(e).height)),
+          names: [...document.querySelectorAll('.mode-opt .mo-t')].every((e) => e.scrollWidth <= e.clientWidth + 1),
           minW: Math.min(...tiles.map((t) => t.width)), minH: Math.min(...tiles.map((t) => t.height)), right: Math.max(...tiles.map((t) => t.right)),
           cut: [...document.querySelectorAll('.pz-tile')].filter((e) => {
             const n = e.querySelector('.tt'), t = e.querySelector('.tk'), a = r(n), b = r(e), k = t && r(t);
@@ -382,7 +383,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
           small: [...document.querySelectorAll('#pane-puzzle *')].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).length };
       });
       check(theme + ': no sideways scroll, in the page or the dialog', m.sw <= 360 && m.dsw <= 0, m);
-      check(theme + ': four choices of 44 px or more', m.choices.length === 4 && m.choices.every((h) => h >= 44), m.choices);
+      check(theme + ': five choices of 44 px or more, their names whole', m.choices.length === 5 && m.choices.every((h) => h >= 44) && m.names, m);
       check(theme + ': tiles at least 44 px each way, inside the screen', m.minW >= 44 && m.minH >= 44 && m.right <= 360, m);
       check(theme + ': no text under 13 px', m.small === 0, m.small);
       check(theme + ': every name fits its tile, clear of a solved one\'s tick', m.cut.length === 0, m.cut);

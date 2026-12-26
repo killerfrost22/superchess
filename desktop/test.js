@@ -405,9 +405,9 @@ async function controllerSuite(target) {
       check('a direction steps to the next choice', await focusOn(page, 'mo-local'), await focused(page));
       await tap(app, 'select');
       check('select opens the two-player settings', await soon(page, () => !document.getElementById('pane-local').hidden));
-      // past the other choices (Online, Puzzles), "Flip board each turn" and the game options, one control at a time
+      // past the other choices (Online, Story, Puzzles), "Flip board each turn" and the game options, one control at a time
       const passed = [];
-      for (let i = 0; i < 12 && (await focused(page)) !== 'start-local'; i++) {
+      for (let i = 0; i < 14 && (await focused(page)) !== 'start-local'; i++) {
         const was = await focused(page);
         await tap(app, 'down');
         await soon(page, (x) => document.activeElement.id !== x, was);
@@ -524,8 +524,9 @@ async function deckSuite(target) {
 }
 
 /* ---------- opening titles ---------- */
-// Launched without --no-intro, the app opens on the page's opening titles (SPEC §3). Any controller button ends them, the next
-// press shows where on the board the player is, as at any start, and a reload goes straight to the board.
+// Launched without --no-intro, the app opens on the page's opening titles (SPEC §3). Any controller button ends them, into the
+// tutorial as this is the first start; the next press shows where on the board the player is, as at any start, and a reload
+// goes straight back to it.
 async function introSuite(target) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'powerchess-intro-'));
   const errors = [];
@@ -543,10 +544,12 @@ async function introSuite(target) {
       await tap(app, 'down');
       check('a controller button ends them', await soon(page, () => !document.documentElement.hasAttribute('data-intro')));
       await tap(app, 'down');
-      check('the next press shows where the player is: e2', await focusOn(page, 'sq-e2'), await focused(page));
+      check('the first start goes on into the tutorial; the next press shows its first piece: e4', await page.isVisible('#story') && await focusOn(page, 'sq-e4'), await focused(page));
+      await tap(app, 'select');
+      check('select picks it', await soon(page, () => document.getElementById('st-msg').textContent === 'Take the white queen on e8.'), await page.textContent('#st-msg'));
       await page.reload();
       await page.waitForSelector('#sq-e2');
-      check('a reload goes straight to the board', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))));
+      check('a reload plays no titles, and goes on with the tutorial', !(await page.evaluate(() => document.documentElement.hasAttribute('data-intro'))) && await page.isVisible('#story'));
       check('no console or page errors', errors.length === 0, errors);
     });
   } finally {
@@ -614,7 +617,9 @@ async function steamSuite() {
 
     await step('with Steam: another account on the same computer', async () => {
       const ada = fs.readFileSync(saveFile(dir, ADA), 'utf8');
+      await page.evaluate(() => localStorage.setItem('powerchess.story', '1')); // she has had the tutorial
       await open(BOB);
+      check('Bob is new here: his first start may go into the tutorial', (await page.evaluate(() => localStorage.getItem('powerchess.story'))) === null);
       check('Bob starts a new game, not Ada\'s', (await histLen(page)) === 0 && /white pawn/.test(await label(page, 'e2')) && /black king/.test(await label(page, 'e8')), await label(page, 'e8'));
       check('and has the default theme', (await page.getAttribute('html', 'data-scheme')) === null);
       await page.click('#sq-e2'); await page.click('#sq-e4');

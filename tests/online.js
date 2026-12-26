@@ -859,6 +859,28 @@ async function scenario10() {
   await ctx.close();
 }
 
+/* ======================================================================
+   Scenario 11: the Tutorial button over an online game nobody has moved in yet
+   ====================================================================== */
+async function scenario11() {
+  const errs = [];
+  const { ctx, A, B } = await pair(errs);
+  const { code } = await createGame(A, 'Ada');
+  const own = () => A.evaluate((k) => JSON.parse(sessionStorage.getItem(k)), KEY); // (both pages share localStorage)
+  await A.click('#btn-learn');
+  check('a host waiting for a friend is asked before the tutorial takes the game\'s place', await A.isVisible('#dlg-confirm') && await A.isHidden('#story') && (await A.textContent('#dc-title')) === 'Leave game ' + code + '?');
+  await A.click('#dc-cancel');
+  check('Keep playing keeps the code up', /Share code/.test(await statusLine(A)) && (await own()).online.code === code);
+  await joinGame(B, 'Bo', code);
+  check('so the friend can still join', await until(A, () => /Playing Bo \(online\)/.test(document.getElementById('st-sub').textContent), null, 5000), await statusLine(A));
+  await A.click('#btn-learn');
+  check('asked again with a friend there and no move made', await A.isVisible('#dlg-confirm') && await A.isHidden('#story'));
+  await A.click('#dc-ok');
+  check('Start the tutorial leaves the game and opens part 1', await A.isVisible('#story') && await A.isHidden('#dlg-mode') && (await own()).mode === 'story' && (await own()).story.kept === null);
+  check('no page/console errors in scenario 11', errs.length === 0, errs.slice(0, 5));
+  await ctx.close();
+}
+
 /* ---------------- main ---------------- */
 (async () => {
   const t0 = Date.now();
@@ -873,7 +895,8 @@ async function scenario10() {
     [7, 'No window.claude / no room', scenario7],
     [8, 'Online: host as Black, unknown code, rename; corrupt saves', scenario8],
     [9, 'Online: a friend on another page version', scenario9],
-    [10, 'Online: promotion pending across Create and New game', scenario10]
+    [10, 'Online: promotion pending across Create and New game', scenario10],
+    [11, 'Online: Tutorial asks before it leaves a game', scenario11]
   ];
   for (const [n, name, fn] of all) {
     if (ONLY.length && !ONLY.includes(n)) continue;

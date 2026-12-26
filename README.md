@@ -4,6 +4,7 @@ An original chess variant: normal chess, plus every piece type has one special p
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
 (Beginner, Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
 (Power Surge, Shuffle start, a power draft, King of the hill, Three-check, Atomic, clocks), or solve puzzles.
+New to it? The first time you play, a short story shows you all six powers.
 
 ## Play
 
@@ -13,6 +14,11 @@ Online play with a friend works on the GitHub Pages site and on the published cl
 player creates a game and sends the other its 4-letter code. On GitHub Pages it goes through public
 MQTT brokers (anyone can see the moves go by, nobody can play them for you); opened as a local file,
 the page has no online play.
+
+The first time you open the game it goes straight into its tutorial, *The Fall of the Queens*: ten short parts in which you are
+the black king and the powers wake one by one. It plays most of the moves for you and explains the power meter and what each
+power costs; once every piece is back, a real match begins. **Skip** leaves it at any time. **Tutorial**, beside the title,
+plays it again, and your own game comes back after it. It is in the mode menu too.
 
 Stuck against the bot, or on a shared device? **Hint**, beside the turn line, picks the piece to use and says
 whether to move it or use its power; **Solve** then draws the whole action on the board and says why it helps,
@@ -24,7 +30,7 @@ knocked over, where it then lies on its side. With reduced motion turned on in y
 The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
 back to dark; the page remembers your choice.
 
-The page opens straight on the board. **Credits** at the bottom of the page plays the opening titles: the studio,
+After that the page opens straight on the board. **Credits** at the bottom of the page plays the opening titles: the studio,
 references, acknowledgements and the game's title. Any key, click or tap ends them.
 
 ## Rules in short

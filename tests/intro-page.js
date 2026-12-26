@@ -1,11 +1,11 @@
 // The opening titles (SPEC §3) through the real page: the web page opens on the board, and Credits plays them and takes the
 // focus back; the desktop version (?shell=desktop) opens on them and they run the studio, References, Acknowledgements and
 // the title, then end by themselves; the ways to end them sooner, none of which reaches the board; a reload, ?intro=off and
-// storage the page can't use go straight to the board; the credit lines only some pages show; every slide on phones, short
+// storage the page can't use go straight to the board; on someone's first visit they lead into the tutorial; the credit lines only some pages show; every slide on phones, short
 // screens and at 200% zoom; without motion; a tap; forced colours (Chromium only). Screenshots go to shots/intro-*.png.
 // Run: node tests/intro-page.js   (PW_BROWSER=chromium|firefox|webkit; exits non-zero on any failure)
 'use strict';
-const { launch, NAME } = require('./browser');
+const { launch, NAME, SEEN_STORY } = require('./browser');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -33,10 +33,12 @@ async function step(name, fn) {
 
 /* ---------- page helpers ---------- */
 const errors = [];
-// o: { viewport, dsf, reducedMotion, forcedColors, hasTouch, stub (false: no window.claude), init (more init scripts) }
+// o: { viewport, dsf, reducedMotion, forcedColors, hasTouch, stub (false: no window.claude), init (more init scripts),
+// newcomer (a first visit, which goes into the tutorial) }
 async function context(browser, o = {}) {
   const ctx = await browser.newContext(Object.assign({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: o.dsf || 1,
     reducedMotion: o.reducedMotion || 'no-preference', hasTouch: !!o.hasTouch }, o.forcedColors ? { forcedColors: o.forcedColors } : {}));
+  if (!o.newcomer) await ctx.addInitScript(SEEN_STORY);
   if (o.stub !== false) await ctx.addInitScript(STUB);
   for (const s of o.init || []) await ctx.addInitScript({ content: s });
   return ctx;
@@ -122,6 +124,20 @@ async function plays(page) {
       check('a reload goes straight to the board, with the game', !(await playing(page)) && /white pawn/.test(await label(page, 'e4')), await label(page, 'e4'));
       const other = await open(ctx, 'other', DESK);
       check('another window plays them again', await playing(other));
+      await ctx.close();
+    });
+
+    await step('The first time, they lead into the tutorial', async () => {
+      const ctx = await context(browser, { newcomer: true });
+      const p = await open(ctx, 'first', DESK);
+      check('the titles come first', await playing(p) && (await shown(p)) === 'studio', await shown(p));
+      await p.click('#intro-skip');
+      check('then the tutorial, its first step asked for, nothing focused', await gone(p) && await p.isVisible('#story') && (await p.textContent('#sy-k')) === 'Part 1 of 10' &&
+        (await p.textContent('#st-msg')) === 'Select your queen on e4.' && (await focusedId(p)) === 'body', [await p.textContent('#st-msg'), await focusedId(p)]);
+      await p.click('#sy-skip');
+      const q = await open(ctx, 'second', DESK);
+      await q.click('#intro-skip');
+      check('the next time, to the board', await gone(q) && !(await q.isVisible('#story')) && await plays(q), await q.textContent('#st-msg'));
       await ctx.close();
     });
 
