@@ -586,8 +586,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   is left alone. Board squares are buttons with aria-labels ("e4, white knight"; in a King of the hill game the four
   centre squares say so after the piece: "d4, empty, hill square");
   arrow keys move focus across the board, Enter/Space selects. An automatic flip keeps focus on the same chess square.
-  With a mouse or pen a piece can also be dragged: pressing on it selects it, releasing over one of its targets plays
-  it, releasing anywhere else keeps it selected. A release less than 8px from the press is a click and never plays a
+  With a mouse or pen a piece can also be dragged: pressing on it selects it, and after 8px the piece follows the
+  pointer. Releasing over one of its targets plays it; releasing elsewhere returns the piece to its square, still
+  selected. A release less than 8px from the press is a click and never plays a
   move, even if selecting moved the board. Touch stays tap, then tap, so a finger on the board still scrolls; where the
   browser scrolls for a pen too (a stylus on a touchscreen), the pen scrolls the same way. A finger has no pointer to aim
   with, so the marks that pointing shows (an Atomic capture's blast, the piece a Pierce, Vault or Rampage target jumps)

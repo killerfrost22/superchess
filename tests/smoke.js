@@ -334,7 +334,20 @@ async function contrastReport(page, selectors) {
       await page.mouse.move(...await centre(a)); await page.mouse.down();
       await page.mouse.move(...await centre(b), { steps: 5 }); await page.mouse.up();
     };
-    await dragSq('g1', 'g4');
+    const knightAt = (sq) => page.evaluate((name) => {
+      const box = document.getElementById('sq-' + name).getBoundingClientRect();
+      return [...document.querySelectorAll('#pieces .pc')].some((p) => {
+        if (p.querySelector('use').getAttribute('href') !== '#p-wN') return false;
+        const r = p.getBoundingClientRect();
+        return Math.abs(r.x - box.x) < 2 && Math.abs(r.y - box.y) < 2;
+      });
+    }, sq);
+    await page.mouse.move(...await centre('g1')); await page.mouse.down();
+    await page.mouse.move(...await centre('g4'), { steps: 5 });
+    check('the knight follows the mouse before release without playing a move', await knightAt('g4') && !await knightAt('g1') && (await histLen(page)) === 3);
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.getElementById('pieces').getAnimations({ subtree: true }).length);
+    check('an invalid drop returns the knight to g1', await knightAt('g1'));
     check('mouse drag onto a non-target: no move, the knight stays selected', (await histLen(page)) === 3 && (await selectedSq(page)).join() === 'g1', await selectedSq(page));
     // a drag of 8px or more is no click, even when it ends back on the piece's own square
     const [kx, ky] = await centre('g1');
