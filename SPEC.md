@@ -395,8 +395,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   "Switch to light theme", or in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar
   has a row of its own), buttons: How to play, New game, mode switcher, Flip, Undo (bot/local only, not in timed games),
   Resign. The mode button says **Play:** before the current game: "Play: Medium bot · Surge · Shuffle · Draft · Hill ·
-  3-check · Atomic · 5+3", "Play: Two players · 3+2" (options in that order, from the state's `opt`). Long names end
-  in an ellipsis where space is tight. The accessible name gives the full text followed by "Change game mode".
+  3-check · Atomic · 5+3", "Play: Two players · 3+2" (options in that order, from the state's `opt`; Draft for a drafted
+  game, §3 Power draft). Long names end in an ellipsis where space is tight. The accessible name gives the full text
+  followed by "Change game mode".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -544,21 +545,25 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   seconds"), except while it shows the other side's power.
 - **Power draft** (online, each player picks on their own screen and presses **Ready**: §4 Power draft): with the switch
   on, every new game opens the draft panel (a focus-trapped modal) before it starts: for each piece type a radio row of
-  its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or stacked on phones, with
-  "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
+  its two powers (name, cost as a number beside its diamonds, rule; read as "Sidestep, costs 1, draft"), side by side or
+  stacked on phones, with "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
   ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
   same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
   who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**). The
   second click of a double click on Pass to Black is ignored, so it can't start the game before Black picks.
   Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
-  ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
-  powers"); on phones up to 440px wide and wide screens (≥ 960px) up to 1100px tall, where that line would push the board, a
+  ends; a reload during the draft keeps the previous game. A drafted game is one that began with a draft, also when both
+  sides kept the standard set, whose state has no `pw` (§2): the save marks it (`drafted`), and online the code's draft
+  does; a game that began without one (the draft switch off, the match that ends the tutorial) never reads as drafted.
+  In a drafted game each panel says "Draft: Step, Vault" (or "Standard powers"); on phones up to 440px wide and wide
+  screens (≥ 960px) up to 1100px tall, where that line would push the board, a
   selected piece's action or your own panel down, the idle Powers card says the other side's instead ("Black drafted Step
   and Vault.", "Medium bot kept the standard powers.").
   The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
   its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
-  black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
-  empty, Vault target, jumping over a2") and a Rampage's middle square ("…, Rampage target, by way of d4"), which the
+  black knight, its power shown"; tapping it again or Esc puts it away, and so does picking a piece of your own, by a tap,
+  a mouse press or a hint). Target squares say what a Vault jumps ("a3, empty, Vault target, jumping over a2") and a
+  Rampage's middle square ("…, Rampage target, by way of d4"), which the
   board also marks under the pointer or focus. Solve bends a Rampage's arrow at its middle square, like a Leap's, and its
   reasons name them ("jumps over a2 and takes the …", "takes the … by way of d4", "passes over pieces and takes the …").
 - **Puzzles** (MODES.md G), always with the standard powers and no other option. The pane shows "12 of 30 solved", then
@@ -690,7 +695,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   moves keep their saved meters and history.
   The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3`, `atomic` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
-  side's on one device), and `story`, the parts of the tutorial seen. A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
+  side's on one device), and `story`, the parts of the tutorial seen. A game against the bot or on one device that began
+  with a power draft saves `drafted: true` (§3 Power draft). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
   An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
