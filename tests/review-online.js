@@ -1435,6 +1435,34 @@ async function comeBack() {
   await closeAll();
 }
 
+/* 22b. Bo is away. Ada moves, resigns while that move is still being saved, and leaves the game at once: the saved game gets her
+   resignation all the same, so Bo comes back to a game that is over */
+async function lastSave() {
+  const L = 'resign and leave while a save is under way';
+  const errs = [];
+  const cfg = { room: true, db: true };
+  const A = await friend('ada', cfg, errs), B = await friend('bo', cfg, errs);
+  const code = await startPair(A, B, L);
+  let exp = E.newGame();
+  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  await wait(400);
+  await B.page.goto('about:blank');
+  hub.cfg(A.page, { hold: true });
+  exp = await mv(A.page, null, exp, 'move', 'g1', 'f3', L);
+  await A.page.click('#btn-resign'); await A.page.click('#dc-ok');
+  await openOnline(A.page); await A.page.click('#on-leave'); await closeDlg(A.page);
+  check(L + ': Ada left the online game', /bot/.test(await txt(A.page, '#mode-label')), await txt(A.page, '#mode-label'));
+  hub.cfg(A.page, { hold: false }); hub.release();
+  const want = E.encode(E.resign(exp, 'w')), t0 = Date.now();
+  while (Date.now() - t0 < 4000 && (hub.peek('games/' + code) || {}).st !== want) await wait(50);
+  check(L + ': the saved game holds Nf3 and the resignation', (hub.peek('games/' + code) || {}).st === want, hub.peek('games/' + code));
+  await B.page.goto(B.url);
+  check(L + ': Bo comes back to "Ada resigned — you win"', await until(B.page, () => document.getElementById('st-msg').textContent === 'Ada resigned — you win', null, 8000), await statusLine(B.page));
+  await noErrors(errs, [A.page, B.page], L);
+  await closeAll();
+}
+
 /* the browser lets go of a dead tab's Web Locks once it notices the renderer is gone (0.3-0.8 s on a Mac, maybe longer on a
    busy machine): wait, up to 10 s, until no tab of this browser holds a seat lock for the code, and say how long it took */
 async function seatLockGone(page, code, L) {
@@ -1800,6 +1828,7 @@ const CASES = [
   ['forged', 'positions Bo\'s actions can\'t reach, signed with his key', forged],
   ['hijack', 'a third viewer with the code', hijack],
   ['comeback', 'leave and come back with the code', comeBack],
+  ['lastsave', 'resign and leave while a save is under way', lastSave],
   ['killed', 'the online tab is killed; another tab of the browser takes the seat back', killedTab],
   ['refusedjoin', 'a refused Join in a second tab doesn\'t replace the seat', refusedJoin],
   ['reloadsaved', 'a reloaded host whose friend leaves the live room still saves its moves', reloadSaved],

@@ -1274,6 +1274,67 @@ function reportContrast(label, rows) {
     }
   });
 
+  // every option on, a clock, all the powers drafted, two checks given and a long row of captured pieces: the most the page has to show
+  const ALL = { surge: true, shuffle: true, hill: true, check3: true, atomic: true, clock: { base: 600, inc: 5 }, pw: { w: 'BBBBBB', b: 'BBBBBB' } };
+  const ALLSET = { diff: 'beginner', surge: true, shuffle: true, hill: true, check3: true, atomic: true, clock: '10+5', draft: true };
+  const late = Object.assign(mk(['.....k.r', '.p......', '......p.', '...P...q', '........', '.......R', 'P....P..', '..K.....'], { ply: 88, half: 84, pw: { w: 10, b: 10 },
+    caps: { w: 'ppppppnnbbrq', b: 'PPPPPPNNBBRQQQ' } }), { opt: E.newGame(ALL).opt, chk: { w: 2, b: 2 } });
+  const timed = Object.assign(E.newGame({ clock: { base: 300, inc: 3 } }), { b: late.b, cs: '', ply: 88, pw: { w: 10, b: 10 }, caps: late.caps });
+
+  await step('Phones on their side: whole names, nothing over the power meter, the turn in view, however much a game has to show', async () => {
+    // Safari's and Chrome's visible areas on phones held sideways, from an iPhone SE to a Pro Max
+    for (const [w, h] of [[640, 360], [667, 325], [667, 375], [720, 360], [750, 342], [844, 390], [932, 430]]) {
+      for (const [what, state, set] of [['the start', E.newGame({ clock: { base: 300, inc: 3 } }), { diff: 'beginner', clock: '5+3' }], ['late in a timed game', timed, { diff: 'beginner', clock: '5+3' }], ['every option on', late, ALLSET]]) {
+        const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'side' + w, seed: saveData('bot', [state], set) });
+        const r = await page.evaluate(() => {
+          const box = (e) => e.getBoundingClientRect(), hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          const st = box(document.getElementById('status')), out = { over: [], names: [], cut: [], status: [Math.round(st.top), Math.round(st.bottom)], vh: innerHeight, sw: document.documentElement.scrollWidth - innerWidth };
+          for (const P of [document.getElementById('panel-top'), document.getElementById('panel-bottom')]) {
+            const p = box(P), right = [...P.querySelectorAll('.meter,.clock')].filter((e) => !e.hidden).map(box);
+            const n = P.querySelector('.pn'), rg = document.createRange(); rg.selectNodeContents(n);
+            out.names.push([n.textContent, new Set([...rg.getClientRects()].map((q) => Math.round(q.top))).size]);
+            for (const e of P.querySelectorAll('.pn,.caps>*')) {
+              const q = box(e);
+              if (right.some((m) => hit(q, m))) out.over.push(e.className + ' in ' + P.id);
+              if (q.right > p.right + 1 || q.bottom > p.bottom + 1 || e.scrollWidth > e.clientWidth + 1) out.cut.push(e.className + ' in ' + P.id);
+            }
+          }
+          return out;
+        });
+        const L = w + 'x' + h + ', ' + what + ': ';
+        check(L + 'both names on one line', r.names.every(([, lines]) => lines === 1), r.names);
+        check(L + 'no name or captured piece lies over the meter or the clock, or is cut', !r.over.length && !r.cut.length && r.sw <= 0, r);
+        check(L + 'the whole status line is on the first screen', r.status[1] <= r.vh, r.status.concat(r.vh));
+        if (w === 720 || w === 844) await shot(page, 'side-' + w + '-' + what.replace(/\W+/g, '-'));
+        await ctx.close();
+      }
+    }
+  });
+
+  await step('With every option on: the buttons\' words fit, and on phones the captured pieces and the lead are whole', async () => {
+    for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 664], [720, 900], [768, 1024], [820, 1106]]) {
+      const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'full' + w, seed: saveData('bot', [late], ALLSET) });
+      const r = await page.evaluate(() => {
+        // (measured to the words themselves: in a squeezed button their own box shrinks and they run out of it)
+        const room = (box, e) => { const b = box.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const q = rg.getBoundingClientRect(); return Math.round(Math.min(q.left - b.left, b.right - q.right)); };
+        const labels = [...document.querySelectorAll('.tools .tb:not(.mode) .lbl')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, room(e.closest('button'), e)]);
+        const caps = [...document.querySelectorAll('.panel')].filter((p) => p.checkVisibility()).map((p) => { const c = p.querySelector('.caps'), last = c.lastElementChild; return [last.textContent || last.className, Math.round(c.getBoundingClientRect().right - last.getBoundingClientRect().right)]; });
+        return { labels, caps, status: Math.round(document.getElementById('status').getBoundingClientRect().bottom), vh: innerHeight };
+      });
+      check(w + 'x' + h + ': the toolbar\'s words keep clear of their button\'s edge', r.labels.every(([, x]) => x >= 5), r.labels);
+      check(w + 'x' + h + ': the captured pieces and the lead end inside their row', r.caps.every(([, x]) => x >= 0), r.caps);
+      if (w >= 720) check(w + 'x' + h + ': the status line is on the first screen', r.status <= r.vh, r); // (on phones the draw warning's extra line may not be)
+      if (w <= 360 || w === 768) await shot(page, 'full-' + w);
+      if (w <= 390) {
+        await page.click('#btn-mode');
+        const m = await page.evaluate(() => ['mo-story', 'mo-puzzle'].map((id) => { const b = document.getElementById(id), rg = document.createRange(); rg.selectNodeContents(b.querySelector('.mo-t')); return [id, Math.round(b.getBoundingClientRect().right - rg.getBoundingClientRect().right)]; }));
+        check(w + 'x' + h + ': Tutorial and Puzzles fit their buttons in the mode menu', m.every(([, x]) => x >= 4), m);
+        if (w === 320) await shot(page, 'full-menu-320');
+      }
+      await ctx.close();
+    }
+  });
+
   await step('Phones: the power of a selected piece and the targeting instructions are on screen', async () => {
     for (const [w, h] of [[360, 740], [390, 844]]) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'ph' + w, seed: saveData('local', [RICH]) });

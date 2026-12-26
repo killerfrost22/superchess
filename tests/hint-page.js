@@ -157,6 +157,20 @@ async function solved(browser, s, tag) {
     await ctx.close();
   });
 
+  await step('Solve promises a forced win only if no captured piece a Revive may bring back can stop it', async () => {
+    const at = (caps) => Object.assign(E.newGame(), { b: 'R.B.KB.RP...PN.P.PP.......p..Pp.pp..N.........q...p.ppp.Q.b.kb.r', cs: '', ply: 26, pw: { w: 1, b: 10 }, caps: { w: caps, b: 'PP' } });
+    for (const [caps, says, what] of [['nn', 'Wins by force in 2 turns · takes the bishop on c8', 'Black has only knights to bring back: the win is forced'],
+      ['nnr', 'Takes the bishop on c8 · gives check', 'a rook on d8 would hold: no promise']]) {
+      const { ctx, page } = await open(browser, { mode: 'local', states: [at(caps)], tag: 'revive-win' });
+      await page.click('#btn-hint');
+      await waitStatus(page, /^Try the queen on a8/);
+      await page.click('#btn-hint');
+      const said = await status(page);
+      check(what, said.startsWith('Play Qxc8+ | ' + says), said);
+      await ctx.close();
+    }
+  });
+
   await step('Promotion: Solve opens the picker on the hinted piece (a knight fork)', async () => {
     const { ctx, page } = await open(browser, { mode: 'local', states: [pos('8/2q1P3/5k2/8/8/8/6PP/6K1 w - - 0 1')], tag: 'promo' });
     await page.click('#btn-hint');
