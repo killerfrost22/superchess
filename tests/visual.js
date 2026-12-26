@@ -986,8 +986,6 @@ function reportContrast(label, rows) {
       checkCommon('3D', await common(page));
       await shot(page, 'finisher-1280');
       check('3D finisher: "Checkmate" is up once the king is down', Number((await sceneAt(page, 3000)).word) === 1);
-<<<<<<< HEAD
-=======
       await page.setViewportSize({ width: 360, height: 640 });
       const phone = await sceneAt(page, 3200);
       check('3D finisher: a resize to a phone still covers exactly the frame, without sideways scrolling', phone && phone.fits && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), phone);
@@ -996,7 +994,6 @@ function reportContrast(label, rows) {
       check('turning on reduced motion during the 3D finisher ends it with the king down', /\bfall-r\b/.test((await pieceOn(page, 'g8')).cls));
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.setViewportSize({ width: 1280, height: 800 });
->>>>>>> origin/feature/finish-3d
     } else {
       await over(page);
       await checkDown('flat', page);
@@ -1043,15 +1040,12 @@ function reportContrast(label, rows) {
     await shot(flat.page, 'finisher-flat-1280');
     await over(flat.page);
     await checkDown('flat', flat.page);
-<<<<<<< HEAD
-=======
     await flat.page.evaluate(([key, game]) => sessionStorage.setItem(key, game), [KEY, saveData('local', [MATE1], { flipEach: true })]);
     await flat.page.reload();
     await mateNow(flat.page);
     check('the shared board stays on White for the mating move', (await flat.page.getAttribute('#board', 'data-orient')) === 'w');
     await over(flat.page);
     check('it turns to Black when the flat finisher ends, not on the longer 3D clock', (await flat.page.getAttribute('#board', 'data-orient')) === 'b' && /\bfall-l\b/.test((await pieceOn(flat.page, 'g8')).cls));
->>>>>>> origin/feature/finish-3d
     await flat.ctx.close();
 
     // reduced motion: no finisher, the king simply lies fallen

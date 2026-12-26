@@ -10,11 +10,7 @@
 function Finish3D(canvas) {
   'use strict';
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, depth: true, stencil: true, powerPreference: 'high-performance' });
-<<<<<<< HEAD
-  if (!gl) return null;
-=======
   if (!gl?.getContextAttributes()?.stencil) return null; // the reflections need the squares' stencil
->>>>>>> origin/feature/finish-3d
 
   /* ---------- numbers ---------- */
   const { PI, sin, cos, tan, atan2, abs, min, max, exp, hypot, round, floor } = Math;
@@ -232,20 +228,12 @@ float sunlight(vec3 s) {
 vec3 room(vec3 r) {
   vec3 c = mix(vec3(.045, .012, .016), vec3(.2, .14, .13), smoothstep(-.35, .9, r.y));
   c += vec3(2.1, 1.85, 1.5) * smoothstep(.8, .9, dot(r, normalize(vec3(-.62, .7, .35))));
-<<<<<<< HEAD
-  return c + vec3(.55, .62, .8) * smoothstep(.16, .04, abs(r.x - .62)) * smoothstep(.02, .3, r.y) * smoothstep(.2, -.2, r.z);
-=======
   return c + vec3(.55, .62, .8) * (1. - smoothstep(.04, .16, abs(r.x - .62))) * smoothstep(.02, .3, r.y) * (1. - smoothstep(-.2, .2, r.z));
->>>>>>> origin/feature/finish-3d
 }
 vec3 light(vec3 base, vec3 n, vec3 p, float rough, float shine, float metal, float ao, float sun) {
   const vec3 L = ${vec(SUN)}, B = ${vec(norm([.6, .5, -.72]))};
   vec3 v = normalize(uEye - p), h = normalize(L + v), f0 = mix(vec3(.045), base, metal);
-<<<<<<< HEAD
-  float nv = max(dot(n, v), .001), nl = dot(n, L), nh = max(dot(n, h), 0.), a = rough * rough, a2 = a * a;
-=======
   float nv = clamp(dot(n, v), .001, 1.), nl = dot(n, L), nh = max(dot(n, h), 0.), a = rough * rough, a2 = a * a;
->>>>>>> origin/feature/finish-3d
   float fr = pow(1. - nv, 5.);
   float d = nh * nh * (a2 - 1.) + 1., spec = a2 / (3.14 * d * d) * .25 / max(.1, mix(nv, 1., a) * mix(max(nl, 0.), 1., a));
   vec3 lamp = vec3(2.05, 1.74, 1.36) * sun * max(nl, 0.);
@@ -280,12 +268,8 @@ void main() {
   vec3 base = vX.y > 1.5 ? vec3(.2, .012, .03) : vX.y > .5 ? uBase * .06 : uBase;
   float ao = vX.x * mix(.42, 1., smoothstep(-.05, .42, vP.y + .3 * n.y));
   vec3 c = light(base, n, vP, uRough, vX.y > 1.5 ? .1 : 1., 0., vX.y > 1.5 ? 1. : ao, glass ? 1. : sunlight(vS));
-<<<<<<< HEAD
-  c += uGlowC * uGlow * (.07 + .95 * pow(1. - max(dot(n, v), 0.), 2.));
-=======
   float rim = 1. - clamp(dot(n, v), 0., 1.);
   c += uGlowC * uGlow * (.07 + .95 * rim * rim);
->>>>>>> origin/feature/finish-3d
   gl_FragColor = vec4(mix(uFlat, film(c), uLit) * (glass ? exp(-2.6 * (vP.y - uMirror)) : 1.), 1.);
 }`);
   const BOARD = program(`
@@ -317,21 +301,13 @@ void main() {
     base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .84) * (n.y > .5 ? tex.g > .5 ? .68 : .78 : .4);
     rough = .3; shine = n.y > .5 ? .8 : .3;
     vec4 k = texture2D(uCracks, (vQ.xz - uKing.xz) / 5. + .5);
-<<<<<<< HEAD
-    float open = n.y > .5 ? smoothstep(uFront, uFront - .25, far) : 0.;
-=======
     float open = n.y > .5 ? 1. - smoothstep(uFront - .25, uFront, far) : 0.;
->>>>>>> origin/feature/finish-3d
     base *= 1. - .93 * k.r * open; shine *= 1. - k.r * open;
     hot = (vec3(1., .55, .16) * k.g * 3.2 + vec3(1., .3, .08) * k.b * .55) * open * uHeat;
     // how much of the pieces upside down below it shows in a top
     if (n.y > .9 && uMirrorA > 0.) alpha = uMirrorA * (1. - k.r * open) * (.5 + .5 * pow(1. - normalize(uEye - vP).y, 2.));
-<<<<<<< HEAD
-    hot += uGlowC * uRingA * exp(-pow((far - uRing) / .28, 2.));
-=======
     float band = (far - uRing) / .28;
     hot += uGlowC * uRingA * exp(-band * band);
->>>>>>> origin/feature/finish-3d
   } else if (brass) { base = vec3(.8, .55, .22); rough = .28; shine = 1.; }
   else { rough = .62; shine = .35; base *= .92 + .16 * noise(vQ.xz * 60. + vQ.y * 60.); }
   vec3 c = light(base, n, vP, rough, shine, brass ? 1. : 0., wood && n.y < .5 ? .5 : 1., sunlight(vS)) + hot;
@@ -389,13 +365,9 @@ void main() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadeTo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shade, 0);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadeZ);
-<<<<<<< HEAD
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-=======
   const ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (!ready) return null;
->>>>>>> origin/feature/finish-3d
   const SUNVIEW = (() => {
     const r = norm(cross(UP, SUN)), u = cross(SUN, r), s = 1 / 6.7;
     return mul(new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, -1 / 9, 0, 0, 0, 0, 1]), look([0, 0, 0], r, u, SUN));
@@ -656,12 +628,8 @@ void main() {
           last = now;
         }
       } else {
-<<<<<<< HEAD
-        const tip = [min(p.far - .5, (p.at[0] - p.px) * p.dx + (p.at[2] - p.pz) * p.dz)].map((k) => max(0, t > T.hit ? p.far - .62 : k)).map((k) => [p.px + p.dx * k, 0, p.pz + p.dz * k])[0];
-=======
         const reach = t > T.hit ? p.far - .62 : clamp((p.at[0] - p.px) * p.dx + (p.at[2] - p.pz) * p.dz, 0, p.far - .5);
         const tip = [p.px + p.dx * reach, 0, p.pz + p.dz * reach];
->>>>>>> origin/feature/finish-3d
         for (const [y, w, k] of [[.12, .3, .9], [.45, .2, .55], [.78, .13, .4]]) streak(add(home, UP, y), add(tip, UP, y), w, hot, 0, a * k);
         // and a sheet of light on the squares
         const s = [-p.dz * .42, 0, p.dx * .42];

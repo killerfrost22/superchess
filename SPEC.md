@@ -380,13 +380,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   instead (CSS 3D and SVG, about 3.5 s): a copy of the board tips back in perspective,
   closing in on the king, with the flat pieces standing on it, and the same strike, cracks, fall and word.
   Either is only decoration: hidden from screen readers and pointer events go through it, the status line says the result
-<<<<<<< HEAD
-  as usual, and any other position or a flip ends it at once (two players' "Flip board each turn" waits for it). A game
-  that opens on a checkmate has none.
-=======
   as usual, and any other position, a flip or turning on reduced motion ends it at once. Two players' "Flip board each turn"
   waits for the finisher that actually plays. A game that opens on a checkmate has none.
->>>>>>> origin/feature/finish-3d
   The mated king then lies on its side the way it fell: after the finisher, at once with reduced motion, and after a reload.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Dots and rings are dark on ivory and cream on walnut, at least 3:1 against the square; a ring on
