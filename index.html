@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Power Chess</title>
-<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at three levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
+<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at four levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#140a0d" id="theme-color">
 <meta name="description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
@@ -721,6 +721,8 @@ fieldset.seg .sw-d{margin-top:6px}
   .segs{gap:2px}
   .segs i{width:7px;height:16px}
   .pn{font-size:16px}
+  .difficulty label{flex-basis:auto}
+  .difficulty span{padding-inline:4px}
   .clock{min-width:0;padding:4px 6px;font-size:16px}
   /* a drafted game's picks get no line in the panels, which would push the board and a selected piece's action down: the
      Powers card says the other side's instead (its list shows the player's own) */
@@ -1113,7 +1115,7 @@ fieldset.seg .sw-d{margin-top:6px}
           <h3>Game modes</h3>
           <p class="ex-lead">Turn these on under Game options when you start a game against the bot, on one device or online. They combine freely.</p>
           <ul id="ex-modes-list">
-            <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
+            <li><b>Power Surge:</b> both sides start with 1 power. Each normal move earns 2 instead of 1. A capture still gives 1 more; a power still earns none.</li>
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
             <li><b>Power draft:</b> before the game each player takes, for each piece type, its standard power or its draft power (see Draft powers above). The bot drafts at random. Both sides’ picks show in their panels, and tapping an opponent’s piece shows its power.</li>
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
@@ -1133,7 +1135,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dm-title">
     <div class="dlg-head"><h2 id="dm-title">How do you want to play?</h2><button class="btn icon" id="dm-close" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modes">
-      <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Easy, Medium or Hard, as White or Black.</span></button>
+      <button class="mode-opt" id="mo-bot" type="button" aria-pressed="true" aria-controls="pane-bot"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cpu"/></svg></span><span class="mo-t">Play the bot</span><span class="mo-d">Beginner, Easy, Medium or Hard, as White or Black.</span></button>
       <button class="mode-opt" id="mo-local" type="button" aria-pressed="false" aria-controls="pane-local"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-people"/></svg></span><span class="mo-t">Two players, this device</span><span class="mo-d">Pass and play on one screen.</span></button>
       <button class="mode-opt" id="mo-online" type="button" aria-pressed="false" aria-controls="pane-online"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg></span><span class="mo-t">Online with a friend</span><span class="mo-d" id="online-hint">Requires the published Claude page.</span></button>
       <button class="mode-opt" id="mo-story" type="button" aria-pressed="false" aria-controls="pane-story"><span class="mo-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg></span><span class="mo-t">Tutorial</span><span class="mo-d">Learn the six powers.</span></button>
@@ -1157,7 +1159,8 @@ fieldset.seg .sw-d{margin-top:6px}
       </div>
     </div>
     <div class="pane" id="pane-bot">
-      <fieldset class="seg"><legend>Difficulty</legend><div class="seg-row">
+      <fieldset class="seg"><legend>Difficulty</legend><div class="seg-row difficulty">
+        <label><input type="radio" name="diff" value="beginner"><span>Beginner</span></label>
         <label><input type="radio" name="diff" value="easy"><span>Easy</span></label>
         <label><input type="radio" name="diff" value="medium" checked><span>Medium</span></label>
         <label><input type="radio" name="diff" value="hard"><span>Hard</span></label>
@@ -1171,7 +1174,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <legend>Game options</legend>
         <div class="sw">
           <label class="switch"><span>Power Surge</span><input type="checkbox" role="switch" id="opt-surge" aria-describedby="opt-surge-d"></label>
-          <p class="sw-d" id="opt-surge-d">Each normal move earns 2 power instead of 1, and both sides start with 3.</p>
+          <p class="sw-d" id="opt-surge-d">Both sides start with 1 power. Each normal move earns 2 instead of 1.</p>
         </div>
         <div class="sw">
           <label class="switch"><span>Shuffle start</span><input type="checkbox" role="switch" id="opt-shuffle" aria-describedby="opt-shuffle-d"></label>
@@ -1282,7 +1285,8 @@ function PowerChess() {
   // a capture by a normal move explodes) and the power draft (opt.pw: one letter per piece type P N B R Q K and side, A =
   // the standard power, B = the draft one).
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
-  var MAXP = 10;
+  // Rules version 5: every game starts at 1, including Power Surge.
+  var STARTP = 1, MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP,   // Revive takes a full meter
     sidestep: 1, step: 1, phase: 2, vault: 2, rampage: 4, blink: 2 };
   // the six standard powers (std), then the six draft ones, each list in the order P N B R Q K
@@ -3103,7 +3107,7 @@ function PowerChess() {
     }
     var st = {
       b: back + 'PPPPPPPP................................pppppppp' + back.toLowerCase(),
-      turn: 'w', pw: opt && opt.surge ? { w: 3, b: 3 } : { w: 1, b: 1 }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
+      turn: 'w', pw: { w: STARTP, b: STARTP }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
       frz: [], wd: [], half: 0, ply: 0,
       caps: { w: '', b: '' }
     };
@@ -3219,7 +3223,7 @@ function PowerChess() {
   // returns it?
   function isStart(st) {
     if (!validState(st)) return false;
-    var opt = normOpt(st.opt), back = st.b.slice(0, 8), meter = opt && opt.surge ? 3 : 1;
+    var opt = normOpt(st.opt), back = st.b.slice(0, 8);
     if (opt && opt.shuffle) {
       if (back === STD_BACK || back.split('').sort().join('') !== 'BBKNNQRR') return false;
       var b1 = back.indexOf('B'), b2 = back.lastIndexOf('B'), k = back.indexOf('K');
@@ -3227,7 +3231,7 @@ function PowerChess() {
       if (st.cs !== '') return false;
     } else if (back !== STD_BACK || st.cs !== 'KQkq') return false;
     if (st.b !== back + 'PPPPPPPP................................pppppppp' + back.toLowerCase()) return false;
-    if (st.turn !== 'w' || st.pw.w !== meter || st.pw.b !== meter || st.ep !== -1 || st.half !== 0 || st.ply !== 0) return false;
+    if (st.turn !== 'w' || st.pw.w !== STARTP || st.pw.b !== STARTP || st.ep !== -1 || st.half !== 0 || st.ply !== 0) return false;
     if ((st.frz && st.frz.length) || (st.wd && st.wd.length)) return false;
     if (st.chk && (st.chk.w || st.chk.b)) return false;   // Three-check: no check given yet
     return st.caps.w === '' && st.caps.b === '' && !st.last && !st.end;
@@ -3470,6 +3474,12 @@ function PowerChess() {
 
   var api = {
     COST: COST, MAXP: MAXP, POWERS: POWERS,
+    PRESETS: {
+      beginner: { depth: 1, timeMs: 300, noise: 1200 },
+      easy: { depth: 1, timeMs: 300, noise: 150 },
+      medium: { depth: 2, timeMs: 700, noise: 25 },
+      hard: { depth: 5, timeMs: 1500, noise: 10 }
+    },
     name: name, sq: sqOf,
     newGame: newGame,
     legalActions: legalActions,
@@ -3538,13 +3548,13 @@ const MAXP = E.MAXP || 10;
 const KEY = 'powerchess.v1';
 const STORY_KEY = 'powerchess.story'; // the tutorial has started by itself on this device (storyFirst)
 const SVGNS = 'http://www.w3.org/2000/svg';
-const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 10 } };
-const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const PRESETS = E.PRESETS;
+const DIFF = { beginner: 'Beginner', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const PNAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
 const CNAME = { w: 'White', b: 'Black' };
 const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const PROTO = 6; // online protocol v:6 (SPEC §4): game options, the hill, Three-check and Atomic among them, and clocks (MODES.md F, I-K); peers on another version are never adopted
+const PROTO = 7; // v:6 peers start Surge at 3, so they cannot agree on the same opening position (SPEC §4)
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const POWT = {};
 // every power by its action type (the log, labels, hints); the six standard ones and the six of the power draft
@@ -3816,6 +3826,12 @@ function restore(d) {
     }
     if (!states.length && mode === 'local') { G.mode = 'local'; setHistory([E.newGame()]); return; }
     if (states.length) {
+      // Upgrade only unplayed v4 Surge starts, including a draft awaiting picks. Never rewrite a game in progress.
+      const first = states[0];
+      if (states.length === 1 && first.opt?.surge && first.ply === 0 && first.pw.w === 3 && first.pw.b === 3) {
+        const start = { ...first, pw: { w: 1, b: 1 } };
+        if (E.isStart(start)) states[0] = start;
+      }
       if (mode === 'online') {
         const o = d.online || {};
         const okCode = typeof o.code === 'string' && /^[A-Z]{4}$/.test(o.code) && [...o.code].every((c) => CODE_ABC.includes(c));
@@ -5747,7 +5763,7 @@ function maybeBot() {
   ui.thinking = true;
   render({ keepOrient: true });
   const t0 = performance.now();
-  const opts = Object.assign({}, PRESETS[G.settings.diff] || PRESETS.medium);
+  const opts = PRESETS[G.settings.diff] || PRESETS.medium;
   think(botMind, curKey(), opts).then((r) => {
     if (job !== ui.job) return;
     setTimeout(() => {

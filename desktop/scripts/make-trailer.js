@@ -38,7 +38,7 @@ const CAPTIONS = {
   charge: power('charge', 'Run two squares straight ahead, from anywhere.'),
   convert: power('convert', 'Turn an enemy pawn into your own.'),
   revive: power('revive', 'Save up a full meter to bring back a lost piece.'),
-  mate: { kicker: 'Checkmate', title: 'Beat the bot', text: 'Easy, Medium or Hard.', lit: '' },
+  mate: { kicker: 'Checkmate', title: 'Beat the bot', text: 'Beginner, Easy, Medium or Hard.', lit: '' },
   friends: { kicker: 'Two players', title: 'Pass and play', text: 'Play a friend on the same device.', lit: '' },
 };
 

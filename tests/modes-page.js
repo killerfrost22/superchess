@@ -3,7 +3,7 @@
 // no `opt`), the header's summary, a shuffled start, Power Surge's meters, and the clocks: their display, highlight and red
 // under 20 s, the increment, the bot's thinking time, a time-out and its draw against a lone king, no Undo, the pause
 // while a dialog is open, a reload that continues with the time passed, the options in the online Create box and online saves
-// with options (protocol v:6), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
+// with options (protocol v:7), King of the hill (the switch, the frame, square names, the win, Solve's reasons, no
 // material draw, time-outs against a lone king, the bot taking the hill), Three-check (the switch, the panels' marks,
 // "First check", the third check's result, the bot's, Solve's reasons, forced colours, phones) and Atomic (the switch, the
 // blast preview and its words, a blast, a blown-up king, the bot's, a king that can't capture, Solve, forced colours, phones).
@@ -155,7 +155,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     check('Power Surge and Shuffle start are switches, off', /switch "Power Surge"(?! \[checked)/.test(snap) && /switch "Shuffle start"(?! \[checked)/.test(snap), snap);
     check('the clock is a radio group: Off, 3+2, 5+3, 10+5, Off chosen', /group "Clock"/.test(snap) && /radio "Off" \[checked\]/.test(snap) && /radio "3\+2"/.test(snap) && /radio "5\+3"/.test(snap) && /radio "10\+5"/.test(snap), snap);
     const desc = await page.evaluate(() => ['opt-surge', 'opt-shuffle'].map((id) => document.getElementById(document.getElementById(id).getAttribute('aria-describedby')).textContent));
-    check('each switch is described', desc[0] === 'Each normal move earns 2 power instead of 1, and both sides start with 3.' &&
+    check('each switch is described', desc[0] === 'Both sides start with 1 power. Each normal move earns 2 instead of 1.' &&
       desc[1] === 'The back-rank pieces start in a random order, the same for both sides. No castling.', desc);
     check('shown under Play the bot', await page.isVisible('#game-opts') && await page.evaluate(() => document.getElementById('pane-bot').contains(document.getElementById('game-opts'))));
     await page.click('#mo-local');
@@ -297,18 +297,26 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
-  await step('Power Surge through the page: both meters start at 3, a normal move earns 2, the card says so', async () => {
+  await step('Power Surge through the page: both meters start at 1, a normal move earns 2, the card says so', async () => {
     const { ctx, page } = await open(browser, { tag: 'surge' });
     await startFromDialog(page, 'local', { surge: true });
     const pv = () => page.evaluate(() => ['w', 'b'].map((sd) => document.querySelector('.panel[data-side=' + sd + '] .pv').textContent));
-    check('both meters start at 3', (await pv()).join() === '3,3', await pv());
-    check('the meters say so to screen readers', (await page.getAttribute('.panel[data-side=w] .meter', 'aria-label')) === 'White power: 3 of 10');
+    check('both meters start at 1', (await pv()).join() === '1,1', await pv());
+    check('the meters say so to screen readers', (await page.getAttribute('.panel[data-side=w] .meter', 'aria-label')) === 'White power: 1 of 10');
     check('the first turn\'s hint: a normal move earns 2', (await txt(page, '#pc-hint')) === 'White: select a piece to play. Each normal move earns 2 power, a capture 1 more.', await txt(page, '#pc-hint'));
     await move(page, 'e2', 'e4');
-    check('White\'s normal move earns 2: 5', (await pv()).join() === '5,3', await pv());
+    check('White\'s normal move earns 2: 3', (await pv()).join() === '3,1', await pv());
     await move(page, 'd7', 'd5');
     await move(page, 'e4', 'd5');
-    check('a capture adds 1 more: White 8', (await pv()).join() === '8,5', await pv());
+    check('a capture adds 1 more: White 6', (await pv()).join() === '6,3', await pv());
+    const old = { ...E.newGame({ surge: true, shuffle: true, seed: 9 }), pw: { w: 3, b: 3 } };
+    await seed(page, saveData('local', [old]));
+    check('an unplayed older Surge game keeps its shuffle but starts at 1', (await pv()).join() === '1,1' && (await states(page))[0].b === old.b);
+    const played = E.apply(old, { t: 'move', from: E.sq('e2'), to: E.sq('e4') });
+    await seed(page, saveData('local', [old, played]));
+    check('a game already underway keeps its meters', (await pv()).join() === '5,3', await pv());
+    await page.click('#btn-undo');
+    check('taking back the move restores the original meters', (await pv()).join() === '3,3', await pv());
     await ctx.close();
   });
 
@@ -469,7 +477,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await ctx.close();
   });
 
-  await step('Online (protocol v:6): an online save with options or a time-out is resumed', async () => {
+  await step('Online (protocol v:7): an online save with options or a time-out is resumed', async () => {
     const { ctx, page } = await open(browser, { tag: 'online' });
     // an online game in the save whose state has options: resumed, its options in the header
     const st = E.newGame({ surge: true });
@@ -1092,7 +1100,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     await seed(page, JSON.stringify({ v: 2, mode: 'online', settings: {}, history: [E.encode(st)], online: { code: 'ABCD', role: 'host', side: 'w', g: 1, s: 0 } }));
     check('a saved online game with drafted powers is resumed', (await modeLabel(page)) === 'Online · ABCD · Draft' && (await states(page))[0].opt.pw.w === 'BBBBBB', await modeLabel(page));
     await page.click('#btn-mode'); await page.click('#mo-online');
-    check('online: the Power draft switch is in the Create a game box (protocol v:6)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
+    check('online: the Power draft switch is in the Create a game box (protocol v:7)', await page.evaluate(() => document.getElementById('on-create').parentNode.contains(document.getElementById('opt-draft'))));
     await ctx.close();
   });
 

@@ -8,9 +8,9 @@ artifact (its live room and saved games) and on any http(s) copy of the page, su
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.
 
 Read these first:
-- `SPEC.md`: the rules (version 4: version 3 plus the game options and draft powers), the engine API, the page behaviour
-  and the online protocol (`v:6`). It is the source of truth for the rules.
-- `MODES.md`: the game modes (rules version 4): what was asked for, and notes on how each part was built.
+- `SPEC.md`: the rules (version 5: Power Surge starts at 1, still earns +2), the engine API, the page behaviour
+  and the online protocol (`v:7`). It is the source of truth for the rules.
+- `MODES.md`: the game modes (rules version 5): what was asked for, and notes on how each part was built.
 - `ONLINE-FIX.md`: a finished change spec for online joining. Read it for the saved-game design.
 
 ## How the code fits together
@@ -93,16 +93,16 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   seat of the game and following from it (see below), is validated (safeDecode, validState, cleanName) and only ever
   written with `textContent`, never as HTML.
 
-### Online protocol (version 6)
+### Online protocol (version 7)
 - **Seats**: each seat has an ECDSA P-256 key pair (Web Crypto) and signs every update; each page locks its opponent's
   public key once (a host the first guest, a guest the host that seats it). Only that key, or another tab of the same
   seat, moves the game on; anyone else with the code only watches.
 - **Two transports**, both carrying the same game:
-  - live room presence: `{pc:{v:6, code, role:'host'|'guest', name, key, g, s, side, st, clk?, pre?, dr?, ready?, opp, sig}}`;
-  - a saved-game doc at `games/<CODE>`: `{v:6, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side,
+  - live room presence: `{pc:{v:7, code, role:'host'|'guest', name, key, g, s, side, st, clk?, pre?, dr?, ready?, opp, sig}}`;
+  - a saved-game doc at `games/<CODE>`: `{v:7, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side,
     key}, guest:{name, key}|null, t}`.
   `st` carries the game options (`opt`), `clk` a timed game's clocks, `pre` a draft, `dr` with `ready` a seat's picks in
-  it; all of them are signed: `['pc', 6, code, role, side, g, s, opp, clk, pre, dr, st]`.
+  it; all of them are signed: `['pc', 7, code, role, side, g, s, opp, clk, pre, dr, st]`.
 - **Every game of a code starts the same way on both pages**: game `g` is `newGame({...the code's options, seed: CODE +
   '/' + g, pw: each player's picks on their side})`, so a new game is accepted only if it is exactly that start.
 - **Adopt rule**: from the opponent only its own updates for its own side since the state the page holds (an action, its
@@ -159,7 +159,7 @@ The suites that `npm test` runs:
 | `tests/online.js` | Online play and state persistence using a mock runtime. |
 | `tests/online-join.js` | Joining across the room/db combinations, including failures. |
 | `tests/review-online.js` | Adversarial online cases: reloads, crossings, stalls, revoked access, garbage input. |
-| `tests/online-modes.js` | Online play with game options (protocol v:6): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition), and King of the hill, Three-check and Atomic (the guest taking the option, a win on the hill, by a third check or by a blast on both pages, Rematch keeping it, a new game without it refused). |
+| `tests/online-modes.js` | Online play with game options (protocol v:7): the options in Create and with the guest, clocks published and shown, the increment, a time-out on both pages, Claim the win (only after the opponent left and 5 s, refused against a clock that isn't out), crossings with time-outs and claims, New game with a fresh shuffle (and refused wrong starts), reloads, and the power draft over the live room and the saved game alone (signed picks, the host's build and the builds a guest refuses, Rematch keeping the picks, Re-draft, crossings), a cheating friend's updates (a claim right after an unseen action, a copied key, a crossing clock, seating clocks, drafts in an undrafted code, clocks that aren't presets, a long partition), and King of the hill, Three-check and Atomic (the guest taking the option, a win on the hill, by a third check or by a blast on both pages, Rematch keeping it, a new game without it refused). |
 | `tests/online-relay.js` | Online play through the relay: pages over http, fake MQTT brokers in the test process (a broker one page can't reach, dropped and silent connections, a network that reaches no broker, invite links, including a host opening their own, and a host coming back to its game with the code). |
 
 How the browser tests work:
@@ -268,11 +268,10 @@ partner site; keep its paths, launch options, achievements and commands in step 
 
 ## Known issues and next steps
 
-- **Option combinations won at once**: Power Surge's 3 power at the start lets White win some combinations by force, found
-  by `forcedWin` from the start: Atomic with the draft when Black takes Step (1. Pierce Qd1×d7#), Atomic with Shuffle start
-  in about one start in seven (135 of 907 won in one, each by a Pierce), and King of the hill when White drafts Blink
-  (1. Blink Ke1–d3 or e3, then the king steps onto the hill). Without Surge none of them has a forced win within two moves.
-  A fix changes the rules, so it needs the owner's decision and a new protocol `v`.
+- **Atomic openings**: with Shuffle and Surge, `forcedWin` found White wins within two moves in 4 of 941 distinct starts
+  (seeds 1–4000, standard powers), down from 255 (141 in one) when Surge started at 3. Even without Surge, 1. Nf3
+  forces a win within three moves with White's standard powers against the 8 of 64 Black sets with Step, Convert and
+  Revive. See MODES.md K. The old first-turn Pierce and Blink openings are unaffordable under rules version 5.
 - **Steam release**: needs a Steamworks app and macOS signing and notarization; `desktop/STEAM.md` lists what is left. Only
   the macOS build has been run. The Windows and Linux builds are made and checked on a Mac, but have never been started.
   Nothing has run on a Steam Deck, with a real controller or against the real Steam.
