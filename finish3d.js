@@ -507,7 +507,7 @@ void main() {
     for (const p of pts) d = max(d, abs(dot(p, r)) * lens / fit + dot(p, b));
     let lo = 9, hi = -9;
     for (const p of pts) { const y = dot(p, u) * lens / (d - dot(p, b)); lo = min(lo, y); hi = max(hi, y); }
-    if (hi - lo > 1.9) d *= (hi - lo) / 1.9;
+    d *= max(1, (hi - lo) / mix(2, 1.9, on));
     // the board low in the picture, the word's room above it
     const drop = mix(0, clamp(-.95 - lo, -.5, .5), on) * (1 - near);
     const c = [king.px * .9 * near, .75 * near, king.pz * .9 * near], dist = mix(d, d * .64, near);

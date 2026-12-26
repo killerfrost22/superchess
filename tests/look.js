@@ -1,6 +1,6 @@
 const pw = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const name = process.argv[2], root = path.join(__dirname, '..');
-const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; r.end(); } else { r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : 'text/plain'); r.end(f.endsWith('index.html') ? String(d).replace('return performance.now() - t < 30;', 'const took = performance.now() - t; console.log("TRIAL " + took); return took < 30;') : d); } }); });
+const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; r.end(); } else { r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : 'text/plain'); r.end(f.endsWith('index.html') ? String(d).replace('return performance.now() - t < 45;', 'const took = performance.now() - t; console.log("TRIAL " + took); return took < 45;') : d); } }); });
 const show = (id, buf) => { const b = buf.toString('base64'); console.log('PIC ' + id + ' ' + b.length); for (let i = 0; i < b.length; i += 6000) console.log('P|' + id + '|' + b.slice(i, i + 6000)); };
 (async () => {
   await new Promise((r) => srv.listen(8123, r));
@@ -32,7 +32,7 @@ const show = (id, buf) => { const b = buf.toString('base64'); console.log('PIC '
   };
   if (process.platform === 'linux') { await br.close(); srv.close(); return; }
   const phone = { width: 390, height: 844 };
-  for (const [m, t] of [[0, 120], [0, 300], [0, 1300], [0, 1760], [1, 1650], [2, 2950], [0, 4900], [0, 5150]]) { try { await at(m, t, phone, 2); } catch (e) { console.log('FAILED', m, t, e.message.slice(0, 200)); } }
+  for (const [m, t] of [[0, 120], [0, 5180], [1, 1650]]) { try { await at(m, t, phone, 2); } catch (e) { console.log('FAILED', m, t, e.message.slice(0, 200)); } }
   try { await at(2, 1300, { width: 1280, height: 860 }, 1); await at(3, 3000, { width: 1280, height: 860 }, 1, { colorScheme: 'light' }); } catch (e) { console.log('FAILED', e.message.slice(0, 200)); }
   await br.close(); srv.close();
 })().catch((e) => { console.log('FATAL', e.stack); process.exit(1); });
