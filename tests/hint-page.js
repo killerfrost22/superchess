@@ -325,6 +325,30 @@ async function solved(browser, s, tag) {
     await ctx.close();
   });
 
+  await step('Repeatedly cancelling Hint and the bot still leaves a playable game', async () => {
+    const { ctx, page } = await open(browser, { tag: 'cancel', mode: 'bot', states: [E.newGame()] });
+    const live = await page.evaluate(() => {
+      const urls = new Set(), create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (b) => { const u = create(b); urls.add(u); return u; };
+      URL.revokeObjectURL = (u) => { urls.delete(u); revoke(u); };
+      const click = (id) => document.getElementById(id).click();
+      // All in this task, before a reply can arrive. Each move cancels the pending hint and Undo cancels the bot.
+      for (let i = 0; i < 4; i++) {
+        click('btn-hint'); click('sq-e2'); click('sq-e4'); click('btn-undo');
+      }
+      return urls.size;
+    });
+    check('no cancelled search leaves its script URL live', live === 0, live);
+    check('the board is back at the start, with no hint used', (await history(page)).length === 1 && !(await hinted(page)) && /white pawn/.test(await label(page, 'e2')));
+    await page.click('#btn-hint');
+    check('a new Hint answers', await waitStatus(page, /^Try the /), await status(page));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.click('#sq-d2'); await page.click('#sq-d4');
+    check('only the new game line gets a reply', await waitStatus(page, /^Your move .*bot played/) && (await history(page)).length === 3 &&
+      /white pawn/.test(await label(page, 'd4')) && /white pawn/.test(await label(page, 'e2')), await status(page));
+    await ctx.close();
+  });
+
   await step('Online: never a Hint, even on your move', async () => {
     const { ctx, page } = await open(browser, { mock: true, query: '?room=1&db=1', tag: 'online' });
     await page.click('#btn-mode'); await page.click('#mo-online');

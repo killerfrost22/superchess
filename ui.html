@@ -1495,9 +1495,9 @@ const bgCells = [];
 const hitCells = [];
 const moveMap = new Map();
 const pieceEls = new Map();
-const notes = new Map();
+const notes = new WeakMap();
 let stCache = { key: '', val: null };
-let logKey = '';
+let logPosition = null;
 /* online transports (SPEC §4 + ONLINE-FIX.md): the live room (presence) and the saved game doc (db). Each is asked for once
    per page load: 'idle' -> 'connecting' -> 'ready' | 'unavailable' (claude.use resolved null, rejected or threw). The live
    room is asked for again when its stream fails for a passing reason (see watchPeers). */
@@ -1587,6 +1587,8 @@ function setHistory(states, hinted, clock) {
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's or the tutorial's wrong action waiting to be taken back
   S = states;
+  logAtEnd = true;
+  logPosition = null;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
   G.clock = makeClock(clock);
@@ -2941,16 +2943,15 @@ function legacyText(a) {
   const L = a && LEGACY_POWER[a.t];
   return L && isSq(a.from) && isSq(a.target) ? L[0] + ' ' + L[1] + E.name(a.from) + L[2] + E.name(a.target) : '?';
 }
-/* notation of the action that produced S[i] (cached per pair of encoded states) */
+/* Each immutable position in the history belongs to one move. Undo and a new game release its cached notation too. */
 function moveText(i) {
   const b4 = S[i - 1], s = S[i];
   if (!b4 || !s || !s.last) return '';
-  const k = G.history[i - 1] + '>' + G.history[i];
-  let txt = notes.get(k);
+  let txt = notes.get(s);
   if (txt === undefined) {
     try { txt = String(E.notation(b4, s.last)); } catch (x) { txt = ''; }
     if (!txt || txt === 'undefined') txt = legacyText(s.last);
-    notes.set(k, txt);
+    notes.set(s, txt);
   }
   return txt;
 }
@@ -2965,8 +2966,9 @@ function oppMoveText(oppSide) {
 let logAtEnd = true, logTop = 0;
 function fitLog() {
   const ol = D.moves;
-  if (ol.scrollHeight > ol.clientHeight) ol.tabIndex = 0; else ol.removeAttribute('tabindex');
-  if (logAtEnd) ol.scrollTop = ol.scrollHeight;
+  if (ol.scrollHeight > ol.clientHeight) ol.tabIndex = 0;
+  else { ol.removeAttribute('tabindex'); logAtEnd = true; }
+  ol.scrollTop = logAtEnd ? ol.scrollHeight : logTop;
   logTop = ol.scrollTop;
 }
 /* only a scroll upwards leaves the end: a list that has just shrunk is short of it too, until fitLog follows */
@@ -2976,9 +2978,8 @@ function logScrolled() {
   logTop = ol.scrollTop;
 }
 function renderLog() {
-  const key = G.history.length + '|' + curKey();
-  if (key === logKey) return;
-  logKey = key;
+  if (cur() === logPosition) return;
+  logPosition = cur();
   const rows = [];
   for (let i = 1; i < S.length; i++) {
     const b4 = S[i - 1], s = S[i];
@@ -3016,7 +3017,6 @@ function renderLog() {
   D.logEmpty.textContent = G.mode === 'online' && S[0] && S[0].ply > 0 ? 'Earlier moves aren\'t shown here.'
     : S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
   D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
-  logAtEnd = true;
   fitLog();
 }
 /* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H) */
@@ -3584,7 +3584,8 @@ function getWorker(m) {
       ' o === "puzzle" ? E.makePuzzle(d.opts) : E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
       ' self.postMessage({ id: d.id, a: a, info: !d.op && a ? E.searchInfo() : null, err: err }); };';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-    const w = new Worker(url);
+    let w;
+    try { w = new Worker(url); } finally { URL.revokeObjectURL(url); }
     w.onmessage = (e) => { const d = e.data || {}; const cb = m.pending.get(d.id); if (cb) { m.pending.delete(d.id); cb(d); } };
     w.onerror = (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();
@@ -7723,7 +7724,7 @@ function start(data) {
     ui.sel = -1; ui.tgt = null; ui.aim = -1;
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;
-    stCache = { key: '', val: null }; logKey = '';
+    stCache = { key: '', val: null };
     render({});
     save();
   }
