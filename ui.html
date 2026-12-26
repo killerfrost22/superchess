@@ -545,6 +545,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .dd-nm{font-weight:700;font-size:17px}
 .dd-kind{font-size:14px;color:var(--ink-2)}
 .dd-tx{font-size:14px;line-height:1.35;color:var(--ink-2)}
+.dd-top .pips{font-size:15px;font-weight:700;line-height:1;color:var(--ink)}
 .dd-opt input:checked+.dd-card{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
 .dd-opt input:checked+.dd-card::before{background:var(--crimson-ink);box-shadow:inset 0 0 0 2px var(--crimson-ink),inset 0 0 0 5px var(--card)}
 .dd-opt input:focus-visible+.dd-card{outline:3px solid var(--focus);outline-offset:2px}
@@ -1484,8 +1485,9 @@ const D = {};
 
 /* ================= state ================= */
 /* hinted: a hint has shown its answer in this game (askHint); its result says so, and the desktop version gives it no
-   achievement for a win. clock: the clocks of a timed game (see makeClock), else null */
-let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false, clock: null };
+   achievement for a win. clock: the clocks of a timed game (see makeClock), else null. drafted: the game against the bot or on
+   one device began with a power draft, also one where both sides kept the standard set, which leaves no opt.pw (draftedGame) */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false, clock: null, drafted: false };
 let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
@@ -1589,6 +1591,7 @@ function setHistory(states, hinted, clock) {
   S = states;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
+  G.drafted = false; // startGame and restore mark offline games that began with a draft
   G.clock = makeClock(clock);
   ui.note = '';
   ui.flash = '';
@@ -1636,7 +1639,7 @@ function safeDecode(str) {
 function snapshotData() {
   const c = G.clock;
   const d = {
-    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
+    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted, drafted: G.drafted,
     clock: c ? Object.assign({ w: Math.round(c.w), b: Math.round(c.b), at: c.at }, c.was ? { was: c.was } : {}) : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, draftKnown: ON.draftKnown, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr,
@@ -1741,7 +1744,8 @@ function restore(d) {
         }
       } else {
         G.mode = mode;
-        setHistory(states, d.hinted === true, d.clock); // older saves have no mark: no hint
+        setHistory(states, d.hinted === true, d.clock);
+        G.drafted = d.drafted === true;
         return;
       }
     }
@@ -2549,15 +2553,18 @@ function fillPanel(R, P, side, s) {
   capsHtml(R.caps, side, s);
   fillPicks(R.picks, side, s);
 }
+/* a drafted game (MODES.md D): opt.pw holds only the draft powers a side took, so a draft where both sides kept the standard
+   set leaves the state as a standard game's; the game's own mark says so then: G.drafted against the bot and on one device,
+   and online the code's draft mark once its draft has made the game (the header says Draft from the draft on) */
+const draftedGame = (s) => !!(s.opt && s.opt.pw) || (G.mode === 'online' ? ON.draft && !ON.pre : G.drafted);
 /* the draft powers a side took in a drafted game (opt.pw), by name */
 const draftNames = (s, side) => PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
 const andList = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 /* a drafted game: the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see (where the panels
    have no room for the line, on phones and most desktop windows, the Powers card says the other side's instead: renderCard) */
 function fillPicks(el, side, s) {
-  const pw = s.opt && s.opt.pw;
-  el.hidden = !pw;
-  if (!pw) return;
+  el.hidden = !draftedGame(s);
+  if (el.hidden) return;
   const mine = draftNames(s, side);
   setText(el, mine.length ? 'Draft: ' + mine.join(', ') : 'Standard powers');
 }
@@ -2854,7 +2861,7 @@ function renderCard() {
       li.querySelector('use').setAttribute('href', sprite(me, POWT[power].piece));
     }
     // a drafted game: the other side's draft powers, where the panels have no room to show them (CSS)
-    const foe = other(me), theirs = s.opt && s.opt.pw ? draftNames(s, foe) : null;
+    const foe = other(me), theirs = draftedGame(s) ? draftNames(s, foe) : null;
     D.pcDrafts.hidden = !theirs;
     if (theirs) setText(D.pcDrafts, sideName(foe) + (theirs.length ? ' drafted ' + andList(theirs) : ' kept the standard powers') + '.');
     return;
@@ -2902,7 +2909,7 @@ function peekSq() {
   const k = ui.peek;
   if (!k || k.key !== curKey() || !canAct()) return -1;
   const s = cur(), q = s.b[k.sq];
-  return s.opt && s.opt.pw && q && q !== '.' && colorOf(q) !== s.turn ? k.sq : -1;
+  return draftedGame(s) && q && q !== '.' && colorOf(q) !== s.turn ? k.sq : -1;
 }
 function fillPeek(s, sq) {
   const q = s.b[sq], side = colorOf(q), P = U(q), pow = powerOf(s, side, P);
@@ -3019,23 +3026,21 @@ function renderLog() {
   logAtEnd = true;
   fitLog();
 }
-/* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H) */
-function optSummary(opt) {
-  if (!opt) return '';
-  const c = opt.clock;
-  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (opt.hill ? ' · Hill' : '') +
-    (opt.check3 ? ' · 3-check' : '') + (opt.atomic ? ' · Atomic' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+/* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H); draft: the game is drafted (draftedGame) */
+function optSummary(opt, draft) {
+  const o = opt || {}, c = o.clock;
+  return (o.surge ? ' · Surge' : '') + (o.shuffle ? ' · Shuffle' : '') + (draft ? ' · Draft' : '') + (o.hill ? ' · Hill' : '') +
+    (o.check3 ? ' · 3-check' : '') + (o.atomic ? ' · Atomic' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
-  const t = st();
-  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
-  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
+  const t = st(), s = cur();
+  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(s.opt, draftedGame(s)); D.modeIc.setAttribute('href', '#i-cpu'); }
+  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(s.opt, draftedGame(s)); D.modeIc.setAttribute('href', '#i-people'); }
   else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
   else if (inStory()) { D.modeLabel.textContent = 'Tutorial · ' + (TL.i + 1) + ' of ' + STORY.length; D.modeIc.setAttribute('href', '#i-book'); }
   else {
     // a drafted code says so from its first draft on, also when both players keep the standard powers
-    const o = cur().opt, opt = ON.draft && !(o && o.pw) ? Object.assign({}, o, { pw: {} }) : o;
-    D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(opt) : 'Online';
+    D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(s.opt, ON.draft || draftedGame(s)) : 'Online';
     D.modeIc.setAttribute('href', '#i-globe');
   }
   D.btnMode.setAttribute('aria-label', 'Play: ' + D.modeLabel.textContent + '. Change game mode');
@@ -3055,6 +3060,7 @@ function render(o) {
   o = o || {};
   const had = document.activeElement;
   if (!o.keepOrient) ui.orient = wantOrient();
+  if (ui.sel >= 0) ui.peek = null; // a piece picked any way (a mouse press, a hint) puts away the other side's power for good
   syncClock();
   renderBoard(o);
   renderPanels();
@@ -3144,7 +3150,7 @@ function onSquare(sq) {
   }
   ui.sel = own && sq !== ui.sel ? sq : -1;
   // in a drafted game, the other side's piece shows its power (read-only); tapping it again puts it away
-  ui.peek = !own && p !== '.' && s.opt && s.opt.pw && peekSq() !== sq ? { sq, key: curKey() } : null;
+  ui.peek = !own && p !== '.' && draftedGame(s) && peekSq() !== sq ? { sq, key: curKey() } : null;
   render({ keepOrient: true });
 }
 function startTargeting() {
@@ -3262,12 +3268,11 @@ function gameOpts(fromSettings) {
   if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
   return o;
 }
-/* New game and Play again (and the mode dialog's settings): with the power draft on, the draft panel comes first and the
-   current game stays as it is until the draft is done */
-function newGame(fromSettings) {
+/* New game and Play again repeat the current game's options, not the dialog's last draft switch. */
+function newGame() {
   if (G.mode === 'online') { cancelBot(); rematch(); return; }
-  const o = gameOpts(fromSettings === true);
-  if (G.settings.draft) openDraft(G.mode, G.settings.picks, (picks) => startGame(o, picks));
+  const o = gameOpts();
+  if (draftedGame(cur())) openDraft(G.mode, G.settings.picks, (picks) => startGame(o, picks));
   else startGame(o, null);
 }
 /* o: the options; picks: the draft's ({you} against the bot, {w, b} on one device), or null */
@@ -3279,6 +3284,7 @@ function startGame(o, picks) {
     o = Object.assign({}, o, draftOpts(picks));
   }
   setHistory([E.newGame(o)]);
+  G.drafted = !!picks;
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   save();
   render({});
@@ -3323,6 +3329,7 @@ function buildDraft() {
       const nm = document.createElement('span'); nm.className = 'dd-nm'; nm.textContent = p.name;
       const kind = document.createElement('span'); kind.className = 'dd-kind'; kind.textContent = k === 'A' ? 'Standard' : 'Draft';
       const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+      pips.prepend(String(p.cost)); // the number reads where the diamonds don't: forced colours, Revive's ten
       pips.setAttribute('aria-hidden', 'true');
       top.append(nm, kind, pips);
       const tx = document.createElement('span'); tx.className = 'dd-tx'; tx.id = 'dr-' + p.t + '-tx'; tx.textContent = p.text;
