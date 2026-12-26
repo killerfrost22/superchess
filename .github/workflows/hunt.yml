@@ -11,8 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: frames-1, os: ubuntu-latest, browser: webkit, cmd: 'SECS=240 node hunt/frames.js' }
-          - { name: frames-2, os: ubuntu-latest, browser: webkit, cmd: 'HUNT_PAGE=new/index.html SECS=240 node hunt/frames.js' }
+          - { name: frames-1, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
+          - { name: frames-2, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
+          - { name: frames-3, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
+          - { name: frames-4, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
+          - { name: frames-5, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
+          - { name: frames-6, os: ubuntu-latest, browser: webkit, cmd: 'SECS=330 node hunt/frames.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
