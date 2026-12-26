@@ -628,9 +628,10 @@ fieldset.seg .sw-d{margin-top:6px}
   .sc-t b{font-size:20px}
   .sy-costs .pv{font-size:26px}
 }
-@media (min-width:960px) and (max-width:1079px){
-  #btn-learn .lbl{display:none}
-  #btn-learn{padding:0;width:44px}
+/* room for its word beside the full toolbar: Flip, Undo and Resign are icons, as on phones */
+@media (min-width:960px) and (max-width:1139px){
+  :is(#btn-flip,#btn-undo,#btn-resign) .lbl{display:none}
+  :is(#btn-flip,#btn-undo,#btn-resign){padding:0;width:44px}
 }
 
 /* ---------- narrow ---------- */

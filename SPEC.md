@@ -575,7 +575,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     every visit, so it doesn't. In the desktop version it comes after the opening titles; the query `intro=off` (the app's
     `--no-intro`) opens on the board.
   - **Later:** **Tutorial** on the title's row (its brass edge goes once a part has been seen; an icon on short landscape
-    screens and from 960 to 1079px wide; hidden up to 349px wide and up to 739px on landscape phones) and "Play the tutorial"
+    screens; hidden up to 349px wide and up to 739px on landscape phones; from 960 to 1139px wide Flip, Undo and Resign are
+    icons to make room for its word) and "Play the tutorial"
     over "How the powers work" start it from part 1. **Tutorial** in the mode dialog has a pane with "Start the tutorial" ("Go
     on with part 4", "Play it again") and a tile per part (a seen one with a tick). While it plays, the Tutorial button is
     hidden and, when stacked, so is the toolbar.
