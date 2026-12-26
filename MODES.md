@@ -255,8 +255,10 @@ puzzles never use it.
 - **Powers never explode**: a power's capture takes only its target, as in every game, so a power still never takes a
   king. (With every capture exploding, a Leap or a Pierce next to the king would blow it up: `forcedWin` finds White a
   win in two moves from the start, 1. Nf3 and a Leap onto f7 or d7, and with Power Surge one in a single move, Pierce
-  Qd1×d7. With only normal captures exploding it finds no forced win within four moves, with or without Surge and the
-  draft, and Hard against Hard plays long games.)
+  Qd1×d7. With only normal captures exploding it finds no forced win within four moves from the standard start, with or
+  without Surge, and Hard against Hard plays long games. Surge still leaves some combinations lost at once: with the
+  draft, a Black that takes Step loses to 1. Pierce Qd1×d7#, and with Shuffle start so do many starts; see AGENTS.md,
+  Known issues.)
 - **Kings**: a king never captures. A move whose blast would take your own king is illegal; one whose blast takes the
   other king wins at once: `status()` → `{over: true, result: that side's win, reason: 'explosion'}`, before everything
   else but `end`'s.
