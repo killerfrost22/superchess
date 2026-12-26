@@ -156,6 +156,45 @@ async function closeAll() { while (contexts.length) { const c = contexts.pop(); 
       the mover's own time-out, New game with a fresh shuffle, invalid new games refused, a false claim refused, and
       Claim the win against a friend who left during their turn or while waiting
    ====================================================================== */
+async function waitingHost() {
+  const L = 'waiting host', errs = [], ctx = await context();
+  const A = await page(ctx, 'host', errs), B = await page(ctx, 'local', errs), C = await page(ctx, 'guest', errs);
+  await openOnline(A);
+  await A.click('#on-form label:has(input[name=hostside][value=b])');
+  const code = await create(A, 'Ada', { clock: '3+2' });
+  check(L + ': starts waiting as Black', await bottomSide(A) === 'b' && (await stMsg(A)).includes(code), await status(A));
+
+  // A passive clock restore in the host's tab must not publish a new save over B's game.
+  await B.click('#btn-mode'); await B.click('#mo-local'); await B.click('#start-local');
+  await clickMove(B, 'e2', 'e4');
+  const localBoard = (await last(B)).b;
+  await B.close();
+  await A.reload(); await A.waitForSelector('#sq-e2');
+  const fresh = await page(ctx, 'new tab', errs);
+  check(L + ': a fresh tab resumes the other game after e4', (await modeLabel(fresh)) === 'Two players' && (await last(fresh)).b === localBoard, await status(fresh));
+  await fresh.close();
+
+  await A.click('#btn-new'); await A.click('#dc-ok');
+  const start = startOf(code, 2, { clock: { base: 180, inc: 2 } });
+  check(L + ': New game changes sides without inventing a guest', await onG(A, 2) && (await bottomSide(A)) === 'w' && (await stMsg(A)).includes(code), await status(A));
+  const exp = await mv(A, null, start, 'e2', 'e4', L);
+  await A.reload(); await A.waitForSelector('#sq-e2');
+  await ctx.clock.fastForward(186000);
+  const black = await clockOf(A, 'b');
+  check(L + ': the code stays up, no clock runs and there is no claim after 3:06', (await stMsg(A)).includes(code) &&
+    black.t === '3:00' && !black.run && !(await A.isVisible('#btn-claim')), [await status(A), black]);
+  await join(C, 'Bo', code);
+  check(L + ': the guest takes Black after e4', await seated(C, 'Ada') && (await last(C)).b === exp.b && await bottomSide(C) === 'b', await status(C));
+  const left = await C.evaluate((k) => JSON.parse(sessionStorage.getItem(k)).clock.b, KEY);
+  check(L + ': Black starts with the full three minutes', left === 180000 && (await clockOf(C, 'b')).run, left);
+  await C.click('#btn-mode');
+  await ctx.clock.fastForward(5000);
+  const still = await clockOf(C, 'b');
+  check(L + ': online clocks keep running with the menu open', still.run && still.secs <= 175 && still.secs >= 172, still);
+  await noErrors(errs, [A, C], L);
+  await closeAll();
+}
+
 async function clocks() {
   const L = 'clocks';
   const errs = [];
@@ -992,7 +1031,8 @@ async function atomic() {
 (async () => {
   const t0 = Date.now();
   browser = await chromium.launch();
-  const all = [['clocks', 'Options and clocks between two pages', clocks], ['claim', 'Claims and crossings with a scripted friend', claim],
+  const all = [['waiting', 'Reloading while waiting for a guest', waitingHost], ['clocks', 'Options and clocks between two pages', clocks],
+    ['claim', 'Claims and crossings with a scripted friend', claim],
     ['draft', 'The power draft online', draft], ['draftdoc', 'The power draft through saved games only', draftDoc],
     ['draftcross', 'Draft crossings with a scripted host', draftCross], ['security', 'A cheating friend', security],
     ['redraftcross', 'Re-draft crossing a Rematch', redraftCross], ['hill', 'King of the hill online', hill], ['check3', 'Three-check online', check3],

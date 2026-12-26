@@ -516,6 +516,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
+     Leaving the pane cancels a pending Create or Join, even if it is opened again before the answer arrives. The name
+     and game options take effect only when the new online game starts or the search for a code begins.
   4. **Tutorial** — "Learn the six powers." (see Tutorial below).
   5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below). It shares a row with Tutorial, so that the panes stay
      in view on a phone, where these two leave out their second lines.
@@ -699,6 +701,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   with a power draft saves `drafted: true` (§3 Power draft). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
+  An offline game saved during a pause adds `paused: true` to `clock`: on reload it starts counting again from the
+  time left at the pause. A reload updates the tab's own clock without replacing another tab's shared save.
   An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
   each seat in `powerchess.seats` its code's options (`o`) and `draft`.
 
@@ -1012,6 +1016,8 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   still take moves, say so instead of implying both players must wait for the live room.
 - The tab title reads "Your move · Super Chess" while it is this player's turn in an online game with a friend, and
   "Super Chess" otherwise.
+- On a relay page, before either player shares a name, the form asks for an optional nickname and explains that anyone
+  can see the nickname, code and moves through the public relays. A Claude room doesn't use those relays.
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave

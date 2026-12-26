@@ -287,6 +287,11 @@ async function invite() {
   const A = await ca.newPage(); watchErrors(A, 'A', errs);
   const B = await cb.newPage(); watchErrors(B, 'B', errs);
   await A.goto(base);
+  await openOnline(A);
+  const notice = async (p) => await p.getByRole('textbox', { name: 'Nickname (optional)' }).isVisible() &&
+    (await p.getAttribute('#opt-name', 'aria-describedby')) === 'on-privacy' && await p.isVisible('#on-privacy') &&
+    /Anyone can see your nickname, game code and moves on the public relays/.test(await txt(p, '#on-privacy'));
+  check(L + ': the host sees who can read the game before sharing a nickname', await notice(A));
   const code = await create(A, 'Ada');
   if (!check(L + ': A creates a game', /^[A-Z]{4}$/.test(code), code)) { await ca.close(); await cb.close(); return; }
   const help = await txt(A, '#on-help');
@@ -308,6 +313,7 @@ async function invite() {
   check(L + ': the link opens the online pane with the code filled in', await until(B, (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
     document.getElementById('opt-code').value === c, code, 4000), await B.evaluate(() => [document.getElementById('dlg-mode').hidden, document.getElementById('pane-online').hidden, document.getElementById('opt-code').value]));
   check(L + ': the address loses ?join (a reload doesn\'t open the pane again)', await B.evaluate(() => location.search === ''), await B.evaluate(() => location.href));
+  check(L + ': the invite warns the guest too, before Join', await notice(B));
   if (await B.evaluate(() => document.getElementById('dlg-mode').hidden || document.getElementById('pane-online').hidden)) { await openOnline(B); await B.fill('#opt-code', code); } // (so the rest still runs)
   await B.fill('#opt-name', 'Bo');
   await B.click('#on-join');
