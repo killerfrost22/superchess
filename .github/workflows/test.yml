@@ -27,11 +27,17 @@ jobs:
           # No lock file: package.json pins Playwright's exact version.
           cache-dependency-path: package.json
 
-      # Pages serves the committed index.html, so it must be what build.js makes of engine.js and ui.html.
-      - name: index.html matches engine.js and ui.html
+      # Pages serves the committed bytes. A Windows checkout must produce the same page as an LF checkout.
+      - name: index.html matches ui.html, engine.js and finish3d.js with LF and CRLF
         run: |
           node build.js
           git diff --exit-code index.html || { echo "::error::index.html is stale: run node build.js and commit it"; exit 1; }
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          cp build.js "$tmp/"
+          for f in ui.html engine.js finish3d.js; do sed 's/\r*$/\r/' "$f" > "$tmp/$f"; done
+          node "$tmp/build.js"
+          cmp index.html "$tmp/index.html"
 
       - run: npm install --no-audit --no-fund
 
@@ -53,7 +59,7 @@ jobs:
             shots/
           if-no-files-found: ignore
 
-  # ESLint's recommended rules over engine.js, ui.html's scripts, the tests and the desktop app (eslint.config.js).
+  # ESLint's recommended rules over engine.js, finish3d.js, ui.html's scripts, the tests and the desktop app (eslint.config.js).
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
