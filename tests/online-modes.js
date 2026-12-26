@@ -472,10 +472,12 @@ async function draft() {
   // --- builds the guest refuses, signed with the host's own key (seen by the guest only) ---
   const hk = await seat((await pageSeat(A)).priv), bk = (await pageSeat(B)).key;
   const forge = async (st, extra) => signedPc(hk, Object.assign({ code, role: 'host', side: 'w', name: 'Ada', g: 5, s: 0, st: E.encode(st), opp: bk, clk: { w: 300000, b: 300000 } }, extra || {}));
+  // a later game's start with another shuffle: two games of a code can share one, and game 5 built from it would then be right
+  const other = (() => { for (let g = 5; ; g++) { const x = startOf(code, g, OPT); if (x.b !== d4.b) return x; } })();
   const bad = [
     ['Bo\'s picks changed', withPw(d4, { w: 'BBBBBB', b: 'ABAAAA' })],
     ['not the draft\'s start', E.apply(withPw(d4, { w: 'AAAAAA', b: 'BAAAAA' }), act(withPw(d4, { w: 'AAAAAA', b: 'BAAAAA' }), 'move', 'e2', 'e4'))],
-    ['another shuffle', withPw(startOf(code, 5, OPT), { w: 'AAAAAA', b: 'BAAAAA' })],
+    ['another shuffle', withPw(other, { w: 'AAAAAA', b: 'BAAAAA' })],
     ['a draft that isn\'t a start', E.apply(d4, act(d4, 'move', 'd2', 'd4')), { g: 4, pre: true }]
   ];
   for (const [what, st, extra] of bad) {
@@ -865,7 +867,7 @@ async function hill() {
   check(L + ': Rematch: game 2 with the hill on both pages', await onG(A, 2) && await onG(B, 2) && E.encode(await last(A)) === E.encode(s2) &&
     E.encode(await last(B)) === E.encode(s2) && (await bottomSide(A)) === 'b', (await last(A)).opt);
   // a new game without the hill, signed with the friend's own key, is refused; the one both pages would start is taken
-  // (after a move: an unshuffled game's start is the same state in every game, which a page holding it takes as nothing new)
+  // (after a move: an unshuffled game's start is the same state in every game, so before one game 3 would look like game 2)
   await mv(B, A, s2, 'e2', 'e4', L + ' g2');
   const bk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
   const g3 = async (st) => signedPc(bk, { code, role: 'guest', side: 'b', name: 'Bo', g: 3, s: 0, st: E.encode(st), opp: ak });
@@ -921,7 +923,7 @@ async function check3() {
   check(L + ': Rematch: game 2 with Three-check on both pages, no checks given', await onG(A, 2) && await onG(B, 2) && E.encode(await last(A)) === E.encode(s2) &&
     E.encode(await last(B)) === E.encode(s2) && (await bottomSide(A)) === 'b' && (await given(A)) === 'White has given 0 of 3 checks', (await last(A)).opt);
   // a new game without Three-check, signed with the friend's own key, is refused; the one both pages would start is taken
-  // (after a move: an unshuffled game's start is the same state in every game, which a page holding it takes as nothing new)
+  // (after a move: an unshuffled game's start is the same state in every game, so before one game 3 would look like game 2)
   await mv(B, A, s2, 'e2', 'e4', L + ' g2');
   const bk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
   const g3 = async (st) => signedPc(bk, { code, role: 'guest', side: 'b', name: 'Bo', g: 3, s: 0, st: E.encode(st), opp: ak });
@@ -971,7 +973,7 @@ async function atomic() {
   check(L + ': Rematch: game 2 with Atomic on both pages', await onG(A, 2) && await onG(B, 2) && E.encode(await last(A)) === E.encode(s2) &&
     E.encode(await last(B)) === E.encode(s2) && (await bottomSide(A)) === 'b', (await last(A)).opt);
   // a new game without Atomic, signed with the friend's own key, is refused; the one both pages would start is taken
-  // (after a move: an unshuffled game's start is the same state in every game, which a page holding it takes as nothing new)
+  // (after a move: an unshuffled game's start is the same state in every game, so before one game 3 would look like game 2)
   await mv(B, A, s2, 'e2', 'e4', L + ' g2');
   const bk = await seat((await pageSeat(B)).priv), ak = (await pageSeat(A)).key;
   const g3 = async (st) => signedPc(bk, { code, role: 'guest', side: 'b', name: 'Bo', g: 3, s: 0, st: E.encode(st), opp: ak });

@@ -541,8 +541,9 @@ function inject(brokers, code, d) {
 }
 async function awayJoin() {
   const { seat, signedDoc } = require('./seats');
-  // newgame: the host picks Black, then presses New game while waiting (now White, game 2): its first move there counts too
-  for (const who of ['friend', 'newgame', 'stranger']) {
+  // newgame: the host picks Black, then presses New game while waiting (now White, game 2): its first move there counts too;
+  // resigned, e4 resigned: the host resigns while it waits (at once, or after its first move), and comes back to that game
+  for (const who of ['friend', 'newgame', 'stranger', 'resigned', 'e4 resigned']) {
     const L = 'away join (' + who + ')', errs = [], brokers = freshBrokers();
     const ca = await relayContext('A', brokers), cb = await relayContext('B', brokers);
     const A0 = await ca.newPage(); watchErrors(A0, 'A0', errs);
@@ -557,9 +558,11 @@ async function awayJoin() {
       await A1.click('#btn-new'); await A1.click('#dc-ok');
       check(L + ': New game while waiting: the host plays White', await until(A1, () => document.getElementById('panel-bottom').dataset.side === 'w', null, 4000));
     }
-    let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
-    await clickMove(A1, 'e2', 'e4'); // the host's first move, then it goes
-    await wait(1500);
+    const resigns = /resigned/.test(who);
+    let exp = E.newGame();
+    if (who !== 'resigned') { exp = E.apply(exp, act(exp, 'move', 'e2', 'e4')); await clickMove(A1, 'e2', 'e4'); } // the host's first move
+    if (resigns) { await A1.click('#btn-resign'); await A1.click('#dc-ok'); exp = E.resign(exp, 'w'); }
+    await wait(1500); // then it goes
     const hostKey = (await A1.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')).online.key));
     await A1.close();
     let B = null;
@@ -569,10 +572,13 @@ async function awayJoin() {
       await until(B, (c) => document.getElementById('opt-code').value === c, code, 4000);
       await B.fill('#opt-name', 'Bo');
       await B.click('#on-join');
-      check(L + ': the friend joins while the host is away: Black, its move', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 12000), await statusLine(B));
-      exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
-      await clickMove(B, 'e7', 'e5');
-      await wait(1500);
+      if (resigns) check(L + ': the friend joins while the host is away and finds that Ada resigned', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Ada resigned — you win', null, 12000), await statusLine(B));
+      else {
+        check(L + ': the friend joins while the host is away: Black, its move', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 12000), await statusLine(B));
+        exp = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+        await clickMove(B, 'e7', 'e5');
+        await wait(1500);
+      }
     } else {
       // a guest of another host, with a game that could be this one: refused
       const mal = await seat(), other = await seat();
@@ -586,7 +592,14 @@ async function awayJoin() {
     await until(A2, (c) => document.getElementById('opt-code').value === c, code, 4000);
     await A2.click('#on-join');
     if (await until(A2, () => !document.getElementById('dlg-confirm').hidden, null, 1500)) await A2.click('#dc-ok');
-    if (who !== 'stranger') {
+    if (resigns) {
+      // its own ring says it resigned that game, so it takes it from the friend, and a rematch from there reaches the friend
+      if (check(L + ': the host is back as White in the game it resigned, playing Bo', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
+        /^You resigned — /.test(document.getElementById('st-msg').textContent) && document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await statusLine(A2))) {
+        await A2.click('#btn-again');
+        check(L + ': the host\'s rematch reaches the friend, now White, to move', await until(B, () => document.getElementById('panel-bottom').dataset.side === 'w' && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(B));
+      }
+    } else if (who !== 'stranger') {
       if (check(L + ': the host is back as White on the friend\'s board, its move, playing Bo', await waitBoard(A2, exp.b, 12000) && await until(A2, () => document.getElementById('panel-bottom').dataset.side === 'w' &&
         document.getElementById('st-msg').textContent === 'Your move' && document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await statusLine(A2))) {
         exp = E.apply(exp, act(exp, 'move', 'g1', 'f3'));
@@ -603,6 +616,11 @@ async function awayJoin() {
       inject(brokers, code, await signedDoc(mal, { code, g: 1, s: 2, st: forged, by: 'guest', opp: hostKey, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Mal', key: mal.key }, t: Date.now() }));
       await wait(4000);
       check(L + ': nor does one that locked this host with a position the host\'s absence doesn\'t allow', !(await seated()) && (await pageBoard(A2)) !== E.decode(forged).b, await statusLine(A2));
+      // nor one that says the host resigned after its first move: the host's own ring doesn't, and a guest's word can't end its game
+      const liar = await seat(), quit = E.encode(E.resign(exp, 'w'));
+      inject(brokers, code, await signedDoc(liar, { code, g: 1, s: 2, st: quit, by: 'guest', opp: hostKey, host: { name: 'Ada', side: 'w', key: hostKey }, guest: { name: 'Liar', key: liar.key }, t: Date.now() }));
+      await wait(4000);
+      check(L + ': nor one that locked this host with a resignation the host never made', !(await seated()) && !/resigned/.test(await statusLine(A2)), await statusLine(A2));
     }
     noErrors(errs, L);
     await ca.close(); await cb.close();

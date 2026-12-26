@@ -115,10 +115,12 @@ async function newPage(browser, o) {
     }, o.theme);
   }
   if (o.seed) await ctx.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [KEY, o.seed]);
+  if (o.init) await ctx.addInitScript(o.init);
   const page = await ctx.newPage();
   const tag = o.tag || 'page';
   page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(tag + ' console: ' + m.text()); });
   page.on('pageerror', (e) => pageErrors.push(tag + ' pageerror: ' + e.message));
+  if (o.clock) await page.clock.install({ time: o.clock }); // Playwright's fake clock, from the first script on
   await page.goto(URL);
   await page.waitForSelector('#sq-e2');
   await page.evaluate(() => document.fonts.ready);
@@ -1301,6 +1303,41 @@ function reportContrast(label, rows) {
     }
   });
 
+  await step('The bot replies once the player\'s power has played out on the board', async () => {
+    // the page's clock stands still from the player's action on: no reply before the action's effect has ended, then at once
+    // (a Leap with a capture takes 580 ms, an Atomic capture with its blast 800 ms; without motion nothing plays: 350 ms)
+    const T0 = Date.UTC(2026, 0, 1, 12);
+    const answers = () => { // the bot's Worker answers in real time: count its answers
+      window.__answers = 0;
+      const W = window.Worker;
+      if (typeof W === 'function') window.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener('message', () => { window.__answers++; }); } };
+    };
+    const pos = (fen, pw, opt) => E.decode(E.encode(Object.assign(E.fromFEN(fen, pw), opt ? { opt: Object.assign({ surge: false, shuffle: false, clock: null }, opt) } : {})));
+    const LEAP = pos('rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 1', { w: 5, b: 5 });
+    const BLAST = pos('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1', { w: 1, b: 1 }, { atomic: true });
+    for (const [name, st, from, power, to, want, rm] of [['Leap Nf3–e5×d7', LEAP, 'f3', true, 'd7', 580], ['Atomic exd5 with its blast', BLAST, 'e4', false, 'd5', 800],
+      ['Leap Nf3–e5×d7 without motion', LEAP, 'f3', true, 'd7', 350, 'reduce']]) {
+      const { ctx, page } = await newPage(browser, { tag: 'reply', seed: saveData('bot', [st], { diff: 'easy' }), init: answers, clock: T0, reducedMotion: rm });
+      await page.clock.pauseAt(T0 + 60000);
+      const click = (id) => page.evaluate((i) => document.getElementById(i).click(), id); // Playwright's click waits on frames, which the paused clock holds
+      await click('sq-' + from);
+      if (power) await click('btn-use');
+      const asked = await page.evaluate(() => window.__answers);
+      await click('sq-' + to);
+      const n = await histLen(page);
+      check(name + ': played', n === 2, n);
+      if (n !== 2) { await ctx.close(); continue; }
+      let answered = false;
+      for (let i = 0; i < 300 && !answered; i++) { answered = await page.evaluate((n) => window.__answers > n, asked); if (!answered) await new Promise((r) => setTimeout(r, 50)); }
+      await page.clock.runFor(want - 10);
+      const early = await histLen(page);
+      await page.clock.runFor(20);
+      const late = await histLen(page);
+      check(name + ': the bot replies ' + want + ' ms after it, not before', answered && early === 2 && late === 3, { answered, early, late });
+      await ctx.close();
+    }
+  });
+
   await step('Long game: newest move visible, side column still ends with the board', async () => {
     const game = (plies) => {
       let g = E.newGame(); const hist = [g];
@@ -1308,7 +1345,8 @@ function reportContrast(label, rows) {
       for (let i = 0; i < plies; i++) { const [f, t] = loop[i % 4]; const a = E.legalActions(g).find((x) => x.t === 'move' && x.from === sq(f) && x.to === sq(t)); g = E.apply(g, a); hist.push(g); }
       return hist;
     };
-    for (const [w, h, plies] of [[1280, 800, 24], [1280, 800, 64], [1600, 1000, 40], [390, 844, 64]]) {
+    // 1366x625 and 1280x600: laptops with the browser's bars showing
+    for (const [w, h, plies] of [[1280, 800, 24], [1280, 800, 64], [1600, 1000, 40], [1366, 625, 40], [1280, 600, 64], [390, 844, 64]]) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'long' + w, seed: saveData('local', game(plies)) });
       const r = await page.evaluate(() => {
         const ol = document.getElementById('moves'), last = ol.lastElementChild;

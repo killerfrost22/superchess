@@ -259,6 +259,11 @@ partner site; keep its paths, launch options, achievements and commands in step 
 
 ## Known issues and next steps
 
+- **Option combinations won at once**: Power Surge's 3 power at the start lets White win some combinations by force, found
+  by `forcedWin` from the start: Atomic with the draft when Black takes Step (1. Pierce Qd1×d7#), Atomic with Shuffle start
+  in about one start in seven (135 of 907 won in one, each by a Pierce), and King of the hill when White drafts Blink
+  (1. Blink Ke1–d3 or e3, then the king steps onto the hill). Without Surge none of them has a forced win within two moves.
+  A fix changes the rules, so it needs the owner's decision and a new protocol `v`.
 - **Steam release**: needs a Steamworks app and macOS signing and notarization; `desktop/STEAM.md` lists what is left. Only
   the macOS build has been run. The Windows and Linux builds are made and checked on a Mac, but have never been started.
   Nothing has run on a Steam Deck, with a real controller or against the real Steam.

@@ -1030,11 +1030,18 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       check(w + 'x' + h + ': not while it shows the other side\'s power', (await txt(page, '#pp-name')) === 'Step' && !(await page.evaluate(() => document.getElementById('pp-clock').checkVisibility())));
       await ctx.close();
     }
-    // the panels keep the line where there is room for it
-    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-clock-wide' });
-    check('wide: the panels show the picks, and the card has no note', JSON.stringify(await picksShown(page)) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) &&
-      !(await page.evaluate(() => document.getElementById('pc-drafts').checkVisibility())), await picksShown(page));
-    await ctx.close();
+    // wide screens: the board takes the height the panels leave, so up to 1100px tall the card says the other side's there too,
+    // and your panel with its clock stays on the first screen; the panels keep the line where there is room for it
+    for (const [w, h, inPanels] of [[1366, 768, false], [1920, 969, false], [1920, 1200, true]]) {
+      const { ctx, page } = await open(browser, { viewport: { width: w, height: h }, mode: 'local', states: [pos], tag: 'draft-clock-wide-' + h });
+      const r = await page.evaluate(() => { const c = document.querySelector('#panel-bottom .clock').getBoundingClientRect(), n = document.getElementById('pc-drafts');
+        return { panels: [...document.querySelectorAll('.panel .picks')].map((e) => e.checkVisibility() ? e.textContent : ''), note: n.checkVisibility() ? n.textContent : '',
+          clock: { top: Math.round(c.top), bottom: Math.round(c.bottom), vh: innerHeight } }; });
+      if (inPanels) check(w + 'x' + h + ': the panels show the picks, and the card has no note', JSON.stringify(r.panels) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) && !r.note, r);
+      else check(w + 'x' + h + ': no picks line in the panels; the card says the other side\'s', r.panels.every((t) => !t) && r.note === 'Black drafted Sidestep, Step, Phase, Vault, Rampage and Blink.', r);
+      check(w + 'x' + h + ': your panel\'s clock is on the first screen', r.clock.bottom > r.clock.top && r.clock.bottom <= r.clock.vh, r.clock);
+      await ctx.close();
+    }
   });
 
   await step('A double click on "Pass to Black" leaves Black to pick, also where the whole panel fits on the screen', async () => {

@@ -385,14 +385,18 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   king".
 
 ### Layout
-- Top bar (`<claude-header>`): title "Power Chess", a theme button (a sun, "Switch to light theme", or in the light theme a
-  moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
-  switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
+- Top bar (`<claude-header>`, a `banner` landmark): title "Power Chess", a theme button (a sun, "Switch to light theme", or
+  in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons:
+  New game, mode switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game:
   "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Two players · 3+2" (options in that order, from the
   state's `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
+  Captured pieces of a kind overlap; a row that doesn't fit its panel overlaps more, and the last piece and the material lead
+  after it always show whole. Black's sprites have a warm rim wherever they stand on a dark card.
+  On short desktop windows (up to 710px tall) the Powers card leaves out its copy of your meter, and the move log takes the
+  height that leaves.
   When stacked, the status line comes right under your panel, and whose turn it is, the other side's last move and Hint are
   on the first screen too (from 360×640 and 390×664, a phone with its browser's bars showing, up to upright tablets), as is
   Play again when a game ends, so that focusing it doesn't scroll. Phones up to 780px tall and wider stacked screens have a
@@ -406,14 +410,17 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   and a button "Use Charge (1)". Disabled with the reason when unaffordable or no legal targets. Pressing it switches the board
   into targeting mode with keyboard focus on the piece. Only distinct destination squares count and highlight in cyan, even
   for Leap paths and promotion choices. Tap one to fire; Esc / tap the piece again / Cancel to leave. The status says
-  "Choose a Leap target" and, beneath, the target count and "Choose a highlighted square" (no colour or pointer words).
+  "Choose a Leap target" and, beneath, the target count and "Choose a highlighted square" (no colour or pointer words). The
+  card's line beside Cancel names Esc only where there is likely a keyboard: not on a touchscreen or in the desktop version.
   Keep the action and its reason or target count together. Explain free opening double-steps. The idle list gives each
   power's numeric cost and only highlights playable powers. Both the list and the selected piece link to the relevant rule
   and back without losing selection. The idle hint for each side's first turn says how power is earned: "Select a piece
   to play. Each normal move earns 1 power, a capture 1 more." So does the reason on an unaffordable power ("Not enough
   power: need 4, have 1. Each normal move earns 1 power, a capture 1 more."), except on phones up to 700px tall, where
   only its first sentence fits beside the action.
-- Move log: numbered pairs, scrollable, newest visible. Power uses shown in the accent colour. The final counter is the last move played.
+- Move log: numbered pairs, scrollable, newest visible (on wide screens on the first screen, from 600px tall up), also when the
+  list's height changes, unless the player has scrolled up. Where it scrolls it can take the keyboard's focus.
+  Power uses shown in the accent colour. The final counter is the last move played.
   Empty, it reads "No moves yet. White starts." at the start, or "Earlier moves aren't shown here." when the page took up
   an online game in progress.
 - Status line: whose turn, check, game over (with result + reason) and a "Play again" button. Its second line names the
@@ -475,9 +482,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     win earns no achievement").
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — then "Draft powers", the six draft powers' cards with a line on how the draft works, plus a
-  short "Power meter", "Winning" and "Game modes" explainer (one item per mode). Full width, as finished as the top. The
-  meter explainer's capture sentence names the draft powers that capture (Step, Phase, Vault, Rampage) and those that
-  take nothing (Sidestep, Blink).
+  short "Power meter", "Winning" and "Game modes" explainer (one item per mode; on wide screens it has a row of its own, its
+  items in columns). Full width, as finished as the top. The meter explainer's capture sentence names the draft powers that
+  capture (Step, Phase, Vault, Rampage) and those that take nothing (Sidestep, Blink).
 - Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
   power or moving; no picker carries over to a new game.
 - **Back** (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the
@@ -529,8 +536,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   second click of a double click on Pass to Black is ignored, so it can't start the game before Black picks.
   Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
   ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
-  powers"); on phones up to 440px wide, where that line would push the board and a selected piece's action down, the idle
-  Powers card says the other side's instead ("Black drafted Step and Vault.", "Medium bot kept the standard powers.").
+  powers"); on phones up to 440px wide and wide screens (≥ 960px) up to 1100px tall, where that line would push the board, a
+  selected piece's action or your own panel down, the idle Powers card says the other side's instead ("Black drafted Step
+  and Vault.", "Medium bot kept the standard powers.").
   The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
   its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
   black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
@@ -550,7 +558,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   - The status says "White to move and win in 2" over the puzzle's title. An action counts only if it is in
     `forcedWin(state, moves left).moves`, so any winning move does, not only the stored line. A wrong one shows "Not the
     winning move — try again" and is taken back after 800 ms. After a right one the defender ("Black is replying…") plays
-    `defence(state, moves left)`. Both run in a Web Worker of their own, ahead of the player's turn.
+    `defence(state, moves left)`, no sooner than the bot would reply (Bot, below). Both run in a Web Worker of their own, ahead
+    of the player's turn.
   - Hint first says "Try the queen on h4" with the puzzle's hint and selects the piece, then "Use its power, Pierce" or
     "Make a normal move with it"; Show solution draws and sets up the move like Solve. Both follow the stored line while
     the game does.
@@ -583,7 +592,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   theme it shows, so a phone's browser bar matches the page.
   Captures announce the colour, piece type and count, with the material lead announced separately.
 - Bot: run `bestAction` in a Web Worker built from a Blob of `PowerChess.toString()` + a tiny onmessage handler that `decode`s
-  the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are visible.
+  the encoded state. Fall back to the main thread (setTimeout) if the Worker fails. Minimum 350ms "thinking" so moves are
+  visible, and no reply before the action it answers has played out on the board (a Leap takes 580ms, a Pierce 620ms, an
+  Atomic capture with its blast 800ms; nothing plays under `prefers-reduced-motion`).
   The same handler answers puzzles' messages, told apart by `op`: `{id, op:'win', st, n}` (the winning moves),
   `{id, op:'defence', st, n}` and `{id, op:'puzzle', opts}` (`makePuzzle`); with no `op` it is the bot's `bestAction`.
 - Undo: vs bot takes back to your previous turn; local takes back one action; none in a timed game. Keep a history array of
@@ -657,8 +668,10 @@ neither, the online pane says why and how to get access.
   open host, the guest that turned up meanwhile: one whose signed update (presence or saved game) has locked this host's
   key. Only with a game the host's absence allows: game `g` as both pages start it (see Creating), with at most the host's
   own first action (in any game it plays White in, since a waiting host can press New game too), then an action and a
-  resignation of the guest's. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?, hill?, check3?, atomic?}`) and whether the
-  code is drafted (`draft: true | false`, once the seat knows). A seat taken back through the ring (coming back, or with its
+  resignation of the guest's; or the game the host itself resigned while it waited, with or without that action, which it
+  knows from its own ring, never from the guest. The ring keeps each seat's game options (`o: {surge?, shuffle?, clock?,
+  hill?, check3?, atomic?}`), whether the code is drafted (`draft: true | false`, once the seat knows) and, for a host that
+  resigned while it waited, that game (`res: g`). A seat taken back through the ring (coming back, or with its
   opponent locked) takes only a game with those options, and in a drafted code only the draft as game 1 (see Power
   draft). Such a host times its own side itself (Clocks).
   Until then the host is a host coming back to a game nobody joined ("Share code KXQM — waiting for your friend").
