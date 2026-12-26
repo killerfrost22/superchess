@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Super Chess: the checkmate finisher</title>
+<!-- To look at the checkmate finisher (SPEC.md §3) without playing a game: each button opens the real page, ../index.html, one
+     move before a mate and plays that move. A game saved in this browser is put back when this page goes. -->
+<style>
+html,body{margin:0;height:100%;background:#160709;color:#f4e9e0;font:500 16px/1.2 system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+nav{display:flex;gap:6px;padding:6px;overflow-x:auto;flex:none}
+button{flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #c9a24a;background:#4a0b16;color:#f4e9e0;font:inherit;cursor:pointer}
+iframe{flex:1;width:100%;border:0;display:block}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Checkmates"></nav>
+<iframe id="page" title="Super Chess"></iframe>
+<script>
+'use strict';
+const MATES = [
+  { name: 'Rook', st: '{"b":"R.....K..P...PPP..P...N....n...r.p..p.....p..........ppp......k.","turn":"w","pw":{"w":1,"b":0},"cs":"","ep":-1,"frz":[],"wd":[],"half":0,"ply":40,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'a1', to: 'a8' },
+  { name: 'Knight', st: '{"b":"R....RK.PP...PPP..Pq........P....p..N...p.............pp......rk","turn":"w","pw":{"w":1,"b":0},"cs":"","ep":-1,"frz":[],"wd":[],"half":0,"ply":40,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'e5', to: 'f7' },
+  { name: 'Queen', st: '{"b":"RNB.K.NRPPPP.PPP.....Q....B.P.......p.....n.....pppp.pppr.bqkbnr","turn":"w","pw":{"w":1,"b":0},"cs":"KQkq","ep":-1,"frz":[],"wd":[],"half":0,"ply":6,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'f3', to: 'f7' },
+  { name: 'Two at once', st: '{"b":"..K....RPP...PP...P..................N....p....Bpp...p..r....rnk","turn":"w","pw":{"w":1,"b":0},"cs":"","ep":-1,"frz":[],"wd":[],"half":0,"ply":40,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'h6', to: 'g7' },
+  { name: 'You lose', st: '{"b":"RNBQKBNRPPPPP..P.....P........P.....p...........pppp.ppprnbqkbnr","turn":"b","pw":{"w":1,"b":1},"cs":"KQkq","ep":-1,"frz":[],"wd":[],"half":0,"ply":3,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'd8', to: 'h4', mode: 'local' }
+];
+const KEYS = ['powerchess.v1', 'powerchess.story'], page = document.getElementById('page'), kept = {};
+const store = (s, k, v) => { try { if (v === null || v === undefined) s.removeItem(k); else s.setItem(k, v); } catch { /* storage is blocked: the page starts its own game */ } };
+for (const k of KEYS) { try { kept[k] = [localStorage.getItem(k), sessionStorage.getItem(k)]; } catch { /* the same */ } }
+addEventListener('pagehide', () => { page.remove(); for (const k in kept) { store(localStorage, k, kept[k][0]); store(sessionStorage, k, kept[k][1]); } });
+function play(m) {
+  const save = JSON.stringify({ v: 2, mode: m.mode || 'bot', settings: { diff: 'easy', sideChoice: 'w', human: 'w', flipEach: false, flipped: false, name: '', hostSide: 'w' }, history: [m.st], online: null });
+  // the page saves its game as it goes, so it goes first
+  page.onload = () => {
+    if (page.contentWindow.location.href === 'about:blank') {
+      for (const s of [localStorage, sessionStorage]) { store(s, 'powerchess.v1', save); store(s, 'powerchess.story', '1'); }
+      page.src = '../index.html';
+      return;
+    }
+    const d = page.contentDocument, sq = (n) => d.getElementById('sq-' + n);
+    d.getElementById('board').scrollIntoView({ block: 'center' });
+    setTimeout(() => { sq(m.from).click(); sq(m.to).click(); }, 700);
+  };
+  page.src = 'about:blank';
+}
+for (const m of MATES) {
+  const b = document.createElement('button');
+  b.textContent = m.name;
+  b.onclick = () => play(m);
+  document.getElementById('nav').append(b);
+}
+const first = MATES[Number(new URLSearchParams(location.search).get('mate')) || 0] || MATES[0];
+play(first);
+</script>
+</body>
+</html>
