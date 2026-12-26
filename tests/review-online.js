@@ -27,7 +27,6 @@ const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)
 const MISMATCH = 'Your friend is on a different version of the page — both of you reload it';
 const ILO = 'Codes never use I, L, O or numbers — check the code';
 const LEN = 'Codes are 4 letters — check the code';
-const NOGAME = (c) => 'No game ' + c + ' yet. Check the code; your friend needs the page open on the Online screen, and you both need the same version of the page (the owner can move the shared version forward in Share).';
 
 /* =====================================================================================================================
    Page side of the mock (serialised into every document; talks to the hub through window.__hub)
@@ -464,7 +463,7 @@ async function guestFirst(mode) {
   check(L + ': guest plays Black', (await bottomSide(B.page)) === 'b');
   let exp = E.newGame();
   exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
-  exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+  await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
   await noErrors(errs, [A.page, B.page], L);
   await closeAll();
 }
@@ -567,7 +566,7 @@ async function cross(kind) {
     check(L + ': guest seated through the saved game', await seated(B.page, 'Ada', 8000), await statusLine(B.page));
     let exp = E.newGame();
     exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
-    exp = await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
+    await mv(B.page, A.page, exp, 'move', 'e7', 'e5', L);
     note('host status while playing', await statusLine(A.page));
     note('guest status while playing', await statusLine(B.page));
     check(L + ': host knows its opponent is Bo', (await topName(A.page)) === 'Bo', await topName(A.page));
@@ -576,7 +575,7 @@ async function cross(kind) {
     await B.page.click('#btn-again');
     check(L + ': guest-sent rematch: host is now Black, "Waiting for Bo"', await until(A.page, () => document.getElementById('panel-bottom').dataset.side === 'b' && document.getElementById('st-msg').textContent === 'Waiting for Bo', null, 6000), await statusLine(A.page));
     let r = E.newGame();
-    r = await mv(B.page, A.page, r, 'move', 'd2', 'd4', L);
+    await mv(B.page, A.page, r, 'move', 'd2', 'd4', L);
   } else {
     const nf = await until(B.page, (c) => /^No game /.test(document.getElementById('on-msg').textContent), code, 14000);
     const pb = await pane(B.page);
@@ -634,7 +633,7 @@ async function sameCode(kind) {
     const cb = await boardOf(C.page);
     check(L + ': the second host did not take over the first game when its saved games connected late', cb === E.newGame().b, cb);
     note('second host status after its saved games connected', await statusLine(C.page));
-    exp = await mv(B.page, null, exp, 'move', 'c7', 'c5', L);
+    await mv(B.page, null, exp, 'move', 'c7', 'c5', L);
     await wait(1500);
     const d = hub.peek('games/AAAA');
     check(L + ': the first game\'s saved doc still belongs to Ada', d && d.host && d.host.name === 'Ada', d && { host: d.host, guest: d.guest, s: d.s });
@@ -741,7 +740,7 @@ async function rematchOrder() {
   await startPair(A, B, L);
   hub.cfg(B.page, { roomLag: 2500 });         // B hears the room 2.5 s late
   let exp = E.newGame();
-  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L, 5000);
+  await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L, 5000);
   await B.page.click('#btn-resign'); await B.page.click('#dc-ok');
   check(L + ': host sees the resignation', await until(A.page, () => document.getElementById('st-msg').textContent === 'Bo resigned — you win', null, 6000), await statusLine(A.page));
   await wait(3000);
@@ -753,7 +752,7 @@ async function rematchOrder() {
   check(L + ': after presence catches up the guest is still White on a fresh board', (await bottomSide(B.page)) === 'w' && (await boardOf(B.page)) === E.newGame().b, [await bottomSide(B.page), await statusLine(B.page)]);
   let r = E.newGame();
   r = await mv(B.page, A.page, r, 'move', 'e2', 'e4', L);
-  r = await mv(A.page, B.page, r, 'move', 'e7', 'e5', L, 5000);
+  await mv(A.page, B.page, r, 'move', 'e7', 'e5', L, 5000);
   // other way round: the guest sends the rematch, the host's saved-game snapshots arrive late
   hub.cfg(B.page, { roomLag: 0 });
   hub.cfg(A.page, { snapLag: 2500 });
@@ -1098,7 +1097,7 @@ async function leave() {
   exp = await mv(A.page, B.page, exp, 'move', 'g1', 'f3', L);
   await wait(200);
   hub.cfg(A.page, { hold: true });
-  exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);   // A copies B's room move to the doc: held
+  await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);   // A copies B's room move to the doc: held
   await wait(300);
   hub.cfg(A.page, { presFail: { code: 'unavailable', n: 1 } }); // the presence clear on Leave fails once
   const tLeave = Date.now();
@@ -1282,7 +1281,7 @@ async function sameCodeLate() {
   check(L + ': the second host saved its game under the new code', cw.some((w) => w.path === 'games/' + code3 && !w.refused), cw.map((w) => w.path));
   const d = hub.peek('games/AAAA');
   check(L + ': the first game\'s saved doc is untouched', d && d.host && d.host.name === 'Ada' && d.s === 1, d && { host: d.host, s: d.s });
-  exp = await mv(B.page, A.page, exp, 'move', 'c7', 'c5', L);
+  await mv(B.page, A.page, exp, 'move', 'c7', 'c5', L);
   await noErrors(errs, [A.page, B.page, C.page], L);
   await closeAll();
 }
@@ -1294,7 +1293,7 @@ async function noStorage() {
   const A = await friend('ada', { room: true, db: true }, errs, '', true), B = await friend('bo', { room: true, db: true }, errs);
   const code = await startPair(A, B, L);
   let exp = E.newGame();
-  exp = await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
+  await mv(A.page, B.page, exp, 'move', 'e2', 'e4', L);
   await A.page.reload();
   await wait(1500);
   note('host after reload without storage', (await statusLine(A.page)) + ' / mode: ' + (await txt(A.page, '#mode-label')));
@@ -1690,7 +1689,7 @@ async function logComeback() {
   check(L + ': Bo is back, his move', await until(B.page, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Your move', null, 8000), await statusLine(B.page));
   const empty = await B.page.evaluate(() => { const el = document.getElementById('log-empty'); return el.hidden ? '' : el.textContent; });
   check(L + ': the empty log says the earlier moves aren\'t shown', empty === 'Earlier moves aren\'t shown here.', empty);
-  exp = await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
+  await mv(B.page, A.page, exp, 'move', 'b8', 'c6', L);
   const log = await B.page.evaluate(() => [...document.querySelectorAll('#moves li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
   check(L + ': his next move is logged, numbered as in the game', log.length === 1 && log[0] === '2.…Nc6', log);
   await noErrors(errs, [A.page, B.page], L);

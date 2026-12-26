@@ -25,7 +25,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ctx.close();
   // 2. hot reload API
   [ctx, p] = await mk({}, () => {
-    const data = { v: 2, mode: 'local', settings: { flipEach: false, name: 'Zed' }, history: [] };
     window.claude = { hot: { ready(fn) { window.__readyCalled = true; setTimeout(() => fn({}), 0); }, snapshot(fn) { window.__snap = fn; } } };
   });
   await wait(200);

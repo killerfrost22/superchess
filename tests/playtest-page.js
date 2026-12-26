@@ -85,13 +85,6 @@ async function classes(page, sel) { return (await page.getAttribute(sel, 'class'
 async function ptTargets(page) { return page.$$eval('#hit .sq.pt', (els) => els.map((e) => e.id.slice(3)).sort()); }
 async function moveTargets(page) { return page.$$eval('#hit .sq.mv, #hit .sq.cap', (els) => els.map((e) => e.id.slice(3)).sort()); }
 async function selected(page, n) { return /selected/.test(await page.getAttribute('#sq-' + n, 'aria-label')); }
-// classes of the board background cell under a square (last-move tint, check glow)
-async function bgClass(page, n) {
-  return page.evaluate((id) => {
-    const cells = [...document.querySelectorAll('#hit .sq')]; const bg = [...document.querySelectorAll('#bg i')];
-    return bg[cells.findIndex((c) => c.id === id)].className;
-  }, 'sq-' + n);
-}
 async function glowing(page) {
   return page.evaluate(() => {
     const cells = [...document.querySelectorAll('#hit .sq')]; const bg = [...document.querySelectorAll('#bg i')];

@@ -1,7 +1,7 @@
 const api = require('../engine.js')();
 // random self-play positions, then time Hard preset
 let seed = 12345; function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-const times = []; let worst = null;
+const times = [];
 for (let g = 0; g < 12; g++) {
   let st = api.newGame();
   const plies = 10 + Math.floor(rnd() * 40);

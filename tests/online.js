@@ -389,7 +389,7 @@ async function scenario1() {
    ====================================================================== */
 async function scenario2() {
   const errs = [];
-  const { ctx, A, B, code, joined } = await setupGame(errs);
+  const { ctx, A, B, joined } = await setupGame(errs);
   check('setup: B joined', joined);
   let exp = E.newGame();
   exp = E.apply(exp, findAction(exp, 'move', 'e2', 'e4'));

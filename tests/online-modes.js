@@ -438,7 +438,7 @@ async function draft() {
   check(L + ': the header: "Online · ' + code + ' · Shuffle · Draft · 5+3"', (await modeLabel(B)) === 'Online · ' + code + ' · Shuffle · Draft · 5+3', await modeLabel(B));
   pa = await mine(A);
   check(L + ': the game\'s publication has no draft fields', !('pre' in pa) && !('dr' in pa) && !('ready' in pa) && await verifies(code, pa));
-  let exp = await mv(A, B, g2, 'e2', 'e4', L);
+  await mv(A, B, g2, 'e2', 'e4', L);
   await B.click('#btn-resign'); await B.click('#dc-ok');
   check(L + ': game over: Rematch and Re-draft on both pages', await until(A, () => !document.getElementById('btn-redraft').hidden && !document.getElementById('btn-again').hidden, null, 4000) &&
     await B.isVisible('#btn-redraft'), await status(A));
@@ -491,7 +491,7 @@ async function draft() {
   await choose(A, 'AAAAAB');
   const g5 = withPw(d4, { w: 'AAAAAB', b: 'BAAAAA' });
   check(L + ': Ada ready: game 5 built and taken by both', await onG(B, 5) && E.encode(await last(B)) === E.encode(g5) && E.encode(await last(A)) === E.encode(g5), (await last(B)).opt);
-  exp = await mv(A, B, g5, 'd2', 'd4', L + ' g5');
+  await mv(A, B, g5, 'd2', 'd4', L + ' g5');
   // a Re-draft and a Rematch started at once: the host's stands (here the host's draft over the guest's game)
   await B.click('#btn-resign'); await B.click('#dc-ok');
   await until(A, () => !document.getElementById('btn-redraft').hidden, null, 4000);

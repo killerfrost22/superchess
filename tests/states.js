@@ -4,8 +4,6 @@ const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 function board(rows) { // rows from rank 8 to rank 1
-  let b = '';
-  for (let r = 7; r >= 0; r--) b += rows[7 - r];
   // convert display (rank8 first) to sq order (rank1 first)
   let out = '';
   for (let r = 0; r < 8; r++) out += rows[7 - r];

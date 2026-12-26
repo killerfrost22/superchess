@@ -106,9 +106,10 @@ games. Solved puzzles are remembered.
 Requires Node.js. Coding agents: start with [AGENTS.md](AGENTS.md).
 
 ```sh
-npm install                       # Playwright, for the browser tests
+npm install                       # Playwright, for the browser tests, and ESLint
 npx playwright install chromium
 npm run build                     # rebuild index.html after editing engine.js or ui.html
+npm run lint                      # ESLint over the engine, the page's scripts and the tests
 npm run test:engine               # fast engine tests, no browser
 npm test                          # everything (about 17–20 minutes)
 ```

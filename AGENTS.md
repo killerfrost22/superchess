@@ -120,7 +120,7 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
 Setup (once):
 
 ```sh
-npm install                       # installs Playwright (exact version pinned in package.json)
+npm install                       # installs Playwright and ESLint (exact versions pinned in package.json)
 npx playwright install chromium   # browser used by the page tests
 npx playwright install webkit     # optional: Safari's engine, for PW_BROWSER=webkit
 ```
@@ -128,6 +128,7 @@ npx playwright install webkit     # optional: Safari's engine, for PW_BROWSER=we
 | Command | What it does |
 |---|---|
 | `npm run build` | Rebuild index.html from engine.js and ui.html. |
+| `npm run lint` | ESLint's recommended rules over engine.js, ui.html's scripts, the tests and `desktop/` (`eslint.config.js`). In engine.js only the language's own globals pass, which keeps it self-contained. CI runs it on every pull request. |
 | `npm run test:engine` | Engine-only suites: fast, no browser. |
 | `npm test` | Rebuild, then run every suite (about 17–20 minutes). Logs go to `test-results/`. Needs bash; on Windows use Git Bash or WSL. |
 | `node tests/<suite>.js` | Run one suite. |
@@ -194,7 +195,7 @@ development. They may be stale; check one before relying on it.
 1. Keep `engine.js` self-contained (see above), and keep the perft tests passing. They prove the
    underlying chess moves are still correct.
 2. Rule changes go in SPEC.md first (or a new spec file like MODES.md), then the engine, then tests.
-3. Rebuild index.html and run `npm test` before you commit. Commit ui.html, engine.js and index.html
+3. Rebuild index.html and run `npm run lint` and `npm test` before you commit. Commit ui.html, engine.js and index.html
    together.
 4. The page must stay a single file with no build-time dependencies beyond `build.js`. The only
    external resources are Google Fonts (Cinzel, Alegreya Sans), which the page must work without, and the
