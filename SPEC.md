@@ -364,13 +364,22 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   Atomic: as the capturing piece lands, an orange blast flashes over the capture square and the squares around it, and
   every piece it takes fades out with the capturing piece. With reduced motion they just go.
   Pieces slide between squares (~180ms). Never animate elements that have CSS filters or blend modes.
-- Checkmate finisher (CSS 3D and SVG, off under `prefers-reduced-motion`): a beat after a checkmating action's own effect,
-  a copy of the board over it tips back in perspective, closing in on the mated king, with every piece standing up facing
-  the viewer. Each piece giving check rises in a ring and lunges at the king along a streak (brass, or the power's cyan
-  when a power gave the mate; an arc from a knight), the king's square cracks and throws up splinters, shock waves cross
-  the board and it shakes, the king reels and falls on its side away from those pieces (towards the middle when they are
-  on its file), and "Checkmate" slams in at the top over a darkening view. Then the board settles flat. About 3.5 s.
-  It is only decoration: hidden from screen readers and pointer events go through it, the status line says the result
+- Checkmate finisher (off under `prefers-reduced-motion`): a beat after a checkmating action's own effect, the board and its
+  frame, seen from straight above, turn into a solid model of themselves (`finish3d.js`, WebGL): the camera swings down to
+  show the whole board from the side the king stands on, while every piece rises out of its square as a turned wooden one,
+  with light, shadows and its reflection in the polish. The light closes in on the king. Each piece giving check draws back,
+  glows and rushes him along a streak (brass, or the power's cyan when a power gave the mate; a knight leaps in an arc),
+  the camera moving in with it. The blow flashes and throws up sparks and splinters, the king's square cracks, a wave runs
+  out over the squares and tosses every piece on them, and the king reels and falls away from the blow to where he has room
+  to lie; a piece still in his way is shoved aside. "Checkmate" slams in at the top as he lands, the camera draws back to the
+  whole board and drifts round it, the pieces that struck go home, and then the camera rises, the pieces sink back into
+  their squares and the model fades into the flat board. About 5.4 s. The scene is a pure function of its time, and its
+  clock is the overlay's own Web Animation. It draws at up to two pixels to a CSS pixel, and smaller on a device that can't
+  keep up 40 pictures a second. Its colours are the page's, in either theme.
+  Without WebGL, or where the browser draws it on the processor, too slowly for this (`keepsUp`), a flat finisher plays
+  instead (CSS 3D and SVG, about 3.5 s): a copy of the board tips back in perspective,
+  closing in on the king, with the flat pieces standing on it, and the same strike, cracks, fall and word.
+  Either is only decoration: hidden from screen readers and pointer events go through it, the status line says the result
   as usual, and any other position or a flip ends it at once (two players' "Flip board each turn" waits for it). A game
   that opens on a checkmate has none.
   The mated king then lies on its side the way it fell: after the finisher, at once with reduced motion, and after a reload.
