@@ -11,12 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pics, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/pics.js' }
-          - { name: visual-new, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="on their side|every option" node tests/visual.js' }
-          - { name: visual-new-webkit, os: ubuntu-latest, browser: webkit, cmd: 'ONLY="on their side|every option|short phones" node tests/visual.js' }
-          - { name: layout, os: ubuntu-latest, browser: chromium, cmd: 'PICS=1 OF=1 PART=0 node hunt/layout.js' }
-          - { name: play-3, os: ubuntu-latest, browser: chromium, cmd: 'SEED=50 SECS=300 node hunt/play.js' }
-          - { name: play-4, os: ubuntu-latest, browser: webkit, cmd: 'SEED=60 SECS=300 node hunt/play.js' }
+          - { name: old-visual, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="on their side|every option" node tests/visual.js' }
+          - { name: old-hint, os: ubuntu-latest, browser: chromium, cmd: 'node tests/edge-engine.js | tail -4; node tests/hint-page.js' }
+          - { name: old-online, os: ubuntu-latest, browser: chromium, cmd: 'ONLY=lastsave node tests/review-online.js; node tests/online-modes.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25

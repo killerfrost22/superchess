@@ -508,7 +508,6 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .modes{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mode-opt:not(#mo-story,#mo-puzzle){grid-column:1 / -1}
 @media (max-width:520px){:is(#mo-story,#mo-puzzle){column-gap:10px;padding-right:8px}:is(#mo-story,#mo-puzzle) .mo-d{display:none}:is(#mo-story,#mo-puzzle) .mo-ic{grid-row:1}}
-@media (max-width:359px){:is(#mo-story,#mo-puzzle){grid-template-columns:30px 1fr;column-gap:7px;padding:10px 4px 10px 7px}:is(#mo-story,#mo-puzzle) .mo-ic{width:30px;height:30px;border-radius:9px}:is(#mo-story,#mo-puzzle) .mo-ic .ic{width:20px;height:20px}}
 .mode-opt[aria-pressed=true]{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
 .mode-opt[aria-pressed=true] .mo-ic{background:var(--btn-pri);color:#fdf3e6}
 .pane{display:grid;gap:16px;border-top:1px solid var(--line);padding-top:18px}
@@ -556,10 +555,9 @@ fieldset.seg .sw-d{margin-top:6px}
 /* each side's drafted powers, in its panel */
 .picks{font-size:14px;line-height:1.25;color:var(--pw-ink);white-space:normal}
 .pc-drafts{display:none;margin:10px 2px 0;font-size:14px;line-height:1.3;color:var(--pw-ink)}
-/* on wide screens the board takes the height the panels leave, so a line of picks in each would push yours off the screen, and on
-   upright tablets and phones on their side the status line: the Powers card says the other side's instead, as on phones (its
-   list shows the player's own), unless there is height to spare */
-@media (min-width:441px) and (max-height:1100px){
+/* on wide screens the board takes the height the panels leave, so a line of picks in each would push yours off the screen: the
+   Powers card says the other side's instead, as on phones (its list shows the player's own), unless there is height to spare */
+@media (min-width:960px) and (max-height:1100px){
   .picks{display:none}
   .pc-drafts{display:block}
 }
@@ -770,7 +768,6 @@ fieldset.seg .sw-d{margin-top:6px}
   /* the theme button shares the title's row; the game controls get a row of their own */
   claude-header{column-gap:10px}
   .tools{flex-basis:100%;flex-wrap:nowrap}
-  .tb:not(.mode){flex:none} /* a long mode label is cut short, not the other buttons' words */
 }
 @media (max-width:700px), (orientation:landscape) and (max-height:540px){
   .tb .lbl{display:none}
@@ -882,18 +879,13 @@ fieldset.seg .sw-d{margin-top:6px}
   #btn-learn{padding:0 5px;font-size:15px}
 }
 @media (max-width:349px){#btn-learn{display:none}} /* the mode menu has the tutorial too */
-/* a clock beside the meter leaves the captured pieces and the lead too little room on the smallest phones, and with the three
-   checks on most phones: the meter keeps its number and drops its bars (the Powers card has them) */
-@media (max-width:349px){.panel:has(.clock:not([hidden])) .segs{display:none}}
-@media (max-width:400px){.panel:has(.clock:not([hidden])):has(.chk) .segs{display:none}}
-/* Short landscape screens: give the frame the available height and move both players beside it, one above the other as over and
-   under the board: side by side, a clock and a meter would leave no room for a name. */
+/* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
   claude-header{flex-wrap:nowrap;gap:6px;padding:4px 10px}
   .brand,.tools{flex-basis:auto}
   .crest{display:none}
   .brand h1{font-size:clamp(18px,calc(12vw - 52px),32px)}
-  .play,.play.pick{--bw:min(calc(100svh - 65px),calc(100% - 296px));grid-template-columns:var(--bw) minmax(0,490px);grid-template-rows:repeat(4,auto) minmax(0,1fr);grid-template-areas:"board top" "board bottom" "board status" "board card" "board log";justify-content:center;align-items:start;gap:6px 10px;padding:6px 8px}
+  .play,.play.pick{--bw:min(calc(100svh - 65px),calc(100% - 296px));grid-template-columns:var(--bw) repeat(2,minmax(0,240px));grid-template-rows:auto;grid-template-areas:"board top bottom" "board status status" "board card card" "board log log";justify-content:center;align-items:start;gap:6px 10px;padding:6px 8px}
   .board-col{display:contents}
   .frame{grid-area:board;position:sticky;top:6px;--fp:14px;border-radius:14px}
   .frame::before{inset:3px;border-radius:11px}
@@ -902,7 +894,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .play.pick #panel-bottom{display:flex}
   .play.pick .powers{margin-top:0}
   .play.pick .pp-have,.play.pick .pp-clock{display:none}
-  .panel,.board-col .panel{gap:8px;min-height:44px;padding:3px 6px}
+  .panel{gap:6px;padding:3px 6px}
   .panel .av{width:32px;height:32px}
   .panel .av svg{width:28px;height:28px}
   .panel .ps,.panel .segs{display:none}
@@ -910,10 +902,10 @@ fieldset.seg .sw-d{margin-top:6px}
   .panel .thinking{position:absolute;left:0;bottom:0;height:22px;background:var(--card)}
   .status,.powers,.log{width:auto;justify-self:stretch}
   .status{min-height:54px;padding-block:5px}
-  .clock{min-width:0;padding:4px 6px;font-size:16px}
-  /* a long name and many captures wrap rather than being cut or squashed (also at 200% zoom) */
-  .who{gap:0;overflow:visible;min-width:0}
-  .nm{line-height:1.2;white-space:normal;flex-wrap:wrap;overflow:visible}
+  /* narrow columns (200% zoom): the name and captures wrap rather than being cut or squashed */
+  .panel{flex-wrap:wrap}
+  .who{overflow:visible;min-width:0}
+  .nm{white-space:normal;flex-wrap:wrap;overflow:visible}
   .pn{overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   .caps{height:auto;min-height:22px;flex-wrap:wrap;row-gap:2px;overflow:visible}
   .caps>*{flex:none}
@@ -921,7 +913,7 @@ fieldset.seg .sw-d{margin-top:6px}
   #btn-learn{padding:0;width:44px}
   .play.sy,.play.sy.pick{--bw:min(calc(100svh - 16px),56%);grid-template:"board head" auto "board bottom" auto "board say" minmax(0,1fr) "board tip" auto "board bar" auto / var(--bw) minmax(0,1fr);column-gap:12px}
   .play.sy .frame{position:relative;top:0;width:100%;box-sizing:border-box}
-  .play.sy .panel{width:100%;box-sizing:border-box}
+  .play.sy .panel{width:100%;box-sizing:border-box;flex-wrap:nowrap}
   .play.sy.foe #panel-top{grid-area:bottom}
   .play.sy .panel .segs{display:flex}
   .play.sy.pick:not(.plain) #panel-bottom{display:none}
@@ -2898,8 +2890,6 @@ function PowerChess() {
   // the best at the same depth, best first, each as { a, score }. Each gets a search of its own with the window open above
   // the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs out aren't listed. One
   // that scores above the best is the best from then on. Without a near list when a forced mate is in sight.
-  // opts.proveMs: a forced win or loss that a Revive could change is claimed (searchInfo().win) only if it is proved in that
-  // many ms for every piece the Revive may bring back (fwProve).
   function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
@@ -2998,9 +2988,7 @@ function PowerChess() {
     load(st);
     // a forced loss only when every action has been searched to that depth
     var win = winIn(bestScore - jit[bestIdx]);
-    if (cut && win < 0) win = 0;
-    if (win && +opts.proveMs > 0 && !fwProve(rm[bestIdx], win, +opts.proveMs)) win = 0;
-    lastInfo = { depth: bestDepth, score: bestScore, win: win, nodes: nodes, ms: Date.now() - t0 };
+    lastInfo = { depth: bestDepth, score: bestScore, win: cut && win < 0 ? 0 : win, nodes: nodes, ms: Date.now() - t0 };
     if (near) lastInfo.near = near.map(function (x) { return { a: toAction(rm[x.i]), score: x.score }; });
     return toAction(rm[bestIdx]);
   }
@@ -3012,8 +3000,7 @@ function PowerChess() {
    * planning is off here, so a Revive brings back the real piece. Move ints are only compared, never taken apart: a
    * power is told from a move by toAction(m).t. */
   var FWK = new Int32Array(16);                         // per ply from the root: the last refutation / win found there
-  var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline, or a proof's
-  var fwAny = false;                                     // a proof: a Revive may bring back any captured piece (fwProve)
+  var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline
 
   // the side to move has lost: the other side won by a blast, the hill or its third check, or the side to move has no
   // legal action (mobile() is exact only when not in check)
@@ -3021,33 +3008,6 @@ function PowerChess() {
   function drawn() { return half >= 100 || insufficient(); }
   // the loaded position is over: won by a blast, the hill or a third check, no legal action, or a draw
   function fwOver() { return optionOver() || !hasLegal() || drawn(); }
-
-  // does `test` pass with m made? In a proof (fwAny) a Revive must pass with each piece it may bring back
-  function fwMade(m, test) {
-    var b = side << 3, t, r;
-    if (!fwAny || kindOf(m) !== K_REVIVE) { make(m); r = test(); unmake(); return r; }
-    for (t = 2; t <= 5; t++) {
-      if (DEAD[b + t] === 0) continue;
-      make((m & ~(7 << 18)) | (t << 18)); r = test(); unmake();
-      if (!r) return false;
-    }
-    return true;
-  }
-
-  // The search plans every Revive with one piece, but nobody knows which one it will bring back. So does the win (or loss,
-  // win < 0) it found for the root action m hold whichever piece that is? True at once when no meter can be full in time;
-  // else proved within ms, or false.
-  function fwProve(m, win, ms) {
-    var k = Math.abs(win), most = k * (2 + surge), ok;
-    if (!(pw[0] + most >= MAXP && (DRAFT[0] & 64) === 0) && !(pw[1] + most >= MAXP && (DRAFT[1] & 64) === 0)) return true;
-    if (k > 7) return false; // FWK's plies
-    fwAny = true; fwStop = Date.now() + ms; fwAbort = false;
-    FWK.fill(0); msp = 0;
-    ok = win > 0 ? fwMade(m, function () { return fwAfter(k - 1, 1); }) : fwDef(k, 0);
-    ok = ok && !fwAbort;
-    fwAny = false; fwStop = Infinity; fwAbort = false;
-    return ok;
-  }
 
   // the attacker to move with k actions left: does one of them force the win?
   function fwAtt(k, pl) {
@@ -3058,7 +3018,9 @@ function PowerChess() {
     if (kil) for (i = start; i < end; i++) if (MB[i] === kil) { MB[i] = MB[start]; MB[start] = kil; break; }
     for (i = start; i < end && !ok; i++) {
       m = MB[i];
-      ok = fwMade(m, function () { return !moverExposed() && fwAfter(k - 1, pl + 1); });
+      make(m);
+      if (!moverExposed()) ok = fwAfter(k - 1, pl + 1);
+      unmake();
     }
     msp = start;
     if (ok) FWK[pl] = m;
@@ -3086,7 +3048,10 @@ function PowerChess() {
     for (i = start; i < end; i++) {
       m = pick(i, end);
       if (SB[i] < 0) break;
-      if (!fwMade(m, function () { return !noAction() && !drawn() && fwAtt(k, pl + 1); })) { ok = false; FWK[pl] = m; break; }
+      make(m);
+      var held = noAction() || drawn() || !fwAtt(k, pl + 1);
+      unmake();
+      if (held) { ok = false; FWK[pl] = m; break; }
     }
     msp = start;
     return ok && !fwAbort;
@@ -3801,8 +3766,6 @@ let dbStop = '';
 let dbOpenErr = '';
 let writing = false;
 let writeAgain = false;
-let docSent = '';     // what this seat signed for the last save sent, '' once it failed (see saveLast)
-let writeDone = null; // settles once the save in flight has gone through or failed
 let writeRetry = 0;
 let writeSeq = 0;    // tags each write so a late answer from a write that was given up on changes nothing
 let docSub = null;    // the one live subscription to games/<CODE>
@@ -6881,9 +6844,8 @@ function askHint() {
   const tip = ui.tip = { a: null, info: null, solved: false, msg: 'Looking for a good action…', sub: '', how: '' };
   ui.sel = -1; ui.tgt = null;
   render({ keepOrient: true });
-  // Hard's search without its noise, then for hintPick the actions within a third of a pawn of its best, in at most 0.75 s;
-  // a forced win or loss that a Revive could change is named only once it holds for every piece that may come back
-  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0, near: 30, nearMs: 750, proveMs: 500 })).then((r) => {
+  // Hard's search without its noise, then for hintPick the actions within a third of a pawn of its best, in at most 0.75 s
+  think(hintMind, curKey(), Object.assign({}, PRESETS.hard, { noise: 0, near: 30, nearMs: 750 })).then((r) => {
     if (ui.tip !== tip) return; // the board has changed since
     if (!r) dropTip();
     else {
@@ -8762,22 +8724,12 @@ function keepSeat() {
   const e = cur().end;
   const res = ON.role === 'host' && ON.side && !ON.opp ? (e && e.reason === 'resign' && e.result === (ON.side === 'w' ? '0-1' : '1-0') ? ON.g : undefined)
     : was && was.key === ON.key ? was.res : undefined;
-  // a timed game's clocks while one runs, with the position they belong to: a seat taken back goes on from them (keptClock)
-  const c = G.clock, clock = !ON.side ? (was && was.key === ON.key ? was.clock : undefined)
-    : c && c.run ? { g: ON.g, s: ON.s, st: curKey(), w: Math.round(c.w), b: Math.round(c.b), at: c.at } : undefined;
   if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && was.draft === draft &&
-    was.res === res && JSON.stringify(was.clock) === JSON.stringify(clock)) return;
+    was.res === res) return;
   // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
   if (was && was.key !== ON.key && !was.left) return;
-  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, res, clock, t: Date.now() };
+  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, res, t: Date.now() };
   putRing(r);
-}
-/* the clocks this browser kept (keepSeat) for the very position a seat is taken back to: { w, b, at }, at: when the turn began.
-   null if the game has moved on since */
-function keptClock(c, k) {
-  const e = seatRing()[ON.code], t = e && e.key === ON.key && e.clock;
-  if (!t || typeof t !== 'object' || t.g !== c.g || t.s !== c.s || t.st !== k || !isMs(t.w) || !isMs(t.b) || !Number.isFinite(t.at) || t.at <= 0) return null;
-  return { w: t.w, b: t.b, at: Math.min(t.at, Date.now()) };
 }
 function leaveSeat() {
   if (G.mode !== 'online' || !ON.code || !ON.key) return;
@@ -9331,8 +9283,7 @@ function shareState() { publish(); saveDoc(); }
 
 /* ---- adopting a game from either channel ---- */
 function stateKey(s) { return s.b + '|' + s.turn + '|' + s.pw.w + ',' + s.pw.b; }
-/* clock: a timed game's clocks {w, b} as this page takes them (see clocksFrom); the turn begins now, or it began at `at`, and
-   its clock has run since (keptClock) */
+/* clock: a timed game's clocks {w, b} as this page takes them (see clocksFrom); the turn begins now */
 function adopt(stNew, animate, clock) {
   const before = cur();
   let act = null;
@@ -9355,7 +9306,7 @@ function adopt(stNew, animate, clock) {
   if (act) pushState(stNew);
   else if (animate && before && stNew.end && stateKey(stNew) === stateKey(before)) pushState(stNew);
   else setHistory([stNew]);
-  if (clock) G.clock = { w: clock.w, b: clock.b, at: clock.at || Date.now(), run: !!clock.at };
+  if (clock) G.clock = { w: clock.w, b: clock.b, at: Date.now(), run: false };
   if (kept) ui.note = kept;
   save();
   render({ action: act });
@@ -9364,8 +9315,7 @@ function adopt(stNew, animate, clock) {
    update gives only its own side's, at most what it had plus the increment, and this page keeps its own: as its clock
    reads now, full in a new game, 0 when it takes a claim against itself. Against an update of its own that the other's
    replaces (a crossing), both are held to the clocks as they stood before it (clockKeep). Only another tab of this seat,
-   or a seat taken back with its opponent locked, takes both as given; but a seat taken back to the very position it was left
-   in goes on from its own clocks, the time away included, as after a reload (keptClock). A page seated fresh (a new guest, a host coming back
+   or a seat taken back with its opponent locked, takes both as given. A page seated fresh (a new guest, a host coming back
    to a game it never saw a friend in) times its own side itself: the start, plus the increment if its own first action
    (which takes no time) is in the game. o: { both, newGame, claim, replaced, seated, ownActed } */
 function clocksFrom(c, sNew, o) {
@@ -9479,9 +9429,8 @@ function takeCandidate(c, via) {
   const draftWas = ON.pre && ON.g;
   // a fresh seat: a new guest, or a host coming back to a game it never saw a friend in (its own first action, if any)
   const freshSeat = seating && !twin && (away || !ON.opp);
-  const kept = timed && seating && !freshSeat ? keptClock(c, k) : null;
-  const clock = kept || (timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !!sNew.last && !fresh(c, k),
-    newGame: rematchSeen, claim, replaced: !!cross || !!gave }) : null);
+  const clock = timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !!sNew.last && !fresh(c, k),
+    newGame: rematchSeen, claim, replaced: !!cross || !!gave }) : null;
   let lost = ''; // this page's last update, if one of theirs that crossed it, or the other tab's, replaces it
   if ((same || gave || base) && S.length > 1) {
     if (cross || gave) {
@@ -9974,34 +9923,20 @@ function saveDoc() {
   if (!sig) return; // being signed: this runs again with the signature
   writing = true;
   writeAgain = false;
-  docSent = sigText(myPub());
   clearTimeout(writeRetry);
   const code = ON.code;
   const seq = ++writeSeq;
   const done = (c) => {
     if (seq !== writeSeq) return; // given up on (the game was left or restarted): changes nothing
     writing = false;
-    if (c) docSent = '';
-    else docSaved = code;
+    if (!c) docSaved = code;
     setDbErr(c);
     if (writeAgain) saveDoc();
   };
   let p;
   try { p = Promise.resolve(docRef(code).set(docBody(sig))); } catch (x) { p = Promise.reject(x); }
   // a save that never answers must not stop every later save: after 10 s it counts as failed and is tried again
-  writeDone = timeLimit(p, WRITE_MS).then(() => done(''), (e) => done(errCode(e)));
-}
-/* This page is leaving its game: its own last update, if the saved game hasn't been sent it yet (another save was on its way, or
-   it was still being signed), goes out all the same once that save is through. Else a friend who comes back later wouldn't see
-   that this player had moved or resigned. */
-function saveLast() {
-  if (G.mode !== 'online' || !ON.code || !ON.side || !ON.priv || ON.unchecked || readFirst || curKey() !== ON.myLast || !dbCanSend()) return;
-  const text = sigText(myPub());
-  if (text === docSent) return;
-  const ref = docRef(ON.code), body = docBody(''), before = writing ? writeDone : null;
-  const sig = sigNow.text === text ? sigNow.sig : crypto.subtle.importKey('jwk', ON.priv, CURVE, false, ['sign'])
-    .then((k) => crypto.subtle.sign(SIGN, k, new TextEncoder().encode(text))).then(b64u);
-  Promise.all([sig, before]).then(([x]) => ref.set(Object.assign(body, { sig: x, t: Date.now() }))).catch(() => { /* the saved game stays as it was */ });
+  timeLimit(p, WRITE_MS).then(() => done(''), (e) => done(errCode(e)));
 }
 function resetWrites() {
   writeSeq++;
@@ -10197,7 +10132,6 @@ function armJoinTimer() {
 function startOnline(role, code, side, unchecked, seat, opts, draft) {
   cancelBot();
   clearTimeout(joinTimer);
-  saveLast();
   unwatchDoc();
   leaveSeat(); // the seat of the game this tab played until now (if any) is free to take back with its code
   G.mode = 'online';
@@ -10330,7 +10264,6 @@ async function openInvite() {
 function leaveOnline() {
   clearTimeout(joinTimer);
   const was = G.mode === 'online';
-  saveLast();
   unwatchDoc();
   resetWrites();
   leaveSeat();
