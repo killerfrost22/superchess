@@ -94,9 +94,10 @@ games. Solved puzzles are remembered.
 | File | What it is |
 |------|------------|
 | `engine.js` | Rules and bot: one self-contained `PowerChess()` function (also runs in a Web Worker). |
-| `ui.html` | The page template; `build.js` inlines the engine at its `/*__ENGINE__*/` marker. |
+| `finish3d.js` | The 3D checkmate scene. See the five mates in `tests/finish-demo.html` over HTTP, without changing your saved game. |
+| `ui.html` | The page template; `build.js` inlines the engine and 3D scene at `/*__ENGINE__*/` and `/*__FINISH3D__*/`. |
 | `index.html` | The built, playable page. |
-| `build.js` | `node build.js` rebuilds `index.html` from `engine.js` and `ui.html`. |
+| `build.js` | `node build.js` rebuilds `index.html` from `engine.js`, `finish3d.js` and `ui.html`. |
 | `test-engine.js` | Engine tests, including perft counts for standard chess positions. |
 | `tests/` | Edge-case, fuzz, bot and browser tests (the browser tests need Playwright). |
 | `desktop/` | Desktop app for Steam: Electron around `index.html`, offline only. `desktop/STEAM.md` is the release checklist. |
@@ -110,7 +111,7 @@ Requires Node.js. Coding agents: start with [AGENTS.md](AGENTS.md).
 ```sh
 npm install                       # Playwright, for the browser tests, and ESLint
 npx playwright install chromium
-npm run build                     # rebuild index.html after editing engine.js or ui.html
+npm run build                     # rebuild index.html after editing engine.js, finish3d.js or ui.html
 npm run lint                      # ESLint over the engine, the page's scripts and the tests
 npm run test:engine               # fast engine tests, no browser
 npm test                          # everything (about 25 minutes)

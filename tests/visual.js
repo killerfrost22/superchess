@@ -986,6 +986,17 @@ function reportContrast(label, rows) {
       checkCommon('3D', await common(page));
       await shot(page, 'finisher-1280');
       check('3D finisher: "Checkmate" is up once the king is down', Number((await sceneAt(page, 3000)).word) === 1);
+<<<<<<< HEAD
+=======
+      await page.setViewportSize({ width: 360, height: 640 });
+      const phone = await sceneAt(page, 3200);
+      check('3D finisher: a resize to a phone still covers exactly the frame, without sideways scrolling', phone && phone.fits && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), phone);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await over(page);
+      check('turning on reduced motion during the 3D finisher ends it with the king down', /\bfall-r\b/.test((await pieceOn(page, 'g8')).cls));
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setViewportSize({ width: 1280, height: 800 });
+>>>>>>> origin/feature/finish-3d
     } else {
       await over(page);
       await checkDown('flat', page);
@@ -1032,6 +1043,15 @@ function reportContrast(label, rows) {
     await shot(flat.page, 'finisher-flat-1280');
     await over(flat.page);
     await checkDown('flat', flat.page);
+<<<<<<< HEAD
+=======
+    await flat.page.evaluate(([key, game]) => sessionStorage.setItem(key, game), [KEY, saveData('local', [MATE1], { flipEach: true })]);
+    await flat.page.reload();
+    await mateNow(flat.page);
+    check('the shared board stays on White for the mating move', (await flat.page.getAttribute('#board', 'data-orient')) === 'w');
+    await over(flat.page);
+    check('it turns to Black when the flat finisher ends, not on the longer 3D clock', (await flat.page.getAttribute('#board', 'data-orient')) === 'b' && /\bfall-l\b/.test((await pieceOn(flat.page, 'g8')).cls));
+>>>>>>> origin/feature/finish-3d
     await flat.ctx.close();
 
     // reduced motion: no finisher, the king simply lies fallen
@@ -1041,6 +1061,34 @@ function reportContrast(label, rows) {
     const q = await rm.page.evaluate(() => ({ fin: !!document.querySelector('#board .fin'), anims: document.getAnimations().length }));
     check('reduced motion: no finisher and no animation, the king lies fallen at once', !q.fin && q.anims === 0 && /\bfall-r\b/.test((await pieceOn(rm.page, 'g8')).cls), q);
     await rm.ctx.close();
+  });
+
+  await step('Finisher demo plays all five mates without replacing a real game', async () => {
+    const ctx = await browser.newContext({ reducedMotion: 'reduce' });
+    const site = 'https://superchess.test', demo = site + '/tests/finish-demo.html';
+    await ctx.route(site + '/**', (route) => {
+      const url = route.request().url();
+      if (url === demo) return route.fulfill({ path: path.join(__dirname, 'finish-demo.html') });
+      if (url === site + '/index.html') return route.fulfill({ path: path.resolve(__dirname, '../index.html') });
+      return route.fulfill({ contentType: 'text/html', body: '<title>Same site</title>' });
+    });
+    const page = await ctx.newPage(), other = await ctx.newPage();
+    await page.goto(site);
+    await other.goto(site);
+    const game = saveData('local', [E.newGame()]), later = saveData('bot', [MATE1]);
+    await page.evaluate(([k, v]) => { localStorage.setItem(k, v); sessionStorage.setItem(k, v); }, [KEY, game]);
+    await page.goto(demo);
+    for (const name of ['Rook', 'Knight', 'Queen', 'Two at once', 'You lose']) {
+      if (name !== 'Rook') await page.getByRole('button', { name, exact: true }).click();
+      await page.waitForFunction(() => document.getElementById('said').textContent.startsWith('Reduced motion:'), null, { timeout: 5000 });
+      const result = await page.frameLocator('#page').locator('#st-msg').textContent();
+      check(name + ': a real checkmate on the board', result === (name === 'You lose' ? 'Checkmate — Black wins' : 'Checkmate — you win'), result);
+    }
+    check('the tab and shared game are untouched while the demo plays', await page.evaluate(([k, v]) => sessionStorage.getItem(k) === v && localStorage.getItem(k) === v && !localStorage.getItem('powerchess.story'), [KEY, game]));
+    await other.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, later]);
+    await page.goto(site);
+    check('leaving the demo cannot overwrite a newer save from another tab', await other.evaluate((k) => localStorage.getItem(k), KEY) === later);
+    await ctx.close();
   });
 
   await step('Cyan accent reserved for power things (default view)', async () => {

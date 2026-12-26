@@ -6,7 +6,11 @@
 <title>Super Chess: the checkmate finisher</title>
 <!-- To look at the checkmate finisher (SPEC.md §3) without playing a game: each button opens the real page, ../index.html, one
      move before a mate and plays that move (?mate=0 to 4 picks the first). The line under the buttons says which finisher
+<<<<<<< HEAD
      played, how many pictures a second it drew and how large. A game saved in this browser is put back when this page goes. -->
+=======
+     played, how many pictures a second it drew and how large. The game runs in a sandbox with no access to the player's saves. -->
+>>>>>>> origin/feature/finish-3d
 <style>
 html,body{margin:0;height:100%;background:#160709;color:#f4e9e0;font:500 16px/1.2 system-ui,sans-serif}
 body{display:flex;flex-direction:column}
@@ -18,8 +22,14 @@ iframe{flex:1;width:100%;border:0;display:block}
 </head>
 <body>
 <nav id="nav" aria-label="Checkmates"></nav>
+<<<<<<< HEAD
 <p id="said" role="status"></p>
 <iframe id="page" title="Super Chess"></iframe>
+=======
+<label id="local" hidden>Choose the built index.html: <input type="file" accept=".html"></label>
+<p id="said" role="status"></p>
+<iframe id="page" title="Super Chess" sandbox="allow-scripts"></iframe>
+>>>>>>> origin/feature/finish-3d
 <script>
 'use strict';
 const MATES = [
@@ -29,6 +39,7 @@ const MATES = [
   { name: 'Two at once', st: '{"b":"..K....RPP...PP...P..................N....p....Bpp...p..r....rnk","turn":"w","pw":{"w":1,"b":0},"cs":"","ep":-1,"frz":[],"wd":[],"half":0,"ply":40,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'h6', to: 'g7' },
   { name: 'You lose', st: '{"b":"RNBQKBNRPPPPP..P.....P........P.....p...........pppp.ppprnbqkbnr","turn":"b","pw":{"w":1,"b":1},"cs":"KQkq","ep":-1,"frz":[],"wd":[],"half":0,"ply":3,"caps":{"w":"","b":""},"last":null,"end":null}', from: 'd8', to: 'h4', mode: 'local' }
 ];
+<<<<<<< HEAD
 const KEYS = ['powerchess.v1', 'powerchess.story'], page = document.getElementById('page'), kept = {};
 const store = (s, k, v) => { try { if (v === null || v === undefined) s.removeItem(k); else s.setItem(k, v); } catch { /* storage is blocked: the page starts its own game */ } };
 for (const k of KEYS) { try { kept[k] = [localStorage.getItem(k), sessionStorage.getItem(k)]; } catch { /* the same */ } }
@@ -68,14 +79,75 @@ function watch(w) {
   };
   w.requestAnimationFrame(look);
 }
+=======
+// The game accepts a snapshot at startup. Give it one inside the frame, without borrowing storage even for a moment:
+// another tab can be playing and saving a real game while this demo runs.
+function demo(m, id) {
+  window.claude = { hot: { data: { v: 2, mode: m.mode || 'bot', settings: { diff: 'easy', sideChoice: 'w', human: 'w' }, history: [m.st] } } };
+  const say = (text) => parent.postMessage({ id, text }, '*');
+  addEventListener('DOMContentLoaded', () => {
+    document.getElementById('board').scrollIntoView({ block: 'center' });
+    setTimeout(() => {
+      for (const q of [m.from, m.to]) document.getElementById('sq-' + q).click();
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { say('Reduced motion: the king lies down without the finisher.'); return; }
+      let n = 0, t0 = 0, last = 0, worst = 0, px = 0;
+      const begun = performance.now();
+      function look(now) {
+        const f = document.querySelector('#board .fin');
+        if (f) {
+          if (!t0) t0 = now; else { n++; worst = Math.max(worst, now - last); }
+          last = now;
+          if (f.classList.contains('fin3')) px = f.querySelector('canvas').width;
+        } else if (t0) {
+          const kind = px ? '3D finisher, ' + px + ' pixels wide' : 'Flat finisher' + (document.createElement('canvas').getContext('webgl') ? '' : ': this browser has no WebGL');
+          say(kind + (n ? ', ' + Math.round(n * 1000 / (last - t0)) + ' pictures a second, longest wait ' + Math.round(worst) + ' ms' : ''));
+          return;
+        }
+        if (now - begun < 20000) requestAnimationFrame(look);
+        else say('No finished animation to measure.');
+      }
+      requestAnimationFrame(look);
+    }, 700);
+  });
+}
+const page = document.getElementById('page'), said = document.getElementById('said');
+let html = '', current = MATES[Number(new URLSearchParams(location.search).get('mate')) || 0] || MATES[0], run = 0;
+function play(m) {
+  current = m;
+  if (!html) return;
+  said.textContent = '';
+  const start = '<script>(' + demo + ')(' + JSON.stringify(m) + ',' + (++run) + ');<\/script>';
+  page.srcdoc = html.replace('<head>', () => '<head>' + start);
+}
+addEventListener('message', (e) => {
+  if (e.source === page.contentWindow && e.data?.id === run && typeof e.data.text === 'string') said.textContent = e.data.text;
+});
+>>>>>>> origin/feature/finish-3d
 for (const m of MATES) {
   const b = document.createElement('button');
   b.textContent = m.name;
   b.onclick = () => play(m);
   document.getElementById('nav').append(b);
 }
+<<<<<<< HEAD
 const first = MATES[Number(new URLSearchParams(location.search).get('mate')) || 0] || MATES[0];
 play(first);
+=======
+function load(text) {
+  html = text;
+  play(current);
+}
+if (location.protocol === 'file:') {
+  // Browsers block a local page from fetching its neighbour.
+  document.getElementById('local').hidden = false;
+  document.querySelector('input').onchange = (e) => e.target.files[0]?.text().then(load);
+} else {
+  fetch('../index.html').then((r) => {
+    if (!r.ok) throw new Error(r.statusText);
+    return r.text();
+  }).then(load, () => { said.textContent = 'Could not load ../index.html. Build the game and reload.'; });
+}
+>>>>>>> origin/feature/finish-3d
 </script>
 </body>
 </html>

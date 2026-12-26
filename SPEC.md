@@ -315,7 +315,7 @@ Puzzles (MODES.md G):
 
 ## 3. Page (`index.html`, one file)
 
-Built by `node build.js`: inlines `engine.js` into `ui.html` at the marker `/*__ENGINE__*/` and writes `index.html`.
+Built by `node build.js`: inlines `engine.js` and `finish3d.js` into `ui.html` at `/*__ENGINE__*/` and `/*__FINISH3D__*/` and writes `index.html`.
 No external requests except Google Fonts (fonts.googleapis.com / fonts.gstatic.com) and, on a page served over http(s)
 without `window.claude`, the relay's MQTT brokers once online play is opened (§4 "Relay"). No other libraries.
 
@@ -380,8 +380,13 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   instead (CSS 3D and SVG, about 3.5 s): a copy of the board tips back in perspective,
   closing in on the king, with the flat pieces standing on it, and the same strike, cracks, fall and word.
   Either is only decoration: hidden from screen readers and pointer events go through it, the status line says the result
+<<<<<<< HEAD
   as usual, and any other position or a flip ends it at once (two players' "Flip board each turn" waits for it). A game
   that opens on a checkmate has none.
+=======
+  as usual, and any other position, a flip or turning on reduced motion ends it at once. Two players' "Flip board each turn"
+  waits for the finisher that actually plays. A game that opens on a checkmate has none.
+>>>>>>> origin/feature/finish-3d
   The mated king then lies on its side the way it fell: after the finisher, at once with reduced motion, and after a reload.
 - Highlights: last move (both squares tinted), selected piece, legal move dots / capture rings, power targets in cyan,
   king in check glows red. Dots and rings are dark on ivory and cream on walnut, at least 3:1 against the square; a ring on
@@ -1039,6 +1044,7 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - `engine.js` — engine (+ `module.exports`)
 - `test-engine.js` — node tests: perft (powers off) from start = 20, 400, 8902, 197281 (depth 4 may be slow; ≤ 60s),
   Kiwipete depth 1–3 = 48, 2039, 97862; unit tests for each power, timing rules, check/mate with powers, encode/decode, bot legality.
-- `ui.html` — page template with `/*__ENGINE__*/` marker
+- `finish3d.js` — checkmate scene, drawn with WebGL
+- `ui.html` — page template with `/*__ENGINE__*/` and `/*__FINISH3D__*/` markers
 - `build.js` — writes `index.html`
 - `index.html` — the built page (published)

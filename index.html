@@ -4183,9 +4183,15 @@ const fxMs = (s, a) => (!a || !motion() ? 0 : a.t === 'move' && a.cap && atomicG
 /* How much longer (ms) the bot or a puzzle's defender, thinking since t0, holds its reply to the position on the board: 350 ms
    in all, and until the action it answers has played out */
 const replyWait = (t0) => Math.max(0, Math.max(350, fxMs(cur(), cur().last)) - (performance.now() - t0));
+<<<<<<< HEAD
 /* the finisher on the board: the timer that starts or ends it, its overlay, the position and orientation it shows, when it
    ends (Date.now()), and whether the board under it already shows the king down */
 const FIN = { timer: 0, el: null, key: '', orient: '', until: 0, down: false };
+=======
+/* the finisher on the board: its timer and overlay, the position and orientation it shows, and whether the board under
+   it already shows the king down */
+const FIN = { timer: 0, el: null, key: '', orient: '', down: false, resize: null };
+>>>>>>> origin/feature/finish-3d
 /* its 3D scene, kept from one checkmate to the next; `size` is how much of the screen's sharpness it draws with (pace) */
 const FIN3 = { scene: null, canvas: null, none: false, fast: false, size: 1, was: null, set: false };
 function movePairs(a) {
@@ -4418,7 +4424,11 @@ function playFx(a) {
 function Finish3D(canvas) {
   'use strict';
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, depth: true, stencil: true, powerPreference: 'high-performance' });
+<<<<<<< HEAD
   if (!gl) return null;
+=======
+  if (!gl?.getContextAttributes()?.stencil) return null; // the reflections need the squares' stencil
+>>>>>>> origin/feature/finish-3d
 
   /* ---------- numbers ---------- */
   const { PI, sin, cos, tan, atan2, abs, min, max, exp, hypot, round, floor } = Math;
@@ -4636,12 +4646,20 @@ float sunlight(vec3 s) {
 vec3 room(vec3 r) {
   vec3 c = mix(vec3(.045, .012, .016), vec3(.2, .14, .13), smoothstep(-.35, .9, r.y));
   c += vec3(2.1, 1.85, 1.5) * smoothstep(.8, .9, dot(r, normalize(vec3(-.62, .7, .35))));
+<<<<<<< HEAD
   return c + vec3(.55, .62, .8) * smoothstep(.16, .04, abs(r.x - .62)) * smoothstep(.02, .3, r.y) * smoothstep(.2, -.2, r.z);
+=======
+  return c + vec3(.55, .62, .8) * (1. - smoothstep(.04, .16, abs(r.x - .62))) * smoothstep(.02, .3, r.y) * (1. - smoothstep(-.2, .2, r.z));
+>>>>>>> origin/feature/finish-3d
 }
 vec3 light(vec3 base, vec3 n, vec3 p, float rough, float shine, float metal, float ao, float sun) {
   const vec3 L = ${vec(SUN)}, B = ${vec(norm([.6, .5, -.72]))};
   vec3 v = normalize(uEye - p), h = normalize(L + v), f0 = mix(vec3(.045), base, metal);
+<<<<<<< HEAD
   float nv = max(dot(n, v), .001), nl = dot(n, L), nh = max(dot(n, h), 0.), a = rough * rough, a2 = a * a;
+=======
+  float nv = clamp(dot(n, v), .001, 1.), nl = dot(n, L), nh = max(dot(n, h), 0.), a = rough * rough, a2 = a * a;
+>>>>>>> origin/feature/finish-3d
   float fr = pow(1. - nv, 5.);
   float d = nh * nh * (a2 - 1.) + 1., spec = a2 / (3.14 * d * d) * .25 / max(.1, mix(nv, 1., a) * mix(max(nl, 0.), 1., a));
   vec3 lamp = vec3(2.05, 1.74, 1.36) * sun * max(nl, 0.);
@@ -4676,7 +4694,12 @@ void main() {
   vec3 base = vX.y > 1.5 ? vec3(.2, .012, .03) : vX.y > .5 ? uBase * .06 : uBase;
   float ao = vX.x * mix(.42, 1., smoothstep(-.05, .42, vP.y + .3 * n.y));
   vec3 c = light(base, n, vP, uRough, vX.y > 1.5 ? .1 : 1., 0., vX.y > 1.5 ? 1. : ao, glass ? 1. : sunlight(vS));
+<<<<<<< HEAD
   c += uGlowC * uGlow * (.07 + .95 * pow(1. - max(dot(n, v), 0.), 2.));
+=======
+  float rim = 1. - clamp(dot(n, v), 0., 1.);
+  c += uGlowC * uGlow * (.07 + .95 * rim * rim);
+>>>>>>> origin/feature/finish-3d
   gl_FragColor = vec4(mix(uFlat, film(c), uLit) * (glass ? exp(-2.6 * (vP.y - uMirror)) : 1.), 1.);
 }`);
   const BOARD = program(`
@@ -4708,12 +4731,21 @@ void main() {
     base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .84) * (n.y > .5 ? tex.g > .5 ? .68 : .78 : .4);
     rough = .3; shine = n.y > .5 ? .8 : .3;
     vec4 k = texture2D(uCracks, (vQ.xz - uKing.xz) / 5. + .5);
+<<<<<<< HEAD
     float open = n.y > .5 ? smoothstep(uFront, uFront - .25, far) : 0.;
+=======
+    float open = n.y > .5 ? 1. - smoothstep(uFront - .25, uFront, far) : 0.;
+>>>>>>> origin/feature/finish-3d
     base *= 1. - .93 * k.r * open; shine *= 1. - k.r * open;
     hot = (vec3(1., .55, .16) * k.g * 3.2 + vec3(1., .3, .08) * k.b * .55) * open * uHeat;
     // how much of the pieces upside down below it shows in a top
     if (n.y > .9 && uMirrorA > 0.) alpha = uMirrorA * (1. - k.r * open) * (.5 + .5 * pow(1. - normalize(uEye - vP).y, 2.));
+<<<<<<< HEAD
     hot += uGlowC * uRingA * exp(-pow((far - uRing) / .28, 2.));
+=======
+    float band = (far - uRing) / .28;
+    hot += uGlowC * uRingA * exp(-band * band);
+>>>>>>> origin/feature/finish-3d
   } else if (brass) { base = vec3(.8, .55, .22); rough = .28; shine = 1.; }
   else { rough = .62; shine = .35; base *= .92 + .16 * noise(vQ.xz * 60. + vQ.y * 60.); }
   vec3 c = light(base, n, vP, rough, shine, brass ? 1. : 0., wood && n.y < .5 ? .5 : 1., sunlight(vS)) + hot;
@@ -4771,7 +4803,13 @@ void main() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadeTo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shade, 0);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadeZ);
+<<<<<<< HEAD
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+=======
+  const ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (!ready) return null;
+>>>>>>> origin/feature/finish-3d
   const SUNVIEW = (() => {
     const r = norm(cross(UP, SUN)), u = cross(SUN, r), s = 1 / 6.7;
     return mul(new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, -1 / 9, 0, 0, 0, 0, 1]), look([0, 0, 0], r, u, SUN));
@@ -5032,7 +5070,12 @@ void main() {
           last = now;
         }
       } else {
+<<<<<<< HEAD
         const tip = [min(p.far - .5, (p.at[0] - p.px) * p.dx + (p.at[2] - p.pz) * p.dz)].map((k) => max(0, t > T.hit ? p.far - .62 : k)).map((k) => [p.px + p.dx * k, 0, p.pz + p.dz * k])[0];
+=======
+        const reach = t > T.hit ? p.far - .62 : clamp((p.at[0] - p.px) * p.dx + (p.at[2] - p.pz) * p.dz, 0, p.far - .5);
+        const tip = [p.px + p.dx * reach, 0, p.pz + p.dz * reach];
+>>>>>>> origin/feature/finish-3d
         for (const [y, w, k] of [[.12, .3, .9], [.45, .2, .55], [.78, .13, .4]]) streak(add(home, UP, y), add(tip, UP, y), w, hot, 0, a * k);
         // and a sheet of light on the squares
         const s = [-p.dz * .42, 0, p.dx * .42];
@@ -5216,19 +5259,42 @@ function syncFall() {
 function stopFinish() {
   clearTimeout(FIN.timer);
   FIN.timer = 0;
+<<<<<<< HEAD
   FIN.until = 0;
   FIN.down = false;
   if (FIN.el) { FIN.el.remove(); FIN.el = null; }
   if (FIN3.scene) FIN3.scene.size(1); // its picture's memory goes back
+=======
+  FIN.down = false;
+  if (FIN.resize) { FIN.resize.disconnect(); FIN.resize = null; }
+  if (FIN.el) { FIN.el.remove(); FIN.el = null; }
+  if (FIN3.scene) { FIN3.canvas.remove(); FIN3.scene.size(1); } // keep the scene but release the overlay and its picture
+}
+/* A local board turns when the actual finisher ends, including a shorter fallback or a lost graphics context.
+   Undo, manual Flip and New game cancel it instead and do their own render. */
+function endFinish() {
+  stopFinish();
+  if (G.mode === 'local' && G.settings.flipEach && ui.orient !== wantOrient()) render({});
+  else syncFall();
+>>>>>>> origin/feature/finish-3d
 }
 /* After a mating action, unless reduced motion is on: the finisher, a beat after the action's own effect */
 function finish(a) {
   if (!motion() || st().reason !== 'checkmate') return;
   const s = cur(), m = mateOf(s), start = performance.now() + fxMs(s, a) + FINISH.beat;
+<<<<<<< HEAD
   FIN.key = curKey(); FIN.orient = ui.orient; FIN.until = Date.now() + start - performance.now() + FINISH3D.ms;
   const show = (make, ms) => {
     try { FIN.el = make(); } catch (x) { FIN.el = null; /* the king lies down all the same */ }
     FIN.timer = setTimeout(() => { stopFinish(); syncFall(); }, ms);
+=======
+  FIN.key = curKey(); FIN.orient = ui.orient;
+  const show = (v) => {
+    const solid = v && FIN3.scene === v;
+    try { FIN.el = solid ? finisher3d(v) : finisher(s, a, m); }
+    catch (x) { endFinish(); return; } // the king lies down all the same
+    FIN.timer = setTimeout(endFinish, solid ? FINISH3D.ms : FINISH.ms);
+>>>>>>> origin/feature/finish-3d
   };
   // the scene is made while the mating piece is still on its way
   FIN.timer = setTimeout(() => {
@@ -5242,7 +5308,11 @@ function finish(a) {
         if (FIN3.fast) { sharpen(v); v.draw(FINISH3D.hit); v.draw(0); } else { FIN3.none = true; FIN3.scene = FIN3.canvas = v = null; }
       }
     } catch (x) { v = null; }
+<<<<<<< HEAD
     FIN.timer = setTimeout(() => show(v && FIN3.scene === v ? () => finisher3d(v) : () => finisher(s, a, m), v && FIN3.scene === v ? FINISH3D.ms : FINISH.ms), Math.max(0, start - performance.now()));
+=======
+    FIN.timer = setTimeout(show, Math.max(0, start - performance.now()), v);
+>>>>>>> origin/feature/finish-3d
   }, 50);
 }
 /* Whether the graphics are up to the scene: a small picture of it takes a moment at most. A browser that draws WebGL on the
@@ -5261,13 +5331,23 @@ function scene3d() {
   if (FIN3.scene || FIN3.none) return FIN3.scene;
   const c = document.createElement('canvas');
   FIN3.scene = Finish3D(c);
+<<<<<<< HEAD
   FIN3.canvas = c;
   FIN3.none = !FIN3.scene;
+=======
+  if (!FIN3.scene) { FIN3.none = true; return null; }
+  FIN3.canvas = c;
+>>>>>>> origin/feature/finish-3d
   // the system took the graphics back: this finisher ends, the next one starts afresh
   c.addEventListener('webglcontextlost', () => {
     if (FIN3.canvas !== c) return;
     FIN3.scene = FIN3.canvas = null;
+<<<<<<< HEAD
     if (FIN.el && FIN.el.contains(c)) { stopFinish(); syncFall(); }
+=======
+    FIN3.fast = false;
+    if (FIN.el && FIN.el.contains(c)) endFinish();
+>>>>>>> origin/feature/finish-3d
   });
   return FIN3.scene;
 }
@@ -5293,6 +5373,7 @@ function sceneOf(s, a, m) {
    is the overlay's own fade, a Web Animation, so whatever steps the page's animations (desktop/scripts/make-trailer.js)
    steps the scene with them. */
 function finisher3d(v) {
+<<<<<<< HEAD
   const F = FINISH3D, frame = D.board.closest('.frame'), W = frame.offsetWidth, out = (W - D.board.clientWidth) / 2;
   const fin = document.createElement('div'), title = document.createElement('div'), t0 = performance.now();
   fin.className = 'fin fin3';
@@ -5303,6 +5384,26 @@ function finisher3d(v) {
   title.dataset.t = 'Checkmate';
   title.style.fontSize = Math.round(W * .112) + 'px';
   title.style.top = '6%';
+=======
+  const F = FINISH3D, frame = D.board.closest('.frame'), W = frame.offsetWidth;
+  const fin = document.createElement('div'), title = document.createElement('div'), t0 = performance.now();
+  fin.className = 'fin fin3';
+  fin.setAttribute('aria-hidden', 'true');
+  title.className = 'fin-title';
+  title.dataset.t = 'Checkmate';
+  title.style.top = '6%';
+  // The frame's padding changes at phone breakpoints, not just its width.
+  const fit = () => {
+    const width = frame.offsetWidth;
+    fin.style.inset = (D.board.clientWidth - width) / 2 + 'px';
+    fin.style.borderRadius = getComputedStyle(frame).borderTopLeftRadius;
+    title.style.fontSize = Math.round(width * .112) + 'px';
+    sharpen(v);
+  };
+  fit();
+  FIN.resize = new ResizeObserver(fit);
+  FIN.resize.observe(frame);
+>>>>>>> origin/feature/finish-3d
   fin.append(FIN3.canvas, title);
   v.draw(0);
   D.board.appendChild(fin);
@@ -5544,8 +5645,11 @@ function renderBoard(o) {
   endDrag(o.action);
   const s = cur();
   const t = st();
-  // a finisher shows one position from one side: another position or a flip ends it
-  if ((FIN.timer || FIN.el) && (FIN.key !== curKey() || FIN.orient !== ui.orient)) stopFinish();
+  // A finisher shows one position from one side. Reduced motion also ends a pending or running WebGL scene.
+  if ((FIN.timer || FIN.el) && (!motion() || FIN.key !== curKey() || FIN.orient !== ui.orient)) {
+    stopFinish();
+    if (!motion()) ui.orient = wantOrient();
+  }
   D.board.dataset.orient = ui.orient;
   for (let i = 0; i < 8; i++) {
     D.files.children[i].textContent = 'abcdefgh'.charAt(ui.orient === 'w' ? i : 7 - i);
@@ -6232,11 +6336,12 @@ function commit(a) {
 /* the board turns to the side to move once the action has played out, and after a checkmate's finisher */
 function scheduleFlip() {
   clearTimeout(ui.flipTimer);
+  if (FIN.timer) return; // endFinish turns it
   ui.flipTimer = setTimeout(() => {
     if (G.mode !== 'local' || ui.orient === wantOrient()) return;
     render({});
     if (ui.promo) placePromo(); // a picker opened meanwhile follows its square (focus stays where it is)
-  }, motion() ? Math.max(750, FIN.until - Date.now() + 50) : 0);
+  }, motion() ? 750 : 0);
 }
 function onSquare(sq) {
   if (ui.promo) { closePromo(); return; }
