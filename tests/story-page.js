@@ -173,6 +173,15 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
       if (o.url) check('…and it still waits for their next visit', await visible(await tab(ctx, 'after-invite'), '#story'));
       await ctx.close();
     }
+    // a friend who came by an invite link and played: it waits for a visit with no game under way
+    const start = E.newGame(), e4 = E.apply(start, E.legalActions(start).find((x) => x.t === 'move' && E.name(x.from) === 'e2' && E.name(x.to) === 'e4'));
+    const NEXT = 'if (location.protocol === "file:" && !localStorage.getItem("powerchess.story")) localStorage.setItem("powerchess.story", "next");';
+    for (const [n, history, want] of [['is still under way', [start, e4], false], ['is over', [start, e4, E.resign(e4, 'b')], true]]) {
+      const { ctx, page } = await open(browser, { tag: 'invited', newcomer: true, init: NEXT, save: { v: 2, mode: 'bot', settings: {}, history: history.map((x) => E.encode(x)) } });
+      check('an invited friend whose game ' + n + ': ' + (want ? 'the tutorial starts' : 'not yet'), (await visible(page, '#story')) === want, await msg(page));
+      check('…and it is marked so', (await page.evaluate(() => localStorage.getItem('powerchess.story'))) === (want ? '1' : 'next'));
+      await ctx.close();
+    }
   });
 
   await step('The ways in', async () => {

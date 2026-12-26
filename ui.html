@@ -4145,21 +4145,28 @@ function storyKeep() {
   return d;
 }
 /* the kept game has been started and isn't over: leaving the tutorial goes back to it */
-function keptGoing() {
-  const k = TL && TL.kept, h = k && Array.isArray(k.history) ? k.history : [];
+const keptGoing = () => !!TL && saveGoing(TL.kept);
+/* the same of any save (an online game from its code on, before any move too) */
+function saveGoing(k) {
+  const h = k && Array.isArray(k.history) ? k.history : [];
   const s = h.length ? safeDecode(h[h.length - 1]) : null;
   if (!s) return false;
-  try { return (k.mode === 'puzzle' ? h.length > 1 : s.ply > 0) && !E.status(s).over; } catch (x) { return false; }
+  try { return (k.mode === 'online' || (k.mode === 'puzzle' ? h.length > 1 : s.ply > 0)) && !E.status(s).over; } catch (x) { return false; }
 }
 /* The first time the game is played on this device, the tutorial starts by itself: nothing is saved here yet, and the page
-   wasn't opened by a friend's invite link, which leads to their game. `powerchess.story` marks that it has; where it can't be
-   kept, the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
+   wasn't opened by a friend's invite link, which leads to their game. `powerchess.story` marks that it has ('1'), or that a
+   friend's game came first ('next': it starts at the first visit after that with no game under way); where it can't be kept,
+   the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
    board.) */
 function storyFirst() {
-  const q = new URLSearchParams(location.search), L = window.localStorage;
-  if (q.has('join') || q.get('intro') === 'off' || L.getItem(KEY) !== null || L.getItem(STORY_KEY) !== null) return false;
-  L.setItem(STORY_KEY, '1');
-  return L.getItem(STORY_KEY) === '1';
+  const q = new URLSearchParams(location.search), L = window.localStorage, mark = L.getItem(STORY_KEY), old = readSaved('localStorage');
+  if (q.get('intro') === 'off') return false;
+  if (mark === 'next') {
+    if (q.has('join') || (old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)))) return false;
+  } else if (mark !== null || L.getItem(KEY) !== null) return false;
+  const now = q.has('join') ? 'next' : '1';
+  L.setItem(STORY_KEY, now);
+  return now === '1' && L.getItem(STORY_KEY) === '1';
 }
 function storyOpen(i) {
   const go = () => {
@@ -4170,7 +4177,8 @@ function storyOpen(i) {
     window.scrollTo(0, 0);
     storyAim(true);
   };
-  if (G.mode === 'online') replaceFromMenu(SD.btnLearn, go, 'Start the tutorial');
+  // Tutorial is one tap from the board: it asks for a game nobody has moved in yet too (a host waiting for a friend)
+  if (G.mode === 'online') replaceFromMenu(SD.btnLearn, go, 'Start the tutorial', !!ON.side && !st().over);
   else go();
 }
 function storyStart(i, kept, first) {
@@ -6327,8 +6335,8 @@ function askConfirm(title, text, okLabel, fn) {
 }
 /* Keep the current settings and history until the player accepts. Online setup needs its pane
    open again to show connection progress, the game code or a recoverable error. */
-function replaceFromMenu(button, start, label) {
-  if (!gameInProgress()) { start(); return; }
+function replaceFromMenu(button, start, label, ask) {
+  if (!ask && !gameInProgress()) { start(); return; }
   closeDialog();
   const online = G.mode === 'online';
   let warning = 'The current game and its move history will be lost.';
@@ -6805,7 +6813,8 @@ function start(data) {
     const hot = data && Array.isArray(data.history) && data.history.length;
     const own = !hot && readSaved('sessionStorage');
     if (!hot && !own) try { first = storyFirst(); } catch (x) { /* storage unavailable */ }
-    restore(hot ? data : own || readSaved('localStorage'));
+    const old = own || readSaved('localStorage');
+    restore(hot ? data : first && old ? { settings: old.settings } : old); // (the tutorial after a friend's game: not back into it)
     if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;

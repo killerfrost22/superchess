@@ -81,7 +81,7 @@ ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
   The player's theme choice, if any, is `powerchess.theme` (localStorage). Solved and generated puzzles are
   `powerchess.puzzles` (localStorage). While the tutorial is open, `powerchess.v1` keeps the game it was opened over
   (`story: {i, kept, first}`), and `settings.story` counts the parts seen; `powerchess.story` (localStorage) says that it has
-  started by itself once, on the first visit. A timed game saves its clocks in `powerchess.v1` (`clock: {w, b, at}`).
+  started by itself once, on the first visit (`1`), or that it still will, after a friend's game that an invite link led to (`next`). A timed game saves its clocks in `powerchess.v1` (`clock: {w, b, at}`).
   The desktop version marks that it has shown the opening titles in `powerchess.intro` (sessionStorage), so a reload skips them.
 - **Workers**: the bot, Hint, puzzles (`forcedWin`/`defence`) and Fresh puzzle (`makePuzzle`) each search in a Web Worker
   of their own, built from `PowerChess.toString()`, so none of them holds up another or touches the positions the bot's

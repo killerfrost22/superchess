@@ -571,7 +571,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   1), the first Revive (part 3) and the last Cannon (part 10), when every piece is back. Then a real match begins.
   - **First visit:** the tutorial starts by itself the first time the game is played on a device: nothing is saved there yet
     (`powerchess.v1`), and `powerchess.story` in localStorage doesn't say that it has started before. A friend's invite link
-    (`?join=`) leads to their game instead, and leaves it for the next visit. Where storage can't be used it would start at
+    (`?join=`) leads to their game instead, and leaves it for the first visit after that with no game under way
+    (`powerchess.story` is then `next`, else `1`). Where storage can't be used it would start at
     every visit, so it doesn't. In the desktop version it comes after the opening titles; the query `intro=off` (the app's
     `--no-intro`) opens on the board.
   - **Later:** **Tutorial** on the title's row (its brass edge goes once a part has been seen; an icon on short landscape
@@ -582,7 +583,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     hidden and, when stacked, so is the toolbar.
   - **Skip**, on the story card from the first moment, leaves it: the game that was on the board comes back, its clocks
     stopped meanwhile, or a new one starts against the bot. The button beside it plays the part again. An online game is
-    left first, after the usual question.
+    left first, after the usual question, which it asks from the moment the player has a seat, before any move too.
   - The parts, `STORY` in ui.html between `/*story:start*/` and `/*story:end*/`: 1 The two queens (a turn is one move or one
     power), 2 The spark (the power meter: what it is, what fills it, that it holds 10, that a power takes from it; a brass
     ring round the player's), 3 Reaching for her (Revive, and that its piece is random), 4 The second jump (Leap), 5 A quiet
