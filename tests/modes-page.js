@@ -147,7 +147,8 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
   await step('The mode dialog\'s game options: names, roles, keyboard, focus trap, shown for the bot and two players only', async () => {
     const { ctx, page } = await open(browser, { tag: 'dialog' });
     check('a fresh page plays a standard game: no options in its state', !(await states(page))[0].opt);
-    check('…and the header says just the bot', (await modeLabel(page)) === 'Medium bot', await modeLabel(page));
+    check('the board opens with a visible Play menu for the current opponent', !(await page.isVisible('#dlg-mode')) &&
+      (await page.innerText('#btn-mode')) === 'Play: Medium bot', await page.innerText('#btn-mode'));
     await page.click('#btn-mode');
     const snap = await page.locator('#dlg-mode').ariaSnapshot();
     check('a "Game options" group', /group "Game options"/.test(snap), snap);
@@ -216,7 +217,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     const set = (await saved(page)).settings;
     check('the settings remember them', set.surge === true && set.shuffle === true && set.clock === '5+3', set);
     check('the header sums them up', (await modeLabel(page)) === 'Medium bot · Surge · Shuffle · 5+3', await modeLabel(page));
-    check('…and its button still says what it does', (await page.getAttribute('#btn-mode', 'aria-label')) === 'Game mode: Medium bot · Surge · Shuffle · 5+3. Change');
+    check('the Play button names the full game and offers to change mode', (await page.getAttribute('#btn-mode', 'aria-label')) === 'Play: Medium bot · Surge · Shuffle · 5+3. Change game mode');
     await page.reload(); await page.waitForSelector('#sq-e2');
     await page.click('#btn-mode');
     check('after a reload the dialog shows them', await page.isChecked('#opt-surge') && await page.isChecked('#opt-shuffle') && await page.isChecked('#game-opts input[value="5+3"]'));
@@ -268,7 +269,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       await page.keyboard.press('Escape');
       await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
       const h = await page.evaluate(() => {
-        const l = document.getElementById('mode-label'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
+        const l = document.querySelector('#btn-mode .mode-name'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
         return { sw: document.documentElement.scrollWidth, cut: l.scrollWidth > l.clientWidth, ell: getComputedStyle(l).textOverflow, right: c.right, fs: parseFloat(getComputedStyle(document.querySelector('#panel-bottom .clock')).fontSize) };
       });
       check(theme + ': a timed game has no sideways scroll, its clock inside the screen and at least 13 px', h.sw <= 360 && h.right <= 360 && h.fs >= 13, h);
@@ -1030,11 +1031,18 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       check(w + 'x' + h + ': not while it shows the other side\'s power', (await txt(page, '#pp-name')) === 'Step' && !(await page.evaluate(() => document.getElementById('pp-clock').checkVisibility())));
       await ctx.close();
     }
-    // the panels keep the line where there is room for it
-    const { ctx, page } = await open(browser, { mode: 'local', states: [pos], tag: 'draft-clock-wide' });
-    check('wide: the panels show the picks, and the card has no note', JSON.stringify(await picksShown(page)) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) &&
-      !(await page.evaluate(() => document.getElementById('pc-drafts').checkVisibility())), await picksShown(page));
-    await ctx.close();
+    // wide screens: the board takes the height the panels leave, so up to 1100px tall the card says the other side's there too,
+    // and your panel with its clock stays on the first screen; the panels keep the line where there is room for it
+    for (const [w, h, inPanels] of [[1366, 768, false], [1920, 969, false], [1920, 1200, true]]) {
+      const { ctx, page } = await open(browser, { viewport: { width: w, height: h }, mode: 'local', states: [pos], tag: 'draft-clock-wide-' + h });
+      const r = await page.evaluate(() => { const c = document.querySelector('#panel-bottom .clock').getBoundingClientRect(), n = document.getElementById('pc-drafts');
+        return { panels: [...document.querySelectorAll('.panel .picks')].map((e) => e.checkVisibility() ? e.textContent : ''), note: n.checkVisibility() ? n.textContent : '',
+          clock: { top: Math.round(c.top), bottom: Math.round(c.bottom), vh: innerHeight } }; });
+      if (inPanels) check(w + 'x' + h + ': the panels show the picks, and the card has no note', JSON.stringify(r.panels) === JSON.stringify(Array(2).fill('Draft: ' + DRAFT_NAMES.join(', '))) && !r.note, r);
+      else check(w + 'x' + h + ': no picks line in the panels; the card says the other side\'s', r.panels.every((t) => !t) && r.note === 'Black drafted Sidestep, Step, Phase, Vault, Rampage and Blink.', r);
+      check(w + 'x' + h + ': your panel\'s clock is on the first screen', r.clock.bottom > r.clock.top && r.clock.bottom <= r.clock.vh, r.clock);
+      await ctx.close();
+    }
   });
 
   await step('A double click on "Pass to Black" leaves Black to pick, also where the whole panel fits on the screen', async () => {

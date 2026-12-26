@@ -64,7 +64,7 @@ html,body{height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background-color:var(--ground);background-image:radial-gradient(1200px 560px at 50% -300px,var(--glow),transparent 72%);background-repeat:no-repeat;color:var(--ink);font:400 17px/1.5 var(--sans);font-variant-numeric:lining-nums;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
-h1,h2,h3,p{margin:0}
+h1,h2,h3,h4,p{margin:0}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .sprites{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 .ic{width:20px;height:20px;flex:none}
@@ -85,9 +85,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .btn.power:hover:not(:disabled){background:linear-gradient(#8ff0f7,var(--pw-hi));border-color:light-dark(#0f98a6,#33c4d1)}
 .btn.power:disabled{background:var(--card-2);border-color:var(--line-2);color:var(--ink-2);box-shadow:none;opacity:1}
 .btn.icon{padding:0;width:44px}
-#btn-theme{flex:none;margin:-1px 0} /* on the title's row it must not make the row taller than the 42px crest */
+#btn-theme,#btn-guide{flex:none;margin:-1px 0} /* on the title's row they must not make the row taller than the 42px crest */
 .tb .chev{width:16px;height:16px;opacity:.7}
-#mode-label{overflow:hidden;text-overflow:ellipsis}
+.mode-name{overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- layout ---------- */
 /* stacked, the board gives up height so that the status line under your panel stays on the first screen too */
@@ -108,6 +108,12 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
   .status,.powers,.log{width:auto;justify-self:stretch}
   /* contain:size keeps the move list out of the grid's height: the log fills what the board column leaves and scrolls inside */
   .log{align-self:stretch;min-height:190px;overflow:hidden;contain:size}
+}
+/* short desktop windows: the log takes the height the board leaves it, at least its newest move, so that move stays on the first
+   screen; the Powers card leaves out its copy of your meter to make room */
+@media (min-width:960px) and (max-height:710px){
+  .log{min-height:104px}
+  .powers .bigmeter{display:none}
 }
 /* room for the theme button beside the full toolbar: the mode button drops its icon, as on phones */
 @media (min-width:960px) and (max-width:1039px){
@@ -143,10 +149,16 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 @keyframes dot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-4px);opacity:1}}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .caps{display:flex;align-items:center;height:22px;overflow:hidden;white-space:nowrap}
-.caps .grp{display:inline-flex;margin-right:8px}
-.caps svg{width:22px;height:22px;margin-right:-9px;flex:none}
-.caps .grp svg:last-child{margin-right:0}
-.caps .adv{font-size:14px;font-weight:700;color:var(--ink-2);margin-left:2px}
+/* each captured piece has a slot narrower than its picture, so pieces of a kind overlap. A row too long for the panel (late in
+   a game, on a phone) narrows its slots, to 2px at the least, rather than run over the last piece or the material lead.
+   --n: the pieces in the group */
+.caps .grp{display:flex;min-width:calc(var(--n) * 2px)}
+.caps .grp:nth-last-child(1 of .grp){min-width:calc(var(--n) * 2px + 20px)}
+.caps .grp i{position:relative;width:13px;min-width:2px;height:22px}
+.caps .grp i:last-child{width:30px}
+.caps .grp:nth-last-child(1 of .grp) i:last-child{min-width:22px}
+.caps svg{position:absolute;left:0;top:0;width:22px;height:22px}
+.caps .adv{flex:none;font-size:14px;font-weight:700;color:var(--ink-2);margin-left:2px}
 .caps .none{font-size:14px;color:var(--ink-2);margin-right:8px}
 /* Three-check (MODES.md J): the checks a side has given, three small crosses (the sign of check), bold in the check red
    once given, thin and faint before: told apart by shape as well as colour */
@@ -203,6 +215,9 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;transition:transform .18s cubic-bezier(.3,.7,.3,1),opacity .22s ease;will-change:transform}
 .pieces.instant .pc{transition:none}
 .pc.moving{z-index:2}
+.pc.dragging{z-index:3;transition:none}
+.pieces:has(.dragging){z-index:4}
+.pieces:has(.dragging) + .hit .sq{cursor:grabbing}
 .pc.slow{transition-duration:.28s,.22s}
 .pc.gone{opacity:0}
 .pc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -319,6 +334,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .st-text{flex:1;display:flex;flex-direction:column;line-height:1.25;gap:2px}
 .st-msg{font-weight:700;font-size:18px}
 .st-sub{font-size:15px;color:var(--ink-2)}
+.st-draw{font-size:14px;font-weight:700;color:var(--warn)}
+.st-draw:empty{display:none}
 .status.over{border-color:var(--brass);background:linear-gradient(180deg,light-dark(#fff6e3,#2b1b12),var(--card))}
 .status.check .st-msg{color:var(--check-ink)}
 .status .flash{color:var(--warn)}
@@ -376,7 +393,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .guide{background:var(--ground-2);border-top:1px solid var(--line);margin-top:26px;padding:48px clamp(14px,3vw,32px) 60px}
 .guide-in{max-width:1240px;margin:0 auto}
 .guide-head{display:grid;gap:10px;max-width:780px;margin-bottom:28px}
-.guide-head h2{font:700 clamp(28px,3.4vw,40px)/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0}
+.guide-head h2{font:700 clamp(28px,3.4vw,40px)/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0;scroll-margin-top:16px}
 .guide-head p{font-size:18px;color:var(--ink-2)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
 .pcard{display:flex;gap:18px;align-items:flex-start;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 40px -30px var(--shadow)}
@@ -392,7 +409,11 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pcard p+p{margin-top:8px}
 .pcard:focus{outline:3px solid var(--focus);outline-offset:2px}
 .rule-back{min-height:44px;padding:0;border:0;background:transparent;color:var(--crimson-ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:16px}
+/* two cards to a row at most; the eight modes take a row of their own, their list in columns, so the short cards above aren't
+   stretched to their height */
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(380px,50% - 8px)),1fr));gap:16px;margin-top:16px}
+#ex-modes{grid-column:1 / -1}
+#ex-modes ul{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px 34px}
 .ex{padding:22px}
 .ex h3{font:700 22px/1.2 var(--serif);color:var(--crimson-ink);margin-bottom:12px;letter-spacing:0}
 .ex ul{margin:12px 0 0;padding-left:1.15em;display:grid;gap:8px}
@@ -403,7 +424,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .ex-kings{display:flex;gap:6px;align-items:center}
 .ex-kings svg{width:54px;height:54px}
 /* ebony sprites on a dark card (dark theme only): a warm rim so they do not sink into the ground; static, never animated */
-.panel[data-side=w] .caps svg,.ex-kings svg:last-child{filter:drop-shadow(0 0 1px var(--ebony-halo)) drop-shadow(0 0 2.5px var(--ebony-halo))}
+:is(.caps,.st-ic,.plist,.ex-kings) svg:has(use[href^="#p-b"]){filter:drop-shadow(0 0 1px var(--ebony-halo)) drop-shadow(0 0 2.5px var(--ebony-halo))}
 .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 18px;padding:22px clamp(14px,3vw,32px) 30px;text-align:center;color:var(--ink-2);font-size:15px;background:var(--ground-2)}
 
 /* ---------- opening titles (SPEC §3): over the whole page from its first paint, dark in either theme ---------- */
@@ -529,6 +550,12 @@ fieldset.seg .sw-d{margin-top:6px}
 /* each side's drafted powers, in its panel */
 .picks{font-size:14px;line-height:1.25;color:var(--pw-ink);white-space:normal}
 .pc-drafts{display:none;margin:10px 2px 0;font-size:14px;line-height:1.3;color:var(--pw-ink)}
+/* on wide screens the board takes the height the panels leave, so a line of picks in each would push yours off the screen: the
+   Powers card says the other side's instead, as on phones (its list shows the player's own), unless there is height to spare */
+@media (min-width:960px) and (max-height:1100px){
+  .picks{display:none}
+  .pc-drafts{display:block}
+}
 .field{display:grid;gap:6px}
 .field>span{font-weight:700;font-size:15px;color:var(--ink-2)}
 .field input{min-height:46px;width:100%;border-radius:12px;border:1px solid var(--line-2);background:var(--card);padding:0 14px;font-size:17px}
@@ -635,6 +662,18 @@ fieldset.seg .sw-d{margin-top:6px}
 }
 
 /* ---------- narrow ---------- */
+/* Keep help and theme on the title row even when the toolbar needs a row of its own. */
+@media (max-width:519px), (min-width:960px) and (max-width:1199px), (orientation:landscape) and (max-height:540px){
+  #btn-guide{padding:0;width:44px}
+  #btn-guide span{display:none}
+}
+@media (min-width:960px) and (max-width:1279px) and (min-height:541px){
+  .tools .tb{padding-inline:8px}
+}
+@media (max-width:419px){
+  .crest{display:none}
+  .brand h1{font-size:min(32px,calc(15vw - 22px))}
+}
 @media (max-width:959px){
   /* the theme button shares the title's row; the game controls get a row of their own */
   claude-header{column-gap:10px}
@@ -643,8 +682,11 @@ fieldset.seg .sw-d{margin-top:6px}
 @media (max-width:700px), (orientation:landscape) and (max-height:540px){
   .tb .lbl{display:none}
   .tb{padding:0;width:44px;flex:none}
-  .tb.mode{width:auto;flex:1 1 auto;padding:0 12px;justify-content:space-between}
+  .tb.mode{width:auto;flex:1 1 auto;padding:0 6px;gap:2px;justify-content:space-between}
   .tb.mode .mode-ic{display:none}
+}
+@media (max-width:399px), (orientation:landscape) and (max-height:540px) and (max-width:700px){
+  .tb.mode{font-size:14px}
 }
 @media (max-width:959px), (orientation:landscape) and (max-height:540px){
   /* The action and its reason share the first row, then the piece and its Rule button, then the longer rule. */
@@ -742,9 +784,10 @@ fieldset.seg .sw-d{margin-top:6px}
 }
 /* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
-  claude-header{flex-wrap:nowrap;gap:10px;padding:4px 10px}
+  claude-header{flex-wrap:nowrap;gap:6px;padding:4px 10px}
   .brand,.tools{flex-basis:auto}
   .crest{display:none}
+  .brand h1{font-size:clamp(18px,calc(12vw - 52px),32px)}
   .play,.play.pick{--bw:min(calc(100svh - 65px),calc(100% - 296px));grid-template-columns:var(--bw) repeat(2,minmax(0,240px));grid-template-rows:auto;grid-template-areas:"board top bottom" "board status status" "board card card" "board log log";justify-content:center;align-items:start;gap:6px 10px;padding:6px 8px}
   .board-col{display:contents}
   .frame{grid-area:board;position:sticky;top:6px;--fp:14px;border-radius:14px}
@@ -859,6 +902,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <symbol id="i-flip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4M4 7.5 7.5 4 11 7.5"/><path d="M16.5 4v16M13 16.5l3.5 3.5 3.5-3.5"/></g></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V3.5"/><path d="M5.5 4.5h12l-2.6 4.3 2.6 4.3h-12"/></g></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17v.1"/></g></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 2v3M14.5 2v3M9.5 19v3M14.5 19v3M2 9.5h3M2 14.5h3M19 9.5h3M19 14.5h3"/><path d="M12.8 8.4 9.8 12.6h3l-1.6 3"/></g></symbol>
@@ -904,7 +948,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <button class="it-skip" id="intro-skip" type="button">Skip</button>
 </div>
 
-<claude-header>
+<claude-header role="banner">
   <div class="brand">
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
     <h1>Power Chess</h1>
@@ -913,7 +957,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
-    <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span id="mode-label">Medium bot</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span class="mode-name">Play: <span id="mode-label">Medium bot</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="btn tb" id="btn-flip" type="button" title="Flip board" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg><span class="lbl">Flip</span></button>
     <button class="btn tb" id="btn-undo" type="button" title="Undo" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg><span class="lbl">Undo</span></button>
     <button class="btn tb" id="btn-resign" type="button" title="Resign" aria-label="Resign"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flag"/></svg><span class="lbl">Resign</span></button>
@@ -979,7 +1023,10 @@ fieldset.seg .sw-d{margin-top:6px}
 
     <div class="status" id="status" role="status" aria-live="polite">
       <span class="st-ic" aria-hidden="true"><svg viewBox="0 0 100 100"><use id="st-use" href="#p-wK"/></svg></span>
-      <span class="st-text"><span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span></span>
+      <span class="st-text">
+        <span class="st-msg" id="st-msg">Your move</span><span class="st-sub" id="st-sub"></span>
+        <span class="st-draw" id="st-draw" title="A capture, pawn move, Convert or Revive resets the count."></span>
+      </span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
       <button class="btn" id="sy-next" type="button" hidden>Continue</button>
@@ -1033,7 +1080,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <section class="guide" id="guide" aria-labelledby="guide-h">
     <div class="guide-in">
       <div class="guide-head">
-        <h2 id="guide-h">How the powers work</h2>
+        <h2 id="guide-h" tabindex="-1">How the powers work</h2>
         <p>It is normal chess with one twist: every piece type has a power. On your turn you take exactly one action, either a normal move or one power your meter can pay for.</p>
         <button class="btn" id="btn-learn-guide" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg>Play the tutorial</button>
       </div>
@@ -1064,7 +1111,7 @@ fieldset.seg .sw-d{margin-top:6px}
         </article>
         <article class="card ex" id="ex-modes">
           <h3>Game modes</h3>
-          <p class="ex-lead">Turn these on under Game options when you start a game against the bot or on one device. They combine freely.</p>
+          <p class="ex-lead">Turn these on under Game options when you start a game against the bot, on one device or online. They combine freely.</p>
           <ul id="ex-modes-list">
             <li><b>Power Surge:</b> each normal move earns 2 power instead of 1, and both sides start with 3. A capture still gives 1 more; a power still earns none.</li>
             <li><b>Shuffle start:</b> the back-rank pieces start in a random order, with the bishops on opposite colours and Black mirroring White. There is no castling; the king's power still works.</li>
@@ -3510,6 +3557,10 @@ const PIECES = 'PNBRQK';
 const powerOf = (s, side, P) => E.powersOf(s, side)[P];
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const motion = () => !(mq && mq.matches);
+/* where there is likely no keyboard, the page names no key: a touchscreen, or the desktop version (on a Steam Deck the player
+   holds a controller) */
+const touchMq = window.matchMedia ? window.matchMedia('(hover: none) and (pointer: coarse)') : null;
+const noKeys = () => DESKTOP || !!(touchMq && touchMq.matches);
 const $ = (id) => document.getElementById(id);
 const other = (c) => (c === 'w' ? 'b' : 'w');
 const colorOf = (p) => (!p || p === '.' ? '' : p === p.toUpperCase() ? 'w' : 'b');
@@ -3536,9 +3587,9 @@ const atomicGame = (s) => !!(s && s.opt && s.opt.atomic);
 
 const D = {};
 ['play', 'board', 'bg', 'hill', 'hit', 'pieces', 'fx', 'files', 'ranks', 'promo', 'promo-row', 'promo-card', 'panel-top', 'panel-bottom',
-  'status', 'st-msg', 'st-sub', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
+  'status', 'st-msg', 'st-sub', 'st-draw', 'st-use', 'btn-again', 'btn-new', 'btn-mode', 'btn-flip', 'btn-undo', 'btn-resign', 'mode-label', 'mode-ic', 'btn-theme', 'theme-ic',
   'powers-meta', 'pc-idle', 'pc-hint', 'pc-lbl', 'pc-segs', 'pc-pv', 'pc-list', 'pc-drafts', 'pc-piece', 'pp-use', 'pp-kicker', 'pp-name', 'pp-pips', 'pp-have', 'pp-clock', 'pp-text',
-  'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs',
+  'btn-use', 'btn-use-lbl', 'btn-cancel', 'pp-rule', 'pp-why', 'moves', 'log-empty', 'log-meta', 'pgrid', 'ex-segs', 'btn-guide',
   'dlg-mode', 'dm-close', 'dm-quit', 'dm-quit-row', 'mo-bot', 'mo-local', 'mo-online', 'pane-bot', 'pane-local', 'pane-online', 'start-bot', 'start-local', 'opt-flip',
   'on-unavail', 'on-form', 'opt-name', 'on-create', 'opt-code', 'on-join', 'on-wait', 'on-err', 'on-live', 'on-code', 'on-msg', 'on-sub', 'on-leave', 'on-done',
   'online-hint', 'on-help', 'on-conn', 'on-room', 'on-room-err', 'on-db', 'on-db-err', 'on-share', 'on-copy', 'on-copied',
@@ -3919,7 +3970,7 @@ function showRule(e) {
   closePromo(true);
   const card = $(e.currentTarget.getAttribute('aria-controls'));
   card.focus({ preventScroll: true });
-  card.scrollIntoView({ block: 'center' });
+  card.scrollIntoView({ block: e.currentTarget === D.btnGuide ? 'start' : 'center' });
 }
 function backToBoard() {
   focusSquare(ui.focus);
@@ -3994,10 +4045,16 @@ const BLAST = { ms: 160 };
 const CONVERT = { ms: 560, hold: 0.36 };
 /* Checkmate finisher timing (ms from its start, SPEC §3): the board tips back and the pieces stand up (in); the pieces giving
    check wind up (wind) and strike (hit); the king reels, falls (fall) and lands (land); "Checkmate" slams in (title); the
-   board settles flat again (out) and the finisher ends (ms). It starts a beat after the mating action's own effect (wait). */
-const FINISH = { in: 650, wind: 900, hit: 1050, fall: 1300, land: 1650, title: 1500, out: 2750, ms: 3500, beat: 150,
-  wait: { move: 200, charge: 300, leap: 580, pierce: PIERCE.ms, cannon: 600, convert: CONVERT.ms, revive: CONVERT.ms, sidestep: 200, step: 200,
-    phase: 300, vault: 480, rampage: 480, blink: 520 } };
+   board settles flat again (out) and the finisher ends (ms). It starts a beat after the mating action's own effect (fxMs). */
+const FINISH = { in: 650, wind: 900, hit: 1050, fall: 1300, land: 1650, title: 1500, out: 2750, ms: 3500, beat: 150 };
+/* How long each action takes to play out on the board (ms), and an Atomic capture with its blast: the finisher and a reply
+   come after it. Nothing plays without motion. */
+const FX_MS = { move: 200, charge: 300, leap: 580, pierce: PIERCE.ms, cannon: 600, convert: CONVERT.ms, revive: CONVERT.ms, sidestep: 200, step: 200,
+  phase: 300, vault: 480, rampage: 480, blink: 520 };
+const fxMs = (s, a) => (!a || !motion() ? 0 : a.t === 'move' && a.cap && atomicGame(s) ? 800 : FX_MS[a.t] || 0);
+/* How much longer (ms) the bot or a puzzle's defender, thinking since t0, holds its reply to the position on the board: 350 ms
+   in all, and until the action it answers has played out */
+const replyWait = (t0) => Math.max(0, Math.max(350, fxMs(cur(), cur().last)) - (performance.now() - t0));
 /* the finisher on the board: the timer that starts or ends it, its overlay, the position and orientation it shows, and when it
    ends (Date.now()) */
 const FIN = { timer: 0, el: null, key: '', orient: '', until: 0 };
@@ -4265,7 +4322,7 @@ function stopFinish() {
 function finish(a) {
   if (!motion() || st().reason !== 'checkmate') return;
   const s = cur(), m = mateOf(s);
-  const wait = (a.t === 'move' && a.cap && atomicGame(s) ? 800 : FINISH.wait[a.t]) + FINISH.beat;
+  const wait = fxMs(s, a) + FINISH.beat;
   FIN.key = curKey(); FIN.orient = ui.orient; FIN.until = Date.now() + wait + FINISH.ms;
   FIN.timer = setTimeout(() => {
     FIN.el = finisher(s, a, m);
@@ -4470,6 +4527,7 @@ function setAim(sq) {
   }
 }
 function renderBoard(o) {
+  endDrag(o.action);
   const s = cur();
   const t = st();
   // a finisher shows one position from one side: another position or a flip ends it
@@ -4556,7 +4614,8 @@ function capsHtml(el, side, s) {
     const g = document.createElement('span'); g.className = 'grp';
     g.setAttribute('role', 'img');
     g.setAttribute('aria-label', 'Captured ' + (counts[P] === 1 ? 'one' : counts[P]) + ' ' + CNAME[foe].toLowerCase() + ' ' + PNAME[P] + (counts[P] === 1 ? '' : 's'));
-    for (let i = 0; i < counts[P]; i++) g.appendChild(svgUse(sprite(foe, P)));
+    g.style.setProperty('--n', counts[P]);
+    for (let i = 0; i < counts[P]; i++) { const slot = document.createElement('i'); slot.appendChild(svgUse(sprite(foe, P))); g.appendChild(slot); }
     el.appendChild(g);
   }
   if (!any) { const n = document.createElement('span'); n.className = 'none'; n.textContent = 'No captures yet'; el.appendChild(n); }
@@ -4605,8 +4664,8 @@ function fillPanel(R, P, side, s) {
 /* the draft powers a side took in a drafted game (opt.pw), by name */
 const draftNames = (s, side) => PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
 const andList = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
-/* a drafted game: the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see (on phones the
-   Powers card says them instead: renderCard) */
+/* a drafted game: the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see (where the panels
+   have no room for the line, on phones and most desktop windows, the Powers card says the other side's instead: renderCard) */
 function fillPicks(el, side, s) {
   const pw = s.opt && s.opt.pw;
   el.hidden = !pw;
@@ -4827,7 +4886,9 @@ function renderStatus() {
   if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
-  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
+  // The engine counts half-moves: one turn by either player takes one off the warning.
+  const left = !i.over && G.mode !== 'puzzle' && cur().half >= 80 ? 100 - cur().half : 0;
+  const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, left, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
   if (key === stShown) return;
   stShown = key;
   D.status.classList.toggle('over', i.over);
@@ -4840,6 +4901,7 @@ function renderStatus() {
   } else D.stMsg.textContent = fl || i.msg;
   D.stMsg.classList.toggle('flash', !!fl);
   D.stSub.textContent = i.sub;
+  setText(D.stDraw, left ? '50-move draw in ' + left + (left === 1 ? ' turn' : ' turns') : '');
   const showAgain = i.over && G.mode !== 'puzzle' && (G.mode !== 'online' || !!ON.side);
   D.btnAgain.hidden = !showAgain;
   D.btnAgain.textContent = G.mode === 'online' ? 'Rematch' : 'Play again';
@@ -4903,7 +4965,7 @@ function renderCard() {
       li.firstElementChild.setAttribute('aria-description', ready ? 'Ready to use. Read rule.' : 'Read rule.');
       li.querySelector('use').setAttribute('href', sprite(me, POWT[power].piece));
     }
-    // a drafted game: the other side's draft powers, which the panels have no room to show on phones (CSS)
+    // a drafted game: the other side's draft powers, where the panels have no room to show them (CSS)
     const foe = other(me), theirs = s.opt && s.opt.pw ? draftNames(s, foe) : null;
     D.pcDrafts.hidden = !theirs;
     if (theirs) setText(D.pcDrafts, sideName(foe) + (theirs.length ? ' drafted ' + andList(theirs) : ' kept the standard powers') + '.');
@@ -5011,6 +5073,21 @@ function oppMoveText(oppSide) {
   if (n < 1 || !cur().last || cur().end || S[n - 1].turn !== oppSide) return '';
   return moveText(n);
 }
+/* The newest move stays in view when the list's height changes (a selected piece's card is taller than the idle one), unless
+   the player has scrolled up. A list that scrolls takes the keyboard's focus, so its earlier moves can be reached. */
+let logAtEnd = true, logTop = 0;
+function fitLog() {
+  const ol = D.moves;
+  if (ol.scrollHeight > ol.clientHeight) ol.tabIndex = 0; else ol.removeAttribute('tabindex');
+  if (logAtEnd) ol.scrollTop = ol.scrollHeight;
+  logTop = ol.scrollTop;
+}
+/* only a scroll upwards leaves the end: a list that has just shrunk is short of it too, until fitLog follows */
+function logScrolled() {
+  const ol = D.moves;
+  logAtEnd = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 4 || (logAtEnd && ol.scrollTop >= logTop);
+  logTop = ol.scrollTop;
+}
 function renderLog() {
   const key = G.history.length + '|' + curKey();
   if (key === logKey) return;
@@ -5052,7 +5129,8 @@ function renderLog() {
   D.logEmpty.textContent = G.mode === 'online' && S[0] && S[0].ply > 0 ? 'Earlier moves aren\'t shown here.'
     : S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
   D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
-  ol.scrollTop = ol.scrollHeight;
+  logAtEnd = true;
+  fitLog();
 }
 /* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H) */
 function optSummary(opt) {
@@ -5672,7 +5750,6 @@ function maybeBot() {
   const opts = Object.assign({}, PRESETS[G.settings.diff] || PRESETS.medium);
   think(botMind, curKey(), opts).then((r) => {
     if (job !== ui.job) return;
-    const wait = Math.max(0, 350 - (performance.now() - t0));
     setTimeout(() => {
       if (job !== ui.job) return;
       ui.thinking = false;
@@ -5682,7 +5759,7 @@ function maybeBot() {
       if (!legal.length || st().over) { render({ keepOrient: true }); return; }
       const act = (r && legal.find((x) => sameAction(x, r.a))) || legal[0];
       commit(act);
-    }, wait);
+    }, replyWait(t0));
   });
 }
 function cancelBot() {
@@ -6083,7 +6160,7 @@ function puzzleTurn() {
       try { legal = E.legalActions(cur()); } catch (x) { legal = []; }
       if (!legal.length || st().over) { render({ keepOrient: true }); return; }
       commit((a && legal.find((x) => sameAction(x, a))) || legal[0]);
-    }, Math.max(0, 350 - (performance.now() - t0)));
+    }, replyWait(t0));
   });
 }
 function pzSolved() {
@@ -6886,10 +6963,16 @@ function keepSeat() {
   const o = ON.side ? optsOf(cur()) : was && was.o;
   // whether the code's games are drafted, once this seat knows it
   const draft = ON.side ? (ON.draftKnown ? ON.draft : undefined) : was && was.draft;
-  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && was.draft === draft) return;
+  // the game this host resigned while it waited for a friend: coming back, it takes that game from the friend on its own word
+  // (awayGame), never on the friend's
+  const e = cur().end;
+  const res = ON.role === 'host' && ON.side && !ON.opp ? (e && e.reason === 'resign' && e.result === (ON.side === 'w' ? '0-1' : '1-0') ? ON.g : undefined)
+    : was && was.key === ON.key ? was.res : undefined;
+  if (was && was.key === ON.key && was.role === ON.role && was.opp === ON.opp && !was.left && JSON.stringify(was.o) === JSON.stringify(o) && was.draft === draft &&
+    was.res === res) return;
   // another seat of this game, still held (by a tab, or by a tab that died: its Join takes it back): never lost to this one
   if (was && was.key !== ON.key && !was.left) return;
-  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, t: Date.now() };
+  r[ON.code] = { role: ON.role, key: ON.key, priv: ON.priv, opp: ON.opp, o, draft, res, t: Date.now() };
   putRing(r);
 }
 function leaveSeat() {
@@ -7592,7 +7675,7 @@ function takeCandidate(c, via) {
   const draftWas = ON.pre && ON.g;
   // a fresh seat: a new guest, or a host coming back to a game it never saw a friend in (its own first action, if any)
   const freshSeat = seating && !twin && (away || !ON.opp);
-  const clock = timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !fresh(c, k),
+  const clock = timed ? clocksFrom(c, sNew, { both: twin || (seating && !freshSeat), seated: freshSeat, ownActed: away && !!sNew.last && !fresh(c, k),
     newGame: rematchSeen, claim, replaced: !!cross || !!gave }) : null;
   let lost = ''; // this page's last update, if one of theirs that crossed it, or the other tab's, replaces it
   if ((same || gave || base) && S.length > 1) {
@@ -7672,18 +7755,23 @@ function notePicks(c, twin) {
 function joinedAway(c) { return ON.role === 'host' && !ON.side && !ON.opp && c.role === 'guest' && c.opp === ON.key; }
 /* could the guest (`side`) have reached k while the host was away? At most the host's own first action from before (in any
    game it plays White in: a waiting host can press New game too, and the guest can rematch), then an action and a
-   resignation of the guest's. */
+   resignation of the guest's. A waiting host can resign too, with or without that action, and the guest then found a
+   finished game: that only if this browser's ring says this host resigned that game (keepSeat), since on the guest's word a
+   stranger could end any game whose host was away. */
 function awayGame(c, k) {
-  const side = c.side, g = c.g, s = c.s;
+  const side = c.side, g = c.g, s = c.s, me = other(side);
   if (g < 1) return false;
   if (fresh(c, k)) return true; // the host hadn't acted
   let g0;
   try { g0 = startOf(g, side); } catch (x) { return false; }
-  if (c.pre || g0.turn === side || s < 1) return false;
+  if (c.pre || s < 1) return false;
+  const mine = seatRing()[ON.code], resigned = !!mine && mine.key === ON.key && mine.res === g;
   try {
+    if (resigned && s === 1 && E.encode(E.resign(g0, me)) === k) return true;
+    if (g0.turn === side) return false;
     for (const a of E.legalActions(g0)) {
       const r = E.apply(g0, a);
-      if (s === 1 ? E.encode(r) === k : follows(r, k, side, s - 1)) return true;
+      if (s === 1 ? E.encode(r) === k : follows(r, k, side, s - 1) || (resigned && s === 2 && E.encode(E.resign(r, me)) === k)) return true;
     }
   } catch (x) { /* a state the engine can't take: not this game */ }
   return false;
@@ -8685,12 +8773,23 @@ function toggleTheme() {
 }
 
 /* ================= events ================= */
+let drag = null;
+function endDrag(action) {
+  const d = drag;
+  drag = null;
+  if (!d || !d.piece) return;
+  d.piece.classList.remove('dragging');
+  // syncPieces slides a normal move from the drop point. Powers play their own effects from the original square.
+  if (!action || action.t !== 'move' || action.from !== d.sq) d.piece.style.transform = T(d.sq);
+}
 function bindEvents() {
+  D.moves.addEventListener('scroll', logScrolled);
+  new ResizeObserver(fitLog).observe(D.moves);
   /* Drag with a mouse or pen: pressing on your piece picks it up (its targets show); releasing over a target, at least
      8px from where it was pressed, plays it. A release closer than that is a click, which then has nothing left to do:
      selecting may move the board (short landscape screens), and a click must never play a move. Touch keeps tap-tap,
      so a finger on the board still scrolls the page. */
-  let drag = null, pressed = -1;
+  let pressed = -1;
   D.hit.addEventListener('click', (e) => {
     const b = e.target.closest('.sq');
     const done = pressed >= 0 && e.detail > 0; // the press already selected; a keyboard click (detail 0) always counts
@@ -8698,33 +8797,48 @@ function bindEvents() {
     if (b && !done) onSquare(Number(b.dataset.sq));
   });
   D.hit.addEventListener('pointerdown', (e) => {
-    drag = null; pressed = -1;
+    endDrag(); pressed = -1;
     const b = e.target.closest('.sq');
     if (e.pointerType === 'touch' || e.button !== 0 || !b || ui.promo || !canAct() || storyShows()) return;
     const sq = Number(b.dataset.sq), s = cur(), p = s.b[sq];
     if (p === '.' || colorOf(p) !== s.turn || (ui.tgt ? ui.tgMap : moveMap).has(sq)) return;
-    drag = { sq, x: e.clientX, y: e.clientY };
-    if (ui.sel === sq) return;
-    pressed = sq;
-    ui.tgt = null; ui.sel = ui.focus = sq;
-    render({ keepOrient: true });
+    if (ui.sel !== sq) {
+      pressed = sq;
+      ui.tgt = null; ui.sel = ui.focus = sq;
+      render({ keepOrient: true });
+    }
+    drag = { sq, id: e.pointerId, x: e.clientX, y: e.clientY };
   });
-  D.hit.addEventListener('pointerup', (e) => {
+  window.addEventListener('pointermove', (e) => {
     const d = drag;
-    drag = null;
-    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
-    // where the pointer is now: a pen on a touchscreen keeps sending its events to the square it pressed
-    const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('#hit .sq');
-    if (!b) return;
-    const to = Number(b.dataset.sq);
-    if (to === d.sq) { pressed = to; return; } // back on its own square: not a click, so the piece stays selected
-    pressed = -1;
-    if (ui.sel === d.sq && canAct() && (ui.tgt ? ui.tgMap : moveMap).has(to)) onSquare(to);
+    if (!d || d.id !== e.pointerId) return;
+    if (!(e.buttons & 1)) { endDrag(); return; }
+    if (!d.piece) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      // Measure once, after selection has laid the board out. Move the sprite, never the button under the pointer.
+      const r = D.pieces.getBoundingClientRect();
+      d.left = r.left + r.width / 16; d.top = r.top + r.height / 16;
+      d.piece = pieceEls.get(d.sq);
+      d.piece.classList.add('dragging');
+      pressed = d.sq;
+    }
+    d.piece.style.transform = 'translate(' + (e.clientX - d.left) + 'px,' + (e.clientY - d.top) + 'px)';
   });
-  // a drag let go off the board, or taken over by the browser (scrolling), is over
-  const dropDrag = () => { drag = null; };
-  window.addEventListener('pointerup', dropDrag);
-  window.addEventListener('pointercancel', dropDrag);
+  window.addEventListener('pointerup', (e) => {
+    const d = drag;
+    if (!d || d.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 8) {
+      pressed = d.sq; // ignore the click a pen can send to the original square after the drop
+      const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('#hit .sq');
+      if (b && ui.sel === d.sq && canAct()) {
+        const to = Number(b.dataset.sq);
+        if ((ui.tgt ? ui.tgMap : moveMap).has(to)) onSquare(to);
+      }
+    }
+    endDrag();
+  });
+  window.addEventListener('pointercancel', (e) => { if (drag && drag.id === e.pointerId) endDrag(); });
+  for (const type of ['blur', 'resize', 'scroll']) window.addEventListener(type, () => endDrag());
   D.hit.addEventListener('keydown', (e) => {
     const b = e.target.closest('.sq');
     if (!b) return;
@@ -8792,6 +8906,7 @@ function bindEvents() {
   D.btnUse.addEventListener('click', startTargeting);
   D.btnCancel.addEventListener('click', cancelTargeting);
   D.ppRule.addEventListener('click', showRule);
+  D.btnGuide.addEventListener('click', showRule);
   D.btnHint.addEventListener('click', () => {
     closePromo(true);
     if (!ui.tip) askHint();
