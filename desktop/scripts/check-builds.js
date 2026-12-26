@@ -46,13 +46,13 @@ function cpus(file) {
 function checkAsar(archive) {
   const files = new Set(asar.listPackage(archive).map((f) => f.replace(/\\/g, '/')));
   const css = '/app/fonts/fonts.css';
-  const fonts = files.has(css) ? [...asar.extractFile(archive, css.slice(1)).toString().matchAll(/url\(([^)]+)\)/g)].map((m) => '/app/fonts/' + m[1]) : [];
+  // listPackage paths above are normalized for comparison. extractFile walks directories using the host's path separator.
+  const fonts = files.has(css) ? [...asar.extractFile(archive, path.normalize(css.slice(1))).toString().matchAll(/url\(([^)]+)\)/g)].map((m) => '/app/fonts/' + m[1]) : [];
   const missing = ['/main.js', '/preload.js', '/steam/client.js', '/steam/achievements.js', '/steam/steam.json', '/node_modules/@pipelab/steamworks.js/index.js',
     '/app/index.html', '/app/engine.js', '/app/icon.png', css, ...fonts].filter((f) => !files.has(f));
   check('app.asar holds the game and all ' + fonts.length + ' font files', missing.length === 0 && fonts.length > 0, missing);
-  // Electron names the player's data folder after this; STEAM.md's Steam Cloud paths depend on it
   const name = JSON.parse(asar.extractFile(archive, 'package.json')).productName;
-  check('its data folder will be called "' + NAME + '"', name === NAME, String(name));
+  check('the packaged application is called "' + NAME + '"', name === NAME, String(name));
 }
 
 // Programs can't be loaded from inside app.asar, so the Steam libraries lie next to it.
