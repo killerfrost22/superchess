@@ -7411,7 +7411,6 @@ function filmWar(s, b, done) {
     [[W[i], 1], [B[i], -1]].forEach(([q, d], j) => {
       if (q === undefined) return;
       const o = film.els.get(q), p = cellOf(q), m = [mid[0] + d * .42, mid[1] + d * .2], fall = t + j * 210;
-      const n = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1;
       todo.push([o, [[t - 620, p, 'in'], [t, m, 'out'], [fall + 260, [m[0] + d * .4, m[1]]]]]);
       todo.push([o.tip, [[t - 620, pose(0), 'out'], [t - 420, pose(.2, -6 * d), 'in'], [t, pose(0, 8 * -d), 'out'], [fall, pose(.06, 0), 'in'], [fall + 330, pose(0, 86 * d), 'lin'], [fall + 620, pose(0, 86 * d), 'in'], [fall + 960, pose(0, 86 * d, 0)]]]);
       todo.push([o.dark, [[fall + 500, { opacity: 1 }], [fall + 960, { opacity: 0 }]]]);
