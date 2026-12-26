@@ -819,5 +819,19 @@ test('Draft powers belong to the side that drafted them; the other side keeps th
   assert.deepStrictEqual(types(b2), ['blink', 'move', 'sidestep', 'step']);
 });
 
+test('proveMs: a forced win is claimed only if it holds whichever captured piece a Revive brings back', () => {
+  // Qa8xc8+ mates at once unless Black's king can Revive onto d8: a knight there only delays the mate, a rook holds
+  const at = (b, caps) => Object.assign(api.newGame(), { b: 'R.B.KB.RP...PN.P.PP.......p..Pp.pp..N.........q...p.ppp.Q.b.kb.r', cs: '', ply: 26, pw: { w: 1, b }, caps: { w: caps, b: 'PP' } });
+  const claim = (st, o) => { const a = api.bestAction(st, Object.assign({ depth: 3, timeMs: 5000 }, o)); return [api.notation(st, a), api.searchInfo().win]; };
+  assert.deepStrictEqual(claim(at(3, 'nnr'), { proveMs: 2000 }), ['Qxc8#', 1], 'no full meter: mate');
+  assert.deepStrictEqual(claim(at(10, 'nn'), { proveMs: 2000 }), ['Qxc8+', 2], 'only knights to bring back: still forced');
+  assert.deepStrictEqual(claim(at(10, 'nnr')), ['Qxc8+', 2], 'without proveMs: what the search found with the piece it plans with');
+  assert.deepStrictEqual(claim(at(10, 'nnr'), { proveMs: 2000 }), ['Qxc8+', 0], 'a rook could come back: the same action, no claim');
+  // the other way round: Black, to move, isn't told that it is lost while a Revive may still save it
+  const st = api.apply(at(10, 'nnr'), api.legalActions(at(10, 'nnr')).find((a) => api.notation(at(10, 'nnr'), a) === 'Qxc8+'));
+  assert.strictEqual(api.bestAction(st, { depth: 3, timeMs: 5000, proveMs: 2000 }).t, 'revive');
+  assert.strictEqual(api.searchInfo().win, 0);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

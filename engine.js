@@ -1505,6 +1505,8 @@ function PowerChess() {
   // the best at the same depth, best first, each as { a, score }. Each gets a search of its own with the window open above
   // the margin, in a time budget of their own (opts.nearMs, else timeMs); those left when it runs out aren't listed. One
   // that scores above the best is the best from then on. Without a near list when a forced mate is in sight.
+  // opts.proveMs: a forced win or loss that a Revive could change is claimed (searchInfo().win) only if it is proved in that
+  // many ms for every piece the Revive may bring back (fwProve).
   function plan(st, opts) {
     var t0 = Date.now();
     var maxD = (opts.depth | 0) > 0 ? Math.min(opts.depth | 0, 30) : 1;
@@ -1603,7 +1605,9 @@ function PowerChess() {
     load(st);
     // a forced loss only when every action has been searched to that depth
     var win = winIn(bestScore - jit[bestIdx]);
-    lastInfo = { depth: bestDepth, score: bestScore, win: cut && win < 0 ? 0 : win, nodes: nodes, ms: Date.now() - t0 };
+    if (cut && win < 0) win = 0;
+    if (win && +opts.proveMs > 0 && !fwProve(rm[bestIdx], win, +opts.proveMs)) win = 0;
+    lastInfo = { depth: bestDepth, score: bestScore, win: win, nodes: nodes, ms: Date.now() - t0 };
     if (near) lastInfo.near = near.map(function (x) { return { a: toAction(rm[x.i]), score: x.score }; });
     return toAction(rm[bestIdx]);
   }
@@ -1615,7 +1619,8 @@ function PowerChess() {
    * planning is off here, so a Revive brings back the real piece. Move ints are only compared, never taken apart: a
    * power is told from a move by toAction(m).t. */
   var FWK = new Int32Array(16);                         // per ply from the root: the last refutation / win found there
-  var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline
+  var fwStop = Infinity, fwAbort = false, fwNodes = 0;   // makePuzzle's deadline, or a proof's
+  var fwAny = false;                                     // a proof: a Revive may bring back any captured piece (fwProve)
 
   // the side to move has lost: the other side won by a blast, the hill or its third check, or the side to move has no
   // legal action (mobile() is exact only when not in check)
@@ -1623,6 +1628,33 @@ function PowerChess() {
   function drawn() { return half >= 100 || insufficient(); }
   // the loaded position is over: won by a blast, the hill or a third check, no legal action, or a draw
   function fwOver() { return optionOver() || !hasLegal() || drawn(); }
+
+  // does `test` pass with m made? In a proof (fwAny) a Revive must pass with each piece it may bring back
+  function fwMade(m, test) {
+    var b = side << 3, t, r;
+    if (!fwAny || kindOf(m) !== K_REVIVE) { make(m); r = test(); unmake(); return r; }
+    for (t = 2; t <= 5; t++) {
+      if (DEAD[b + t] === 0) continue;
+      make((m & ~(7 << 18)) | (t << 18)); r = test(); unmake();
+      if (!r) return false;
+    }
+    return true;
+  }
+
+  // The search plans every Revive with one piece, but nobody knows which one it will bring back. So does the win (or loss,
+  // win < 0) it found for the root action m hold whichever piece that is? True at once when no meter can be full in time;
+  // else proved within ms, or false.
+  function fwProve(m, win, ms) {
+    var k = Math.abs(win), most = k * (2 + surge), ok;
+    if (!(pw[0] + most >= MAXP && (DRAFT[0] & 64) === 0) && !(pw[1] + most >= MAXP && (DRAFT[1] & 64) === 0)) return true;
+    if (k > 7) return false; // FWK's plies
+    fwAny = true; fwStop = Date.now() + ms; fwAbort = false;
+    FWK.fill(0); msp = 0;
+    ok = win > 0 ? fwMade(m, function () { return fwAfter(k - 1, 1); }) : fwDef(k, 0);
+    ok = ok && !fwAbort;
+    fwAny = false; fwStop = Infinity; fwAbort = false;
+    return ok;
+  }
 
   // the attacker to move with k actions left: does one of them force the win?
   function fwAtt(k, pl) {
@@ -1633,9 +1665,7 @@ function PowerChess() {
     if (kil) for (i = start; i < end; i++) if (MB[i] === kil) { MB[i] = MB[start]; MB[start] = kil; break; }
     for (i = start; i < end && !ok; i++) {
       m = MB[i];
-      make(m);
-      if (!moverExposed()) ok = fwAfter(k - 1, pl + 1);
-      unmake();
+      ok = fwMade(m, function () { return !moverExposed() && fwAfter(k - 1, pl + 1); });
     }
     msp = start;
     if (ok) FWK[pl] = m;
@@ -1663,10 +1693,7 @@ function PowerChess() {
     for (i = start; i < end; i++) {
       m = pick(i, end);
       if (SB[i] < 0) break;
-      make(m);
-      var held = noAction() || drawn() || !fwAtt(k, pl + 1);
-      unmake();
-      if (held) { ok = false; FWK[pl] = m; break; }
+      if (!fwMade(m, function () { return !noAction() && !drawn() && fwAtt(k, pl + 1); })) { ok = false; FWK[pl] = m; break; }
     }
     msp = start;
     return ok && !fwAbort;
