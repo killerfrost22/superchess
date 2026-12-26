@@ -705,6 +705,27 @@ async function contrastReport(page, selectors) {
     await ctx.close();
   });
 
+  await step('Promotion with motion: an Undo before the queen lands puts the rook and the pawn back', async () => {
+    const { ctx, page } = await newPage(browser, { tag: 'promo-undo' });
+    await page.click('#btn-mode'); await page.click('#mo-local'); await page.click('#start-local');
+    for (const move of ['a2a4', 'b7b5', 'a4b5', 'b8c6', 'b5b6', 'a7a6', 'b6b7', 'h7h6']) {
+      await clickSq(page, move.slice(0, 2)); await clickSq(page, move.slice(2));
+    }
+    await clickSq(page, 'b7'); await clickSq(page, 'a8');
+    check('bxa8 opens the picker', await visible(page, '#promo'));
+    // the queen, then Undo in the same task: the queen's sprite, due 170 ms into the slide, can't have landed yet
+    await page.evaluate(() => { document.getElementById('promo-Q').click(); document.getElementById('btn-undo').click(); });
+    let s = await curState(page);
+    check('Undo took bxa8=Q back', (await histLen(page)) === 9 && s.b[sq('a8')] === 'r' && s.b[sq('b7')] === 'P', s.b);
+    await checkScreenMatches(page, s, 'after bxa8=Q taken back at once (black rook on a8, white pawn on b7)');
+    await clickSq(page, 'b7'); await clickSq(page, 'a8');
+    await page.click('#promo-Q');
+    s = await curState(page);
+    check('bxa8=Q played', s.b[sq('a8')] === 'Q' && s.b[sq('b7')] === '.', s.b);
+    await checkScreenMatches(page, s, 'after bxa8=Q (white queen on a8)');
+    await ctx.close();
+  });
+
   /* ---------- 4b. Charge edge cases ---------- */
   await step('Charge promotes; a charged pawn can be taken en passant; Leap and Cannon vs the bot', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'charge2' });

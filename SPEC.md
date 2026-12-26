@@ -497,8 +497,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   short "Power meter", "Winning" and "Game modes" explainer (one item per mode; on wide screens it has a row of its own, its
   items in columns). Full width, as finished as the top. The meter explainer's capture sentence names the draft powers that
   capture (Step, Phase, Vault, Rampage) and those that take nothing (Sidestep, Blink).
-- Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
-  power or moving; no picker carries over to a new game.
+- Promotion: in-page picker (Q R B N sprites) on the board, next to the promotion square, which it follows while open as
+  the board turns or changes size; a size change (a window resized, a phone turned) keeps the focused choice. Canceling
+  Charge dismisses its picker without spending power or moving; no picker carries over to a new game.
+  A pawn turns into its new piece as it lands. Undo or another position cancels the change before it can replace a restored piece.
 - **Back** (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the
   board, as Esc does: a dialog, the promotion picker or the opening titles. With nothing over the board it leaves the page.
   As one of them comes up, the page adds one step to the tab's history (`pushState` with `{over: true}`), and takes it out
