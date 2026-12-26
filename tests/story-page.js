@@ -458,7 +458,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
           // the board stays where it is through a part
           if (top < 0) top = m.top;
           else if (m.top !== top) bad.push([STORY[i].id, at, 'the board moved', top, m.top]);
-          if (i === 1 || (i === 0 && at === 'select') || (i === 3 && at === 'watch') || i > 7) await page.screenshot({ path: path.join(SHOTS, 'story-' + (i + 1) + '-' + at + '-' + w + 'x' + h + '.png') });
+          if (['390x664', '844x390', '1280x800'].includes(w + 'x' + h) && (i === 1 || (i === 0 && at === 'select') || (i === 3 && at === 'watch') || i > 7)) await page.screenshot({ path: path.join(SHOTS, 'story-' + (i + 1) + '-' + at + '-' + w + 'x' + h + '.png') });
         });
       }
       check(n + 'words, board and next step on the first screen, nothing cut or overlapping, targets 44 px (lowest edge ' + worst + ', board ' + least + ')', bad.length === 0, bad.slice(0, 3));
