@@ -11,9 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-labels, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="every option" node tests/visual.js' }
-          - { name: off-old, os: ubuntu-latest, browser: webkit, cmd: 'SEED=60 SECS=200 node hunt/play.js' }
-          - { name: off-new, os: ubuntu-latest, browser: webkit, cmd: 'HUNT_PAGE=new/index.html SEED=60 SECS=200 node hunt/play.js' }
+          - { name: frames-1, os: ubuntu-latest, browser: webkit, cmd: 'SECS=240 node hunt/frames.js' }
+          - { name: frames-2, os: ubuntu-latest, browser: webkit, cmd: 'HUNT_PAGE=new/index.html SECS=240 node hunt/frames.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
