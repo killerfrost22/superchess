@@ -13,7 +13,7 @@ that delivers it (was a draw).
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side spends **power** (an energy meter, 0–10) to use them. Play vs a bot, two players on one
-device, or online with a friend, solve puzzles, or learn the powers in a playable story.
+device, or online with a friend, solve puzzles, or learn the powers in a story that plays them.
 
 ## 1. Rules
 
@@ -385,7 +385,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   king".
 
 ### Layout
-- Top bar (`<claude-header>`): title "Power Chess", **Learn** (the story, below), a theme button (a sun, "Switch to light theme", or in the light theme a
+- Top bar (`<claude-header>`): title "Power Chess", **Tutorial** (below), a theme button (a sun, "Switch to light theme", or in the light theme a
   moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
   switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
   "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Two players · 3+2" (options in that order, from the
@@ -494,8 +494,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
-  4. **Story** — "Learn the six powers." (see Story below).
-  5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below). It shares a row with Story, so that the panes stay
+  4. **Tutorial** — "Learn the six powers." (see Tutorial below).
+  5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below). It shares a row with Tutorial, so that the panes stay
      in view on a phone, where these two leave out their second lines.
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
@@ -566,36 +566,60 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
     `{ v: 1, solved: [id…], mine: [{id, n, title, hint, st, sol}…] }`, checked on every read.
-- **Story** (the powers' tutorial, "The Fall of the Queens"): ten short parts, each a small board where the player, always the
-  black king's side, does one thing. It only starts when asked for: **Learn** on the title's row (its brass edge goes once a
-  part has been seen; hidden up to 349px wide and on short landscape screens), "Learn them in a story" over "How the powers
-  work", or **Story** in the mode dialog, whose pane has "Start the story" ("Go on with part 4", "Play it again") and a tile
-  per part (a seen one with a tick). While it plays, Learn is hidden and, when stacked, so is the toolbar.
-  - The parts, `STORY` in ui.html between `/*story:start*/` and `/*story:end*/`: 1 The two queens (a turn is one move or one
-    power), 2 The spark (the power meter), 3 Reaching for her (Revive, and that its piece is random), 4 The second jump
-    (Leap), 5 A quiet word (Convert), 6 The last pawns (Charge), 7 One more time (Revive with only the queen left), 8 Nothing in
-    her way (Pierce), 9 The other king (White's Revive blocks a check with the rook the player took: both sides have every
-    power), 10 Four squares away (White's Cannon, then the player's own; no power takes a king).
-  - A part is a board (`fen`, `pw`, `ply`, fallen pieces) and its beats: `say` (the story's words), `want` (the action the
-    player makes, with `ask`, its last step), `play` (White's action, made by the page) and `tip` (what was taught, with
-    **Continue**). Every action goes through the engine. A Revive's piece isn't forced: it follows from the board and `ply`
-    (§1), so each part's is always the same.
-  - The story card (part, name, words, Skip and an X, "Leave the story") sits over the board when stacked, beside it on wide
-    and short landscape screens. The status line says the next step: "Select your knight on e7.", "Press Use Leap.", "Choose the
-    knight on f4.", and the square to choose has a brass ring. The Powers card shows only for a selected piece in a beat
-    that uses a power. When stacked there is one panel, under the board: yours, or in parts 9 and 10 the white king's, whose
-    power counts there. The words, the board, the status line and that power's button are on the first screen from 360×640
-    up. The card keeps the height of its part's longest words, so the board doesn't move as they change.
-  - Any legal action can be made; one that isn't the beat's shows "Not this time." (or why a normal move to that square isn't
-    it) and is taken back after 1.1 s, and the step comes again with the reason in front. There is no Undo, Hint or
-    Resign, and New game becomes "Start this part again".
-  - The game that was on the board is kept, its clocks stopped, and comes back on leaving, or after the last part, whose
-    button then reads "Back to your game"; without one it reads **Play a game** and opens the mode dialog. An online game is
+- **Tutorial** (the story of how the pieces got their powers, "The Fall of the Queens"): ten short parts, each a small board on
+  the black king's side. The page makes most of the moves by itself and the player makes three: the queen's sacrifice (part
+  1), the first Revive (part 3) and the last Cannon (part 10), when every piece is back. Then a real match begins.
+  - **First visit:** the tutorial starts by itself the first time the game is played on a device: nothing is saved there yet
+    (`powerchess.v1`), and `powerchess.story` in localStorage doesn't say that it has started before. A friend's invite link
+    (`?join=`) leads to their game instead, and leaves it for the next visit. Where storage can't be used it would start at
+    every visit, so it doesn't. In the desktop version it comes after the opening titles; the query `intro=off` (the app's
+    `--no-intro`) opens on the board.
+  - **Later:** **Tutorial** on the title's row (its brass edge goes once a part has been seen; an icon on short landscape
+    screens and from 960 to 1079px wide; hidden up to 349px wide and up to 739px on landscape phones) and "Play the tutorial"
+    over "How the powers work" start it from part 1. **Tutorial** in the mode dialog has a pane with "Start the tutorial" ("Go
+    on with part 4", "Play it again") and a tile per part (a seen one with a tick). While it plays, the Tutorial button is
+    hidden and, when stacked, so is the toolbar.
+  - **Skip**, on the story card from the first moment, leaves it: the game that was on the board comes back, its clocks
+    stopped meanwhile, or a new one starts against the bot. The button beside it plays the part again. An online game is
     left first, after the usual question.
-  - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept }` (the part, and the save of the game
-    to come back to); a reload starts the part again. `settings.story` counts the parts seen (0 to 10). It earns no
-    achievement in the desktop version.
-- The page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
+  - The parts, `STORY` in ui.html between `/*story:start*/` and `/*story:end*/`: 1 The two queens (a turn is one move or one
+    power), 2 The spark (the power meter: what it is, what fills it, that it holds 10, that a power takes from it; a brass
+    ring round the player's), 3 Reaching for her (Revive, and that its piece is random), 4 The second jump (Leap), 5 A quiet
+    word (Convert), 6 The last pawns (Charge), 7 One more time (Revive with only the queen left), 8 Nothing in her way
+    (Pierce), 9 The other king (White's Revive blocks a check with the rook that was taken: both sides have every power),
+    10 Four squares away (White's Cannon, then the player's own; no power takes a king; then what each of the six powers
+    costs, over the board, each with its part of a power meter). Every lesson on a power says its cost, and every cost comes
+    from the engine.
+  - A part is a board (`fen`, `pw`, `ply`, fallen pieces) and its beats: `say` (the story's words), `want` (an action of
+    Black's, with `show`, what the status line says while the page makes it, or `ask`, the last step of one the player makes),
+    `play` (White's action, made by the page) and `tip` (what was taught). Whether an action is shown or the player's is only
+    that: `show` or `ask`. Every action goes through the engine. A Revive's piece isn't forced: it follows from the board and
+    `ply` (§1), so each part's is always the same.
+  - A shown action has a brass ring on its piece while the words are read (1.4 s and 42 ms a character); then the piece is
+    selected with its power's button ringed, then the power is aimed and an arrow drawn, then it is made. It waits while a
+    dialog, the opening titles or another tab is in front. The board answers no tap meanwhile ("Watch, or press Next"). With
+    reduced motion nothing the player hasn't read goes by itself: the piece, the arrow and the target stand on the board
+    until **Next**.
+  - The button in the status line is always the way on: **Continue** after a lesson, which waits for it; **Next**, which does
+    at once what the page is about to do; and **Show me** where the action is the player's, which has the page make it. The
+    focus stays on it, and goes to the piece where the player acts.
+  - The story card (part, name, words) sits over the board when stacked, beside it on wide and short landscape screens. In the
+    player's own steps the status line says the next one: "Select your king on d8.", "Press Use Revive.", "Choose a square
+    next to your king.", and what to choose has a brass ring. The Powers card shows only for a selected piece in a beat that
+    uses a power. When stacked there is one panel, under the board: yours, or the white king's where that side's power counts
+    (parts 9 and 10). Under the name it says what the last action did to the meter: "Leap −2 · capture +1". The words, the
+    board, the status line and the power's button are on the first screen from 360×640 up. The card keeps the height of its
+    part's longest words, so the board doesn't move as they change.
+  - In the player's own steps any legal action can be made; one that isn't the beat's shows "Not this time." (or why a normal
+    move to that square isn't it) and is taken back after 1.1 s, and the step comes again with the reason in front. There is
+    no Undo, Hint or Resign, and New game becomes "Start this part again".
+  - After the last part the button reads "Back to your game" if one waits, else **Play**, which starts the real match at once:
+    the standard game against the bot, with the player as Black, as in the tutorial, so White moves first. Someone who was
+    taken in on their first visit meets the Easy bot, anyone else the level they chose last.
+  - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept, first }` (the part, the save of the
+    game to come back to, and whether it started by itself); a reload, or the next visit after closing the page halfway, starts
+    the part again. `settings.story` counts the parts seen (0 to 10). It earns no achievement in the desktop version.
+- After that first visit the page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
   Resign, Play again) hands focus to Play again while the game is over, else the board's current square; focus elsewhere
@@ -623,7 +647,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
   The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3`, `atomic` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
-  side's on one device), and `story`, the parts of the story seen. A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
+  side's on one device), and `story`, the parts of the tutorial seen. A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
   An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and

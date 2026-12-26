@@ -1,7 +1,7 @@
-// The story's parts (SPEC §3 "Story"; STORY in ui.html), played through the engine without a browser: every board is sound,
-// every action the player is asked for and every one of White's is legal there, each Revive brings back the piece the words
-// name wherever the player puts it, no part ends the game, all six powers are used by the player, each at the cost and with
-// the effect its lesson says, and the words fit their card.
+// The tutorial's parts (SPEC §3 "Tutorial"; STORY in ui.html), played through the engine without a browser: every board is
+// sound, every action of Black's, shown or the player's own, and every one of White's is legal there, each Revive brings back
+// the piece the words name wherever it is put, no part ends the game, all six powers are used by Black, each at the cost and
+// with the effect its lesson says, the power meter's numbers are the engine's, and the words fit their card.
 // Run: node tests/story-engine.js   (exits non-zero on any failure)
 'use strict';
 const fs = require('fs');
@@ -10,7 +10,8 @@ const E = require('../engine.js')();
 
 const UI = fs.readFileSync(path.resolve(__dirname, '../ui.html'), 'utf8');
 const STORY = new Function(/\/\*story:start\*\/([\s\S]*?)\/\*story:end\*\//.exec(UI)[1] + '\nreturn STORY;')();
-// the page's own functions that build a part's board and find a beat's action
+// the page's own functions that fill the powers' costs into the words, and build a part's board
+const storyText = new Function('E', /\nconst storyText = [^\n]+/.exec(UI)[0] + '\nreturn storyText;')(E);
 const storyState = new Function('E', /\nfunction storyState\(p\) \{[\s\S]*?\n\}/.exec(UI)[0] + '\nreturn storyState;')(E);
 
 let failures = 0, passes = 0;
@@ -23,7 +24,7 @@ const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
 const meant = (s, w) => E.legalActions(s).filter((a) => a.t === w.t && E.name(a.from) === w.from && (!w.to || E.name(a.to ?? a.target) === w.to));
 const count = (s, c) => [...s.b].filter((x) => x === c).length;
 
-const used = [];
+const used = [], mine = [];
 const ids = new Set();
 STORY.forEach((p, i) => {
   console.log('\n# ' + (i + 1) + ' ' + p.name);
@@ -38,19 +39,27 @@ STORY.forEach((p, i) => {
   for (const [k, b] of p.beats.entries()) {
     const n = 'beat ' + (k + 1) + ': ', kinds = ['want', 'play', 'tip'].filter((x) => b[x]);
     check(n + 'is one of an action to make, White\'s action or a lesson', kinds.length === 1, kinds);
-    if (b.say) check(n + 'the words fit the card (115 characters)', b.say.length <= 115, b.say.length + ': ' + b.say);
-    if (b.tip) check(n + 'the lesson fits the status line (90 characters)', b.tip.length <= 90, b.tip.length + ': ' + b.tip);
-    check(n + 'no dash, no double space', !/[—–]|  /.test((b.say || '') + (b.tip || '') + (b.ask || '') + (b.no || '')));
+    const words = ['say', 'show', 'ask', 'no', 'tip', 'back'].filter((x) => b[x]).map((x) => storyText(b[x]));
+    if (b.say) check(n + 'the words fit the card (120 characters)', storyText(b.say).length <= 120, b.say.length + ': ' + b.say);
+    if (b.tip) check(n + 'the lesson fits the status line (90 characters)', words.slice(b.say ? 1 : 0).every((x) => x.length <= 90), words);
+    check(n + 'no dash, no double space, no cost left out', !/[—–{}]|  |undefined/.test(words.join('\n')), words);
     const w = b.want || b.play;
     if (!w) continue;
-    check(n + (b.want ? 'the player (Black) is to move' : 'White is to move'), s.turn === (b.want ? 'b' : 'w'), s.turn);
+    check(n + (b.want ? 'Black is to move' : 'White is to move'), s.turn === (b.want ? 'b' : 'w'), s.turn);
     const acts = meant(s, w);
     check(n + w.t + ' ' + w.from + (w.to ? '-' + w.to : '') + ' is legal', acts.length > 0, E.legalActions(s).map((a) => E.notation(s, a)));
     if (!acts.length) return;
     if (b.want) {
-      check(n + 'the last step ends as a sentence and names the square', /\.$/.test(b.ask) && (!w.to || b.ask.includes(w.to)), b.ask);
-      const on = w.to && at(s, w.to);
-      if (on && on !== '.') check(n + 'and the piece there', b.ask.includes(NAMES[on.toLowerCase()]), b.ask + ' / ' + on);
+      check(n + 'the page shows it, or it is the player\'s', !b.show !== !b.ask, [b.show, b.ask]);
+      const on = w.to && at(s, w.to), pow = E.POWERS.find((x) => x.t === w.t);
+      if (b.ask) {
+        mine.push(w.t);
+        check(n + 'the last step ends as a sentence and names the square', /\.$/.test(b.ask) && (!w.to || b.ask.includes(w.to)), b.ask);
+        if (on && on !== '.') check(n + 'and the piece there', b.ask.includes(NAMES[on.toLowerCase()]), b.ask + ' / ' + on);
+      } else {
+        check(n + 'it says who to watch, and the power or the piece taken', /^Watch your .*\.$/.test(b.show) && b.show.includes(NAMES[at(s, w.from)]) &&
+          (pow ? b.show.includes('use ' + pow.name) : on === '.' || b.show.includes(NAMES[on.toLowerCase()])), b.show);
+      }
       if (b.no) check(n + 'a normal move there is possible, and White can take back', E.legalActions(s).some((a) => a.t === 'move' && E.name(a.from) === w.from && E.name(a.to) === w.to &&
         E.legalActions(E.apply(s, a)).some((r) => r.t === 'move' && r.to === a.to)));
       if (w.t !== 'move') used.push(w.t);
@@ -82,7 +91,7 @@ const first = (p) => { const s = storyState(p), w = p.beats[0].want; return [s, 
   check('the last one takes the white rook (which the other king brings back)', took[1] === 'R', took);
 }
 for (const [id, piece] of [['revive', 'N'], ['queen', 'Q']]) {
-  const p = part(id), [s, acts] = first(p);
+  const p = part(id), [s] = first(p), acts = E.legalActions(s).filter((a) => a.t === 'revive');
   check(p.name + ': the board has room for a choice of squares', acts.length > 1, acts.length);
   check(p.name + ': a ' + NAMES[piece.toLowerCase()] + ' comes back on every one', acts.every((a) => a.piece === piece), acts.map((a) => a.piece));
   check(p.name + ': the meter is spent', acts.every((a) => E.apply(s, a).pw.b === 0));
@@ -109,15 +118,28 @@ check('the second had only the queen, but for pawns', part('queen').lost.replace
 {
   const p = part('cannon');
   let s = storyState(p);
-  s = E.apply(s, meant(s, p.beats[1].play)[0]);
+  s = E.apply(s, meant(s, p.beats[0].play)[0]);
   check('four squares away: the black bishop is gone and the white rook hasn\'t moved', at(s, 'e5') === '.' && at(s, 'e1') === 'R');
-  s = E.apply(s, meant(s, p.beats[2].want)[0]);
+  s = E.apply(s, meant(s, p.beats[1].want)[0]);
   check('the player\'s Cannon destroys it without moving', at(s, 'e1') === '.' && at(s, 'a1') === 'r');
 }
-check('the player uses all six powers', ['charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'].every((t) => used.includes(t)), used);
-for (const p of E.POWERS.filter((x) => x.std !== false && x.t !== 'revive')) {
-  const tip = STORY.filter((q) => q.beats.some((b) => b.want && b.want.t === p.t)).flatMap((q) => q.beats.map((b) => b.tip || ''));
-  check('the lesson on ' + p.name + ' says its cost, ' + p.cost, tip.some((t) => t.startsWith(p.name + ' costs ' + p.cost + '.')), tip);
+check('Black uses all six powers', ['charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'].every((t) => used.includes(t)), used);
+check('the player makes three actions, first the queen\'s, then a Revive, last a Cannon; the page shows the rest', mine.join() === 'move,revive,cannon', mine);
+check('no piece is missing by the time of the last part, so the player\'s last action comes after all the shown ones', STORY.slice(3, 9).every((p) => p.beats.every((b) => !b.ask)));
+for (const p of E.POWERS.filter((x) => x.std !== false)) {
+  const tips = STORY.filter((q) => q.beats.some((b) => b.want && b.want.t === p.t)).flatMap((q) => q.beats.map((b) => b.tip || '')).filter((t) => t.includes('{' + p.t + '}'));
+  const want = p.t === 'revive' ? 'Revive takes 10 power, the whole meter.' : p.name + ' costs ' + p.cost + ' power.';
+  check('the lesson on ' + p.name + ' says its cost, from the engine: ' + p.cost, tips.length === 1 && storyText(tips[0]).startsWith(want), tips);
+}
+{
+  const p = part('spark'), tips = p.beats.filter((b) => b.meter).map((b) => b.tip), s = storyState(p), move = E.legalActions(s).find((a) => a.t === 'move' && !a.cap), take = meant(s, p.beats[0].want)[0];
+  check('the meter\'s lesson names the power meter, and its numbers are the engine\'s', tips[0] === 'This bar is your power meter. A move earns ' + (E.apply(s, move).pw.b - s.pw.b) + ' power, a capture ' +
+    (E.apply(s, take).pw.b - E.apply(s, move).pw.b) + ' more. It holds ' + E.MAXP + '.', [tips[0], E.MAXP]);
+}
+{
+  const p = part('cannon'), k = p.beats.findIndex((b) => b.costs);
+  check('what every power costs is shown once all are known, before the last words', k === p.beats.length - 2 && STORY.filter((q) => q.beats.some((b) => b.costs)).length === 1, k);
+  check('the last words lead into a real match, or back to the game that waits', /real match/.test(p.beats[k + 1].tip) && /Your game/.test(p.beats[k + 1].back));
 }
 console.log('\n' + (failures ? 'FAIL: ' : 'PASS: ') + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

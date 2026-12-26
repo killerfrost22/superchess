@@ -21,8 +21,11 @@ function put(save) {
 }
 
 const { player, file } = ipcRenderer.sendSync('save:read');
-// Another Steam account played last on this computer: that game isn't this player's.
-if ((localStorage.getItem(PLAYER) || '') !== player) put(NOTHING);
+// Another Steam account played last on this computer: that game isn't this player's, and a new player gets the tutorial.
+if ((localStorage.getItem(PLAYER) || '') !== player) {
+  put(NOTHING);
+  localStorage.removeItem('powerchess.story'); // STORY_KEY in ui.html
+}
 localStorage.setItem(PLAYER, player);
 // The file wins over localStorage: Steam Cloud may have brought a newer game from another computer.
 if (file) put(file);

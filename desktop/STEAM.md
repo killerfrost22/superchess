@@ -67,7 +67,7 @@ On **Installation > Linux Runtime**, choose **Steam Linux Runtime 3.0 (sniper)**
 - `--ozone-platform=x11`: the Deck's Gaming Mode does not show native Wayland windows.
 - Both have to be here. Set from inside the game, they come too late.
 - Leave `--no-intro` out. Players who would rather skip the opening titles can add it themselves, under Properties >
-  General > Launch Options in their library.
+  General > Launch Options in their library. It also leaves out the tutorial that a first start goes into.
 
 On **Installation > Redistributables**, tick Visual C++ for Windows. The Steam library needs it. On a PC without it the game
 still runs, but without achievements, the overlay or per-account saves, so Steam Cloud would find nothing to sync.
@@ -121,10 +121,10 @@ publish: until you do, the game can't unlock any. On the store page, tick Steam 
 `npm run make-art` draws both pictures each one needs, earned and not yet earned (`_locked`), in `dist/steam/achievements/`.
 To change a name or text, change it in `steam/achievements.js` too.
 
-A solved puzzle earns no achievement, not even Over the Board, and neither does the story.
+A solved puzzle earns no achievement, not even Over the Board, and neither does the tutorial.
 
 For rich presence, what friends see next to the player's name ("Playing against the Hard bot", "Playing with two players
-on one device", "Solving puzzles", "Playing the story"), upload `steam/rich_presence_english.vdf` under **Community > Rich Presence**.
+on one device", "Solving puzzles", "Playing the tutorial"), upload `steam/rich_presence_english.vdf` under **Community > Rich Presence**.
 [Valve's test page](https://steamcommunity.com/dev/testrichpresence) shows the result.
 
 ## 6. Controllers
