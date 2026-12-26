@@ -2009,7 +2009,8 @@ function syncPieces(s, a) {
     if (!e) { const n = makePiece(want); D.pieces.appendChild(n); pieceEls.set(sq, n); created.push(n); continue; }
     if (e._p !== want) {
       e._p = want;
-      if (anim && movers.has(e)) setTimeout(() => setArt(e, want), 170);
+      // a promoting pawn takes its new piece's art as it lands, unless its square changed again first (Undo, a new position)
+      if (anim && movers.has(e)) setTimeout(() => { if (e._p === want) setArt(e, want); }, 170);
       else if (anim && a.t === 'convert' && sq === a.target && e._sq === sq && e._o === ui.orient) crossFade(e, sq, want);
       else setArt(e, want);
     }
@@ -3196,13 +3197,16 @@ function openPromo(acts) {
   D.promo.hidden = false;
   clockPause();
   placePromo();
+  promoFit.observe(D.board);
   // Solve's promotion: its piece is the one to pick
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
   if (first) first.focus();
   syncBack();
 }
-/* the open picker sits by its square, wherever the board's orientation puts that square */
+/* the open picker sits by its square, wherever the board's orientation puts that square, and follows it as the board changes
+   size (a window resized, a phone turned); watched only while it is open */
+const promoFit = new ResizeObserver(() => { if (ui.promo) placePromo(); });
 function placePromo() {
   const bw = D.board.clientWidth, sqw = bw / 8;
   const d = sqToDisp(ui.promo[0].to);
@@ -3216,6 +3220,7 @@ function placePromo() {
 function closePromo(silent) {
   if (!ui.promo) return;
   ui.promo = null;
+  promoFit.disconnect();
   D.promo.hidden = true;
   D.promoRow.replaceChildren();
   clockPause();
