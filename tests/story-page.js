@@ -637,8 +637,18 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     await shot('7-cannon');
     check('then the title: the name, both armies whole again', await until(page, () => !document.getElementById('sy-end').hidden, null, 8000) && (await txt(page, '#se-name')) === 'Super Chess' && (await page.locator('.film .fl-pc use').count()) === 32);
     check('its button gets the focus once it is there', await until(page, () => document.activeElement.id === 'sy-play', null, 4000), await focused(page));
-    await page.waitForTimeout(3500);
-    await shot('8-title');
+    // the board stands between the name and the words, both ranks whole: here, and once the window has another size
+    const room = () => page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect(), pc = [...document.querySelectorAll('.film .fl-pc')].map((e) => e.getBoundingClientRect());
+      return { name: Math.round(r('#se-name').bottom), heads: Math.round(Math.min(...pc.map((q) => q.top + q.height * .055))), feet: Math.round(Math.max(...pc.map((q) => q.bottom))), words: Math.round(r('#se-say').top), left: Math.round(Math.min(...pc.map((q) => q.left))), right: Math.round(innerWidth - Math.max(...pc.map((q) => q.right))) };
+    });
+    for (const [w, h] of [[390, 844], [1280, 800], [1000, 700]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(5000);
+      const R = await room();
+      check(w + 'x' + h + ': the title\'s board is between the name and the words', R.heads >= R.name - 3 && R.feet <= R.words + 3 && Math.abs(R.left - R.right) < w * .12, R);
+      await page.screenshot({ path: path.join(SHOTS, 'film-8-title-' + w + 'x' + h + '.png') });
+    }
     await page.click('#sy-play');
     check('Start: a real match against the Easy bot', !(await visible(page, '#sy-end')) && (await txt(page, '#mode-label')) === 'Easy bot' && await waitMsg(page, 'Your move', 20000) && !(await filming(page)));
     await ctx.close();

@@ -7100,13 +7100,22 @@ function wayAt(kf, t) {
   return kf[kf.length - 1][1];
 }
 const camNow = (now) => { const p = film.path; return p.segs.length ? wayAt(p.segs, (now || performance.now()) - p.t) : p.from; };
+const driftOf = (v) => [v[0], v[1], v[2] * 1.07, v[3], v[4] + (v[4] < 0 ? 3 : -3), v[5]];
 /* sends the camera along `segs` ([ms, shot, easing] each); with `drift` it goes on, slowly, once it is there */
 function camGo(segs, drift) {
   const kf = [[0, camNow()]];
   for (const [ms, v, e] of segs) { const last = kf[kf.length - 1]; last[2] = e; kf.push([last[0] + ms, v]); }
-  if (drift) { const last = kf[kf.length - 1], v = last[1].slice(); v[2] *= 1.07; v[4] += v[4] < 0 ? 3 : -3; kf.push([last[0] + 16000, v]); }
+  if (drift) { const last = kf[kf.length - 1]; kf.push([last[0] + 16000, driftOf(last[1])]); }
   film.path = { t: performance.now(), from: kf[0][1], segs: kf };
   film.still = 0;
+}
+/* the camera's eye in shot `v`: where a point of the board is seen (x, y), at what size, and how near (in squares) */
+function lens(v) {
+  const { u, p, oy } = film, S = v[2] / FK, a = v[3] * Math.PI / 180, r = v[4] * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), cr = Math.cos(r), sr = Math.sin(r), cy = film.y + v[5] * film.w;
+  return (x, y) => {
+    const dx = (x - v[0]) * u * S, dy = (y - v[1]) * u * S, y1 = dx * sr + dy * cr, k = p / Math.max(1, p - y1 * sa);
+    return [film.x + (dx * cr - dy * sr) * k, oy + (cy + y1 * ca - oy) * k, S * k, y1 / u / S];
+  };
 }
 /* One picture: the board's plane as the camera sees it, then all that stands on it, each at its place and size on the screen,
    nearer ones in front. Nothing is written while the camera and the pieces stand still. */
@@ -7114,7 +7123,7 @@ function filmFrame(now) {
   if (!film.el) return;
   film.raf = requestAnimationFrame(filmFrame);
   now = Math.max(now, performance.now() - 40);
-  const { path, u, p } = film, end = path.segs.length ? path.segs[path.segs.length - 1][0] : 0;
+  const { path, u } = film, end = path.segs.length ? path.segs[path.segs.length - 1][0] : 0;
   let on = now - path.t < end;
   for (const m of film.moves) {
     if (now - m.t > m.kf[m.kf.length - 1][0] + 60 && m.over) continue;
@@ -7124,13 +7133,12 @@ function filmFrame(now) {
   }
   if (!on && film.still > 1) return;
   film.still = on ? 0 : film.still + 1;
-  const v = camNow(now), S = v[2] / FK, a = v[3] * Math.PI / 180, r = v[4] * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), cr = Math.cos(r), sr = Math.sin(r), cy = film.y + v[5] * film.w;
-  const css = 'translate(' + film.x.toFixed(2) + 'px,' + cy.toFixed(2) + 'px) rotateX(' + v[3].toFixed(3) + 'deg) rotateZ(' + v[4].toFixed(3) + 'deg) scale(' + S.toFixed(5) + ') translate(' + (-v[0] * u).toFixed(2) + 'px,' + (-v[1] * u).toFixed(2) + 'px)';
+  const v = camNow(now), see = lens(v);
+  const css = 'translate(' + film.x.toFixed(2) + 'px,' + (film.y + v[5] * film.w).toFixed(2) + 'px) rotateX(' + v[3].toFixed(3) + 'deg) rotateZ(' + v[4].toFixed(3) + 'deg) scale(' + (v[2] / FK).toFixed(5) + ') translate(' + (-v[0] * u).toFixed(2) + 'px,' + (-v[1] * u).toFixed(2) + 'px)';
   film.cam.style.transform = css;
   film.side.style.transform = css + ' translate(' + (-.52 * u).toFixed(2) + 'px,' + (8.52 * u).toFixed(2) + 'px) rotateX(-90deg)';
   for (const o of film.stands) {
-    const dx = (o.x + .5 - v[0]) * u * S, dy = (o.y + FOOT - v[1]) * u * S, y1 = dx * sr + dy * cr, k = p / Math.max(1, p - y1 * sa), s = S * k;
-    const x = film.x + (dx * cr - dy * sr) * k, y = film.oy + (cy + y1 * ca - film.oy) * k, z = Math.round(y1 / u / S * 5) + 60;
+    const [x, y, s, near] = see(o.x + .5, o.y + FOOT), z = Math.round(near * 5) + 60;
     o.e.style.transform = 'translate(' + (x - .5 * u * s).toFixed(2) + 'px,' + (y - FOOT * u * s).toFixed(2) + 'px) scale(' + s.toFixed(4) + ')';
     if (z !== o.z) { o.z = z; o.e.style.zIndex = z + (o.p ? 0 : 1); }
   }
@@ -7431,8 +7439,26 @@ function filmSetFresh(s) {
   film.els.clear();
   filmSet(s);
 }
+/* The title's shot: the whole board, the pieces at its far end included, in the room between the name and the words under it,
+   where the slow drift keeps it too. On a screen too short for that it goes on behind the words. */
+function titleShot() {
+  const n = SD.seName, top = n.offsetTop + n.offsetHeight, low = SD.seSay.offsetTop, v = [4, 4.2, .96, 60, -9, film.mid + .07];
+  const ends = () => {
+    const y = [];
+    for (const see of [lens(v), lens(driftOf(v))]) for (const x of [0, 8]) { const far = see(x, FOOT); y.push(far[1] - .78 * film.u * far[2], see(x, 8.52)[1]); }
+    return [Math.min(...y), Math.max(...y)];
+  };
+  for (let i = 0; i < 4; i++) {
+    let [a, b] = ends();
+    v[2] = Math.max(.66, v[2] * Math.min(1, (low - top) / (b - a)));
+    [a, b] = ends();
+    v[5] += (a < top ? top - a : -Math.max(0, Math.min(b - low, a - top))) / film.w;
+  }
+  return v;
+}
 /* The last scene, under the title: every piece of both armies stands up again, and the camera draws back. */
 function filmTitle() {
+  renderStory(); // (the name and the words are there, so that the board can stand between them)
   filmMeasure();
   film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // under the name, on a sideways phone too
   const s = E.newGame(), todo = [], v = shotOf(['e7', 1.75, 70, 16]);
@@ -7444,7 +7470,7 @@ function filmTitle() {
     todo.push([o.dark, [[t, { opacity: 0 }], [t + 700, { opacity: 1 }]]]);
   }
   filmPlay(todo, 2800);
-  camGo([[4600, [4, 4.2, .96, 60, -9, film.mid + .07], 'io']], true); // (lower than elsewhere: the name is above it)
+  camGo([[4600, titleShot(), 'io']], true);
   filmCut(1300, true);
 }
 /* The studio's name, as a film opens */
