@@ -276,10 +276,11 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     const { ctx, page } = await open(browser, { tag: 'shown' });
     await openPart(page, 3);
     check('the knight is picked, its power aimed, the way drawn', (await msg(page)) === STORY[3].beats[0].show && await arrow(page) && await visible(page, '#pp-name') && (await txt(page, '#pp-name')) === 'Leap');
+    check('its card asks for nothing', !(await visible(page, '#btn-use')) && !(await visible(page, '#btn-cancel')) && (await txt(page, '#pp-why')) === 'It can reach every highlighted square.', await txt(page, '#pp-why'));
     await page.click('#sq-d8');
     check('a tap says how it goes on', (await msg(page)) === 'Watch, or press Next', await msg(page));
     await page.keyboard.press('Escape');
-    check('Escape and the card\'s Cancel leave it be', await arrow(page) && await page.evaluate(() => document.getElementById('powers').inert) && /black knight/.test(await on(page, 'e7')));
+    check('Escape leaves it be', await arrow(page) && await page.evaluate(() => document.getElementById('powers').inert) && /black knight/.test(await on(page, 'e7')));
     await page.waitForTimeout(3500);
     check('without motion it waits for Next', /black knight/.test(await on(page, 'e7')));
     await next(page);

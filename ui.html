@@ -603,7 +603,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .sy-costs h3{padding:2px 0 3px;font:700 18px/1.2 var(--serif);text-align:center;color:var(--crimson-ink)}
 .sy-costs ul{flex:1;display:grid;grid-auto-rows:minmax(0,1fr);margin:0;padding:0;list-style:none}
 .sy-costs li{display:flex;align-items:center;gap:8px;min-height:0;border-top:1px solid var(--line)}
-.sc-p{flex:none;width:36px;height:100%;max-height:52px}
+.sc-p{flex:none;width:36px;height:36px;border-radius:8px;background:var(--sq-l)}
 .sc-t{flex:1;min-width:0;display:grid;font-size:14px;line-height:1.15;color:var(--ink-2)}
 .sc-t b{font-size:16px;color:var(--ink)}
 .sy-costs .pv{min-width:1.3em;font-size:20px}
@@ -623,7 +623,7 @@ fieldset.seg .sw-d{margin-top:6px}
   .sy-costs{padding:12px 24px 14px}
   .sy-costs h3{font-size:24px;padding-bottom:8px}
   .sy-costs li{gap:16px}
-  .sc-p{width:58px;max-height:70px}
+  .sc-p{width:56px;height:56px}
   .sc-t{font-size:16px}
   .sc-t b{font-size:20px}
   .sy-costs .pv{font-size:26px}
@@ -2691,11 +2691,12 @@ function renderCard() {
   D.ppRule.setAttribute('aria-controls', 'rule-' + pow.t);
   D.ppRule.setAttribute('aria-label', 'Read the ' + pow.name + ' rule');
   if (ui.tgt) {
+    const shown = storyShows(); // the tutorial aims it for the player: nothing to choose or cancel
     D.btnUse.hidden = true;
-    D.btnCancel.hidden = false;
+    D.btnCancel.hidden = shown;
     D.ppWhy.className = 'pp-why aim';
     // the desktop version names no key: on a Steam Deck the player holds a controller, which has no Esc
-    D.ppWhy.textContent = DESKTOP ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
+    D.ppWhy.textContent = shown ? 'It can reach every highlighted square.' : DESKTOP ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
