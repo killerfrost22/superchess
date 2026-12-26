@@ -11,12 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: reload-1, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/reload.js' }
-          - { name: reload-2, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/reload.js' }
-          - { name: reload-touch-1, os: ubuntu-latest, browser: chromium, cmd: 'TOUCH=1 node hunt/reload.js' }
-          - { name: reload-touch-2, os: ubuntu-latest, browser: chromium, cmd: 'TOUCH=1 node hunt/reload.js' }
-          - { name: play-3, os: ubuntu-latest, browser: chromium, cmd: 'SEED=30 SECS=420 node hunt/play.js' }
-          - { name: play-4, os: ubuntu-latest, browser: firefox, cmd: 'SEED=40 SECS=420 node hunt/play.js' }
+          - { name: finish-mac-webkit, os: macos-latest, browser: webkit, cmd: 'SECS=360 SHARE=.4 node hunt/finish.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
