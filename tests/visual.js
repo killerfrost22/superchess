@@ -1315,7 +1315,8 @@ function reportContrast(label, rows) {
     for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 664], [720, 900], [768, 1024], [820, 1106]]) {
       const { ctx, page } = await newPage(browser, { viewport: { width: w, height: h }, tag: 'full' + w, seed: saveData('bot', [late], ALLSET) });
       const r = await page.evaluate(() => {
-        const room = (box, e) => { const b = box.getBoundingClientRect(), q = e.getBoundingClientRect(); return Math.round(Math.min(q.left - b.left, b.right - q.right)); };
+        // (measured to the words themselves: in a squeezed button their own box shrinks and they run out of it)
+        const room = (box, e) => { const b = box.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const q = rg.getBoundingClientRect(); return Math.round(Math.min(q.left - b.left, b.right - q.right)); };
         const labels = [...document.querySelectorAll('.tools .tb:not(.mode) .lbl')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, room(e.closest('button'), e)]);
         const caps = [...document.querySelectorAll('.panel')].filter((p) => p.checkVisibility()).map((p) => { const c = p.querySelector('.caps'), last = c.lastElementChild; return [last.textContent || last.className, Math.round(c.getBoundingClientRect().right - last.getBoundingClientRect().right)]; });
         return { labels, caps, status: Math.round(document.getElementById('status').getBoundingClientRect().bottom), vh: innerHeight };
