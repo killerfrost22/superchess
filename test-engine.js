@@ -1188,9 +1188,23 @@ test('random play: every legal action leaves the mover\'s king safe; status is c
 });
 
 /* ======================= bot ======================= */
-const EASY = { depth: 1, timeMs: 300, noise: 150 };
-const MEDIUM = { depth: 2, timeMs: 700, noise: 25 };
+const { beginner: BEGINNER, easy: EASY, medium: MEDIUM } = api.PRESETS;
 const HARD = { depth: 5, timeMs: 1500, noise: 0 };
+
+test('Beginner sometimes misses a free queen that Easy takes', () => {
+  const st = pos('4k3/8/8/8/4q3/8/8/KN6 w - - 0 1', { pw: { w: 2, b: 0 } });
+  function captures(preset) {
+    let count = 0;
+    for (let seed = 1; seed <= 32; seed++) {
+      const a = api.bestAction(st, { ...preset, seed });
+      assert.ok(api.isLegal(st, a));
+      if (a.t === 'leap' && a.to === S('e4')) count++;
+    }
+    return count;
+  }
+  const taken = captures(BEGINNER);
+  assert.ok(taken > 0 && taken < captures(EASY), 'Beginner captured the queen ' + taken + ' times');
+});
 
 test('bestAction returns a legal action in 300 random positions (Easy preset)', () => {
   const ps = randomPositions(300, 77, 100);
@@ -1214,7 +1228,7 @@ test('bestAction finds a win in 1 at every preset (normal mate, Leap mate, as Bl
     { st: pos('k7/8/1K6/8/8/8/8/7Q w - - 0 1', { pw: { w: 10, b: 10 } }), name: 'queen mate', stalemateOk: true }
   ];
   for (const c of cases) {
-    for (const [label, preset] of [['easy', EASY], ['medium', MEDIUM], ['hard', HARD]]) {
+    for (const [label, preset] of Object.entries(api.PRESETS)) {
       const a = api.bestAction(c.st, Object.assign({ seed: 5 }, preset));
       const s = api.status(api.apply(c.st, a));
       const ok = s.reason === 'checkmate' || (c.stalemateOk && s.reason === 'stalemate');
@@ -1228,10 +1242,10 @@ test('bestAction plays a stalemate that wins (v2) at every preset, and scores it
   const st = pos('7k/5K2/8/8/8/8/P3B3/8 w - - 0 1');
   const wins = api.legalActions(st).filter(a => api.status(api.apply(st, a)).over);
   assert.deepStrictEqual(wins.map(a => api.notation(st, a)), ['Bd3']);
-  for (const [label, preset] of [['easy', EASY], ['medium', MEDIUM], ['hard', HARD]]) {
+  for (const [label, preset] of Object.entries(api.PRESETS)) {
     const a = api.bestAction(st, Object.assign({ seed: 7 }, preset));
     assert.deepStrictEqual(api.status(api.apply(st, a)), { over: true, result: '1-0', reason: 'stalemate', check: false }, label + ': ' + api.notation(st, a));
-    if (preset === HARD) assert.ok(api.searchInfo().score > 90000, 'scored like a mate: ' + api.searchInfo().score);
+    if (label === 'hard') assert.ok(api.searchInfo().score > 90000, 'scored like a mate: ' + api.searchInfo().score);
   }
   // the same as Black
   const bs = pos('8/p3b3/8/8/8/8/5k2/7K b - - 0 1');
@@ -1375,7 +1389,7 @@ test('a pass the time cuts short: score, win and near agree with each other and 
   } finally { Date.now = now; }
 });
 
-test('bestAction uses Cannon to win a defended queen (all presets)', () => {
+test('bestAction uses Cannon to win a defended queen (Easy and above)', () => {
   const st = pos('6k1/5ppp/8/2p1p3/3q4/8/5PPP/3R2K1 w - - 0 1', { pw: { w: 4, b: 4 } });
   for (const preset of [EASY, MEDIUM, HARD]) {
     const a = api.bestAction(st, Object.assign({ seed: 3 }, preset));
@@ -1391,7 +1405,7 @@ test('bestAction uses Leap to win a hanging queen out of normal reach', () => {
   }
 });
 
-test('bestAction uses Pierce to win a rook behind its own pawn (all presets)', () => {
+test('bestAction uses Pierce to win a rook behind its own pawn (Easy and above)', () => {
   const st = pos('6k1/3r1ppp/8/8/3P4/8/5PPP/3Q2K1 w - - 0 1', { pw: { w: 3, b: 3 } });
   for (const preset of [EASY, MEDIUM, HARD]) {
     const a = api.bestAction(st, Object.assign({ seed: 6 }, preset));

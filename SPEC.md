@@ -1,4 +1,7 @@
-# Power Chess — spec (rules version 4)
+# Power Chess — spec (rules version 5)
+
+Version 5 changes (from version 4): **Power Surge starts at 1** for both sides, just like a standard game. Normal moves
+still earn 2. Online protocol `v:7`. The page also offers a Beginner bot below Easy.
 
 Version 4 changes (from version 3): **game options** (MODES.md) that a game may switch on: Power Surge, Shuffle start, a
 **power draft** with six more powers, King of the hill, Three-check, Atomic and clocks (§1 "Game options"); with none of them a
@@ -46,9 +49,9 @@ position decides, so both online pages and the bot always agree and an Undo can'
   then one mulberry32 step, as `bestAction`'s `seed` (§2);
 - the piece is `pool[floor(r * n)]`. It is the same for every target square of that position.
 
-### Game options (rules version 4, MODES.md)
-A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:6` (§4).
-- **Power Surge**: a turn spent on a normal move earns +2 instead of +1, and both sides start with 3. A power still earns
+### Game options (rules version 5, MODES.md)
+A game may switch on any of these; with none of them it is exactly the game above. Online they need protocol `v:7` (§4).
+- **Power Surge**: both sides start with 1 power. A normal move earns +2 instead of +1. A power still earns
   nothing; the capture bonus stays +1.
 - **Shuffle start**: the back-rank pieces start in a random order (bishops on opposite-coloured squares, the king between
   the rooks, never the standard order), Black's mirroring White's file for file. No castling.
@@ -74,7 +77,7 @@ A game may switch on any of these; with none of them it is exactly the game abov
   around the capture square, of either side, **kings too**. Pawns there stay.
 - **Powers never explode**: a capture by Leap, Cannon, Pierce, Step, Phase, Vault or Rampage takes only its target, as
   in every game, and a power never takes a king. (Every capture exploding would let a power blow up a king from afar:
-  with Leap and Pierce, White could win by force in two moves from the start, or in one with Power Surge.)
+  with Leap and Pierce, White could win by force in two moves from the start.)
 - **A king never captures**: no king step onto an enemy piece (Blink never captures anyway).
 - **Your own king**: a move whose blast would take it is illegal, whatever else the blast takes.
 - **The other king**: a move whose blast takes it wins at once, reason `explosion`, even if it leaves your own king
@@ -163,7 +166,7 @@ State (plain JSON-able object, treated as immutable by callers):
 }
 ```
 `opt` (MODES.md A): absent in a standard game, so its state and encoding are exactly rules version 3's.
-`surge`: a normal move earns +2 instead of +1 and both sides start with 3 (MODES.md B). `shuffle`: the game started from a
+`surge`: a normal move earns +2 instead of +1 (MODES.md B). `shuffle`: the game started from a
 shuffled back rank, with no castling (MODES.md C); the board itself holds the setup. `clock`: base (1..36000) and increment
 (0..600) in seconds, stored for the page, which runs the clocks (MODES.md E). `pw`: the power draft (MODES.md D), one
 letter per piece type in the order P N B R Q K for each side, `A` for the standard power and `B` for the draft one; present
@@ -212,7 +215,7 @@ Functions on `api`:
   that `decode` would refuse (not whole seconds, base outside 1..36000, increment outside 0..600).
 - `powersOf(state, side?)` → `{P, N, B, R, Q, K}`: the `POWERS` entries of that side ('w' | 'b', default the side to move).
 - `isStart(state)` → whether the state is the starting position of a game with its own `opt`: the standard back rank, or
-  with `shuffle` a valid shuffled one; pawns; both meters 1 (3 with Surge); castling `KQkq` (none when shuffled); no en
+  with `shuffle` a valid shuffled one; pawns; both meters 1, including with Surge; castling `KQkq` (none when shuffled); no en
   passant square, captures, `last` or `end`; ply and the 50-move count 0; no checks given (`chk`); White to move.
 - `legalActions(state, opts?)` → Action[]; `opts.powers === false` → normal chess moves only (for perft).
 - `actionsFrom(state, sq)` → legal actions whose `from === sq`
@@ -284,8 +287,10 @@ Functions on `api`:
   go round in circles. A root at or before a remembered ply (Undo, a new game) drops the remembered positions from
   that ply on; a root more than 2 plies after the newest one drops them all.
 
-Bot presets (used by the UI): Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`,
-Hard `{depth:5, timeMs:1500, noise:10}`. Hint and Solve use Hard with `noise:0, near:30, nearMs:750` (§3).
+Bot presets (`api.PRESETS`, keyed by lowercase level name): Beginner `{depth:1, timeMs:300, noise:1200}`,
+Easy `{depth:1, timeMs:300, noise:150}`, Medium `{depth:2, timeMs:700, noise:25}`, Hard `{depth:5, timeMs:1500, noise:10}`.
+Beginner uses Easy's shallow search but varies its scores enough to miss even a free queen. It still takes an immediate win.
+Hint and Solve use Hard with `noise:0, near:30, nearMs:750` (§3).
 
 Puzzles (MODES.md G):
 - `forcedWin(state, n)` → `{ win, moves }`: every first action of the side to move that forces checkmate or a
@@ -497,15 +502,15 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   (Chrome's close requests): Safari on iPhone goes back through the tab's history alone.
 - Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
   which skips buttons, stays inside): four choices
-  1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
+  1. **Play the bot** — difficulty Beginner / Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
   4. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below).
   Ask before replacing an unfinished game with moves, including when leaving online play. **Keep playing** preserves the game.
 - **Game options** (MODES.md), a group under Play the bot and Two players, and in the online pane's Create a game box (the
-  host's choices are the code's for good, §4): switches "Power Surge" ("Each normal move earns 2 power instead of 1, and
-  both sides start with 3."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
+  host's choices are the code's for good, §4): switches "Power Surge" ("Both sides start with 1 power. Each normal move
+  earns 2 instead of 1."), "Shuffle start" ("The back-rank pieces start in a random order, the same for both sides. No
   castling."), "Power draft" ("Before each game, choose each piece’s power: its standard one or a draft one."), "King of
   the hill" ("A king that reaches a centre square (d4, e4, d5 or e5) wins at once."), "Three-check" ("Give check three
   times to win.") and "Atomic" ("Normal captures explode and take the pieces around them, except pawns. Blow up the other
@@ -601,6 +606,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   encoded states.
 - Persistence: save the game, settings and history under `powerchess.v1` after each action. Existing tabs resume their own
   game from sessionStorage. A fresh tab starts from the latest localStorage save. Reloading isn't a new shared save.
+  A saved, unplayed Surge start from rules version 4 opens with 1 power each, including a pending draft. Games with
+  moves keep their saved meters and history.
   The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3`, `atomic` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
   side's on one device). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
@@ -633,8 +640,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ## 4. Online protocol (live room + saved game)
 
-Protocol version is `v:6` (rules version 4: the game options of MODES.md travel in `st`, timed games carry their clocks,
-and a drafted game is drafted over the wire; `v:5` was the same before King of the hill, Three-check and Atomic, whose games
+Protocol version is `v:7` (rules version 5: both players start with 1 power even with Surge). `v:6` started Surge at 3.
+The game options travel in `st`, timed games carry their clocks, and a drafted game is drafted over the wire.
+(`v:5` was the same before King of the hill, Three-check and Atomic, whose games
 a `v:5` page can't read; `v:4` was rules version 3 with signed seats, `v:3` the same protocol under rules version 2). A
 peer or saved game with the same code but a different `v` is never adopted; the page shows "Your friend is on a
 different version of the page — both of you reload it" instead.
@@ -650,7 +658,7 @@ neither, the online pane says why and how to get access.
   base64url) goes out with every update; the private key never leaves the browser: it is saved with the game
   (`powerchess.v1`) and in a ring of this browser's last 20 seats by code (`powerchess.seats`).
 - Every update of a seated page is signed (`sig`, base64url) over the text
-  `['pc', 6, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
+  `['pc', 7, code, role, side, g, s, opp, clk, pre, dr, st].join('|')`, where `role`/`side` are the writer's, `opp` is the
   key it has locked ('' before), `clk` is a timed game's clocks as `w + ',' + b` (`'283000,303000'`), '' in an untimed
   game, `pre` is `'pre'` in a draft ('' otherwise) and `dr` the writer's picks once it is ready in a draft (`'BBAAAA'`,
   '' otherwise). So everything that says where the game stands is signed: which game and update, the state with its
@@ -680,7 +688,7 @@ neither, the online pane says why and how to get access.
 ### Two transports, one game
 - **Live room presence** (any signed-in viewer the platform admits to the room, any access level):
   ```js
-  room.presence({ pc: { v:6, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
+  room.presence({ pc: { v:7, code:'KXQM', role:'host'|'guest', name:'Ada', key, g:1, s:7, side:'w'|'b', st:'<encode(state)>', clk:{w, b}, pre:true, dr:'BBAAAA', ready:true, opp, sig } });
   room.onPeers(({peers}) => { ... }, (err) => { ... });   // the second callback: the stream failed
   ```
   `side`, `st`, `opp` and `sig` are sent once the page has a seat, `clk` with them when `st` has `opt.clock` (see
@@ -688,7 +696,7 @@ neither, the online pane says why and how to get access.
   is left out otherwise (never `null` or `false`). Peers on this code are the opponent (other role, locked key), other
   tabs of this seat (same role and key, `!peer.sameTab`: another tab of the same person counts), or watchers.
 - **Saved game** (`db`): the document `games/<CODE>` =
-  `{ v:6, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
+  `{ v:7, code, g, s, st, clk?, pre?, dr?, ready?, by, opp, sig, host:{name, side, key}, guest:{name, key}|null, t }`:
   `by` is the seat that wrote it last (its key is `host.key` or `guest.key`), `clk`, `pre`, `dr`, `ready`, `opp` and
   `sig` that seat's, as in its presence (`t` = the writer's `Date.now()`, display only). Any signed-in viewer can read it;
   writing needs Contributor ("interact") access or above. It connects a game when the live room can't, and lets a player come back later even if the opponent has gone
@@ -714,7 +722,7 @@ neither, the online pane says why and how to get access.
   that start the same new game at once hold the same state. A host whose code was taken starts its game (or draft) again
   under the new code if nobody has acted in it yet.
 - **Join**: the guest types the code (uppercased, spaces dropped; I, L, O and digits stay visible with "Codes never use I,
-  L, O or numbers — check the code"), publishes `{pc:{v:6, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
+  L, O or numbers — check the code"), publishes `{pc:{v:7, code, role:'guest', name, key, g:0, s:0}}` and subscribes to
   `games/<CODE>`. Whichever transport first shows a signed host game whose host hasn't locked another guest seats the
   guest on the other side. A seated guest adds `guest:{name, key}` to the saved game with `update` (or saves the whole
   game if the host's page couldn't). After 9 s with both transports settled and nothing found: "No game KXQM yet. Check

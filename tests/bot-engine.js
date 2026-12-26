@@ -18,11 +18,7 @@ const path = require('path');
 const PowerChess = require(process.env.ENGINE_PATH || path.join(__dirname, '..', 'engine.js'));
 const ref = PowerChess();
 
-const PRESET = {
-  easy: { depth: 1, timeMs: 300, noise: 150 },
-  medium: { depth: 2, timeMs: 700, noise: 25 },
-  hard: { depth: 5, timeMs: 1500, noise: 10 }
-};
+const PRESET = ref.PRESETS;
 const GAMES = +(process.argv[2] || 10);
 const CAPPLY = 150;
 let problems = [];

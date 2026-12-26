@@ -7,7 +7,7 @@
 const used = (power) => (g) => g.used.has(power);
 const LIST = [
   { id: 'WIN_BOT', name: 'First Win', text: 'Beat the bot without a hint.', earned: (g) => g.won },
-  { id: 'WIN_MEDIUM', name: 'Stepping Up', text: 'Beat the Medium or Hard bot without a hint.', earned: (g) => g.won && g.level !== 'easy' },
+  { id: 'WIN_MEDIUM', name: 'Stepping Up', text: 'Beat the Medium or Hard bot without a hint.', earned: (g) => g.won && (g.level === 'medium' || g.level === 'hard') },
   { id: 'WIN_HARD', name: 'Giant Slayer', text: 'Beat the Hard bot without a hint.', earned: (g) => g.won && g.level === 'hard' },
   { id: 'WIN_NO_POWERS', name: 'Old School', text: 'Beat the bot without using a power or a hint.', earned: (g) => g.won && g.whole && !g.used.size },
   { id: 'WIN_POWER_MATE', name: 'Final Strike', text: 'Checkmate the bot with a power, without a hint.', earned: (g) => g.won && g.reason === 'checkmate' && g.last.t !== 'move' },
@@ -38,7 +38,7 @@ function earned(E, save) {
   return LIST.filter((a) => a.earned(g)).map((a) => a.id);
 }
 
-const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const LEVELS = { beginner: 'Beginner', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 // What friends see next to the player's name. The texts for these tokens are in rich_presence_english.vdf.
 function presence(save) {
   if (save && save.mode === 'local') return { steam_display: '#TwoPlayers' };

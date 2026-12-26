@@ -2,7 +2,7 @@
 
 An original chess variant: normal chess, plus every piece type has one special power.
 Each side fills a power meter (0–10) and spends it on powers. Play against a bot
-(Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
+(Beginner, Easy, Medium or Hard), two players on one device, or online with a friend, with game modes that change the rules
 (Power Surge, Shuffle start, a power draft, King of the hill, Three-check, Atomic, clocks), or solve puzzles.
 
 ## Play
@@ -50,7 +50,7 @@ including exact edge cases, are in [SPEC.md](SPEC.md).
 Turn these on under **Game options** in the mode menu, against the bot, on one device or when you create an online game.
 They combine freely.
 
-- **Power Surge**: each normal move earns 2 power instead of 1, and both sides start with 3.
+- **Power Surge**: both sides start with 1 power. Each normal move earns 2 instead of 1.
 - **Shuffle start**: the back-rank pieces start in a random order, the same for both sides. No castling.
 - **Power draft**: before the game each player picks, for each piece type, its standard power or a draft one. The bot
   drafts at random; on one device White picks, then passes to Black; online each player picks on their own screen.

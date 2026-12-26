@@ -4,7 +4,7 @@
 // What it measures, in the real page opened over file://, at CPU throttling 1x, 4x and 6x
 // (CDP Emulation.setCPUThrottlingRate):
 //  - reply: from the human's move (a2-a3, clicked) to the bot's reply committed on the board (saved and the square
-//    labels updated; the piece's slide animation comes after), for Easy, Medium and Hard, from three middlegames that
+//    labels updated; the piece's slide animation comes after), for all four levels, from three middlegames that
 //    test-engine.js times too ('Hard timings': kiwipete, qgd, sicilian), each loaded as a saved game with White to move.
 //    Each run reloads the page, so it includes starting the bot's Web Worker.
 //  - while Hard thinks (from the first frame after the human's move to the reply): the longest gap between
@@ -16,7 +16,7 @@
 //  - every bot reply starts one Web Worker (one page load per reply), so none fell back to the main thread.
 //
 // Limits (generous: other jobs may load the machine; checked at 1x and 4x only, 6x is reported):
-//  - reply <= preset timeMs + 350 ms minimum thinking time + 1000 ms slack  (Easy 1650, Medium 2050, Hard 2850 ms);
+//  - reply <= preset timeMs + 350 ms minimum thinking time + 1000 ms slack  (Beginner/Easy 1650, Medium 2050, Hard 2850 ms);
 //  - while Hard thinks: longest frame gap < 200 ms, longest long task < 200 ms, click feedback < 200 ms.
 //
 // Caveat: Chromium throttles only the page's main thread. CDP refuses the throttle on a worker target ("Operation is
@@ -37,7 +37,7 @@ if (NAME !== 'chromium') {
 const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const KEY = 'powerchess.v1';
 const STUB = () => { window.claude = { use: async () => null }; };
-const PRESETS = { easy: 300, medium: 700, hard: 1500 }; // timeMs per SPEC §2 bot presets
+const PRESETS = E.PRESETS;
 const RATES = [1, 4, 6];
 const CHECKED = new Set([1, 4]);
 const SLACK = 1000, MIN_THINK = 350, MAIN_LIMIT = 200;
@@ -155,7 +155,7 @@ function playAndTime({ from, to, key }) {
   console.log('\n# Bot reply after the human move (ms, move to reply on the board)');
   console.log('  ' + ['rate', 'bot', ...names, 'limit'].map((s, i) => i < 2 ? String(s).padEnd(7) : pad(s, 9)).join(''));
   for (const rate of RATES) for (const diff of Object.keys(PRESETS)) {
-    const lim = PRESETS[diff] + MIN_THINK + SLACK;
+    const lim = PRESETS[diff].timeMs + MIN_THINK + SLACK;
     console.log('  ' + (rate + 'x').padEnd(7) + diff.padEnd(7) + names.map((n) => pad(reply[rate][diff][n], 9)).join('') + pad(CHECKED.has(rate) ? lim : '(info)', 9));
   }
   console.log('\n# Main thread while Hard thinks (ms)');
@@ -167,7 +167,7 @@ function playAndTime({ from, to, key }) {
   const node = POSITIONS.map(([label, fen, pw]) => {
     const s = E.apply(E.fromFEN(fen, pw), { t: 'move', from: E.sq('a2'), to: E.sq('a3') });
     const t0 = Date.now();
-    E.bestAction(s, { depth: 5, timeMs: PRESETS.hard, noise: 0 });
+    E.bestAction(s, { ...PRESETS.hard, noise: 0 });
     return [label, Date.now() - t0];
   });
   console.log('  Hard search in Node (host speed): ' + node.map(([l, ms]) => l + ' ' + ms + ' ms').join(', ') +
@@ -180,7 +180,7 @@ function playAndTime({ from, to, key }) {
   for (const rate of RATES) {
     if (!CHECKED.has(rate)) continue;
     for (const diff of Object.keys(PRESETS)) {
-      const lim = PRESETS[diff] + MIN_THINK + SLACK;
+      const lim = PRESETS[diff].timeMs + MIN_THINK + SLACK;
       const worst = Math.max(...names.map((n) => reply[rate][diff][n]));
       check(rate + 'x ' + diff + ': bot replies within ' + lim + ' ms (worst ' + worst + ')', worst <= lim, reply[rate][diff]);
       check(rate + 'x ' + diff + ': bot takes at least the 350 ms minimum thinking time', Math.min(...names.map((n) => reply[rate][diff][n])) >= MIN_THINK - 5, reply[rate][diff]);
