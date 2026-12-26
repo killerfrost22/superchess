@@ -147,7 +147,8 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
   await step('The mode dialog\'s game options: names, roles, keyboard, focus trap, shown for the bot and two players only', async () => {
     const { ctx, page } = await open(browser, { tag: 'dialog' });
     check('a fresh page plays a standard game: no options in its state', !(await states(page))[0].opt);
-    check('…and the header says just the bot', (await modeLabel(page)) === 'Medium bot', await modeLabel(page));
+    check('the board opens with a visible Play menu for the current opponent', !(await page.isVisible('#dlg-mode')) &&
+      (await page.innerText('#btn-mode')) === 'Play: Medium bot', await page.innerText('#btn-mode'));
     await page.click('#btn-mode');
     const snap = await page.locator('#dlg-mode').ariaSnapshot();
     check('a "Game options" group', /group "Game options"/.test(snap), snap);
@@ -216,7 +217,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     const set = (await saved(page)).settings;
     check('the settings remember them', set.surge === true && set.shuffle === true && set.clock === '5+3', set);
     check('the header sums them up', (await modeLabel(page)) === 'Medium bot · Surge · Shuffle · 5+3', await modeLabel(page));
-    check('…and its button still says what it does', (await page.getAttribute('#btn-mode', 'aria-label')) === 'Game mode: Medium bot · Surge · Shuffle · 5+3. Change');
+    check('the Play button names the full game and offers to change mode', (await page.getAttribute('#btn-mode', 'aria-label')) === 'Play: Medium bot · Surge · Shuffle · 5+3. Change game mode');
     await page.reload(); await page.waitForSelector('#sq-e2');
     await page.click('#btn-mode');
     check('after a reload the dialog shows them', await page.isChecked('#opt-surge') && await page.isChecked('#opt-shuffle') && await page.isChecked('#game-opts input[value="5+3"]'));
@@ -268,7 +269,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       await page.keyboard.press('Escape');
       await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
       const h = await page.evaluate(() => {
-        const l = document.getElementById('mode-label'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
+        const l = document.querySelector('#btn-mode .mode-name'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
         return { sw: document.documentElement.scrollWidth, cut: l.scrollWidth > l.clientWidth, ell: getComputedStyle(l).textOverflow, right: c.right, fs: parseFloat(getComputedStyle(document.querySelector('#panel-bottom .clock')).fontSize) };
       });
       check(theme + ': a timed game has no sideways scroll, its clock inside the screen and at least 13 px', h.sw <= 360 && h.right <= 360 && h.fs >= 13, h);
