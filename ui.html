@@ -287,10 +287,13 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 /* a checkmated king lies on its side where the finisher knocked it, fallen away from the piece giving check */
 .pc.fall-r .art{transform:rotate(90deg)}
 .pc.fall-l .art{transform:rotate(-90deg)}
-/* Checkmate finisher (SPEC §3): over the board, a copy of it tips back in 3D with the pieces standing on it, the pieces
-   giving check strike and the mated king is knocked flat. Only decoration: no pointer events, hidden from screen readers,
-   and nothing in it has a filter or blend mode */
+/* Checkmate finisher (SPEC §3), over the board: the whole board as a solid model (finish3d.js, .fin3), or, where the browser
+   has no WebGL or draws it too slowly, a copy of the board that tips back with flat pieces standing on it. Only decoration: no pointer events,
+   hidden from screen readers, and nothing in it has a filter or blend mode */
 .fin{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;border-radius:inherit;background:radial-gradient(130% 90% at 50% 10%,rgb(255 200 210 / .1),transparent 60%),var(--velvet),radial-gradient(140% 110% at 50% 18%,var(--crimson-hi) 0%,var(--crimson) 40%,var(--crimson-lo) 72%,#0d0205 100%)}
+/* the model takes the frame's place too: its script sets how far it reaches past the board, and the frame's corners */
+.fin3{background:radial-gradient(120% 80% at 50% 0%,rgb(255 190 205 / .05),transparent 60%),var(--velvet),radial-gradient(130% 100% at 50% 78%,#4a0b17 0%,#2a060e 48%,#0e0204 100%)}
+.fin3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .fin-shake,.fin-cam,.fin-pcs,.fin-pc{position:absolute;transform-style:preserve-3d}
 .fin-shake,.fin-cam,.fin-pcs{inset:0}
 /* just above the squares, so the effects and pieces never sort under them where they lie flat */
@@ -1946,7 +1949,10 @@ const BLAST = { ms: 160 };
 const CONVERT = { ms: 560, hold: 0.36 };
 /* Checkmate finisher timing (ms from its start, SPEC §3): the board tips back and the pieces stand up (in); the pieces giving
    check wind up (wind) and strike (hit); the king reels, falls (fall) and lands (land); "Checkmate" slams in (title); the
-   board settles flat again (out) and the finisher ends (ms). It starts a beat after the mating action's own effect (fxMs). */
+   board settles flat again (out) and the finisher ends (ms). It starts a beat after the mating action's own effect (fxMs).
+   In 3D the pieces also rise out of the board (over `rise`), those that struck go home (from `back`), and the model fades
+   in and out over the page's own board (fade). FINISH is the flat one, for a browser without WebGL. */
+const FINISH3D = { in: 1050, rise: 900, wind: 1450, hit: 1720, fall: 2130, land: 2560, title: 2260, back: 3000, out: 4350, ms: 5350, fade: 260, beat: 150 };
 const FINISH = { in: 650, wind: 900, hit: 1050, fall: 1300, land: 1650, title: 1500, out: 2750, ms: 3500, beat: 150 };
 /* How long each action takes to play out on the board (ms), and an Atomic capture with its blast: the finisher and a reply
    come after it. Nothing plays without motion. */
@@ -1956,9 +1962,11 @@ const fxMs = (s, a) => (!a || !motion() ? 0 : a.t === 'move' && a.cap && atomicG
 /* How much longer (ms) the bot or a puzzle's defender, thinking since t0, holds its reply to the position on the board: 350 ms
    in all, and until the action it answers has played out */
 const replyWait = (t0) => Math.max(0, Math.max(350, fxMs(cur(), cur().last)) - (performance.now() - t0));
-/* the finisher on the board: the timer that starts or ends it, its overlay, the position and orientation it shows, and when it
-   ends (Date.now()) */
-const FIN = { timer: 0, el: null, key: '', orient: '', until: 0 };
+/* the finisher on the board: its timer and overlay, the position and orientation it shows, and whether the board under
+   it already shows the king down */
+const FIN = { timer: 0, el: null, key: '', orient: '', down: false, resize: null };
+/* its 3D scene, kept from one checkmate to the next; `size` is how much of the screen's sharpness it draws with (pace) */
+const FIN3 = { scene: null, canvas: null, none: false, fast: false, size: 1, was: null, set: false };
 function movePairs(a) {
   switch (a.t) {
     case 'move': {
@@ -2178,6 +2186,7 @@ function playFx(a) {
 }
 
 /* ================= checkmate finisher ================= */
+/*__FINISH3D__*/
 /* The squares of `by`'s pieces that attack square q on board b by a normal move: check comes only from those (SPEC §1) */
 function attackers(b, q, by) {
   const out = [];
@@ -2208,7 +2217,7 @@ function mateOf(s) {
 }
 /* the mated king lies on its side once its finisher is over: at once with reduced motion, and after a reload */
 function syncFall() {
-  const m = !FIN.timer && !FIN.el && st().reason === 'checkmate' ? mateOf(cur()) : null;
+  const m = (FIN.down || (!FIN.timer && !FIN.el)) && st().reason === 'checkmate' ? mateOf(cur()) : null;
   for (const [sq, e] of pieceEls) {
     e.classList.toggle('fall-r', !!m && sq === m.k && m.dir > 0);
     e.classList.toggle('fall-l', !!m && sq === m.k && m.dir < 0);
@@ -2217,29 +2226,162 @@ function syncFall() {
 function stopFinish() {
   clearTimeout(FIN.timer);
   FIN.timer = 0;
-  FIN.until = 0;
+  FIN.down = false;
+  if (FIN.resize) { FIN.resize.disconnect(); FIN.resize = null; }
   if (FIN.el) { FIN.el.remove(); FIN.el = null; }
+  if (FIN3.scene) { FIN3.canvas.remove(); FIN3.scene.size(1); } // keep the scene but release the overlay and its picture
+}
+/* A local board turns when the actual finisher ends, including a shorter fallback or a lost graphics context.
+   Undo, manual Flip and New game cancel it instead and do their own render. */
+function endFinish() {
+  stopFinish();
+  if (G.mode === 'local' && G.settings.flipEach && ui.orient !== wantOrient()) render({});
+  else syncFall();
 }
 /* After a mating action, unless reduced motion is on: the finisher, a beat after the action's own effect */
 function finish(a) {
   if (!motion() || st().reason !== 'checkmate') return;
-  const s = cur(), m = mateOf(s);
-  const wait = fxMs(s, a) + FINISH.beat;
-  FIN.key = curKey(); FIN.orient = ui.orient; FIN.until = Date.now() + wait + FINISH.ms;
+  const s = cur(), m = mateOf(s), start = performance.now() + fxMs(s, a) + FINISH.beat;
+  FIN.key = curKey(); FIN.orient = ui.orient;
+  const show = (v) => {
+    const solid = v && FIN3.scene === v;
+    try { FIN.el = solid ? finisher3d(v) : finisher(s, a, m); }
+    catch (x) { endFinish(); return; } // the king lies down all the same
+    FIN.timer = setTimeout(endFinish, solid ? FINISH3D.ms : FINISH.ms);
+  };
+  // the scene is made while the mating piece is still on its way
   FIN.timer = setTimeout(() => {
-    FIN.el = finisher(s, a, m);
-    FIN.timer = setTimeout(() => { stopFinish(); syncFall(); }, FINISH.ms);
-  }, wait);
+    let v = null;
+    // a first picture, off the page, so that the graphics have done their setting up before it matters
+    try {
+      v = scene3d();
+      if (v) {
+        v.load(sceneOf(s, a, m));
+        if (!FIN3.fast) FIN3.fast = keepsUp(v);
+        if (FIN3.fast) { sharpen(v); v.draw(FINISH3D.hit); v.draw(0); } else { FIN3.none = true; FIN3.scene = FIN3.canvas = v = null; }
+      }
+    } catch (x) { v = null; }
+    FIN.timer = setTimeout(show, Math.max(0, start - performance.now()), v);
+  }, 50);
+}
+/* Whether the graphics are up to the scene: a small picture of it takes a moment at most. A browser that draws WebGL on the
+   processor would show a few pictures a second, so it gets the flat finisher. */
+function keepsUp(v) {
+  v.size(160);
+  v.draw(FINISH3D.hit);
+  v.settle(); // the first one sets everything up
+  const t = performance.now();
+  v.draw(FINISH3D.hit + 60);
+  v.settle();
+  return performance.now() - t < 45;
+}
+/* the 3D scene, or null where the browser can't draw one */
+function scene3d() {
+  if (FIN3.scene || FIN3.none) return FIN3.scene;
+  const c = document.createElement('canvas');
+  FIN3.scene = Finish3D(c);
+  if (!FIN3.scene) { FIN3.none = true; return null; }
+  FIN3.canvas = c;
+  // the system took the graphics back: this finisher ends, the next one starts afresh
+  c.addEventListener('webglcontextlost', () => {
+    if (FIN3.canvas !== c) return;
+    FIN3.scene = FIN3.canvas = null;
+    FIN3.fast = false;
+    if (FIN.el && FIN.el.contains(c)) endFinish();
+  });
+  return FIN3.scene;
+}
+/* the checkmate on the board as the scene takes it: places, colours and labels as the screen shows them now */
+function sceneOf(s, a, m) {
+  const sq = D.board.clientWidth / 8, frame = D.board.closest('.frame'), pieces = [], at = [], marks = [];
+  for (let q = 0; q < 64; q++) {
+    if (s.b[q] === '.') continue;
+    const d = sqToDisp(q);
+    at[q] = pieces.length;
+    pieces.push({ x: d & 7, z: d >> 3, type: U(s.b[q]), white: colorOf(s.b[q]) === 'w' });
+  }
+  bgCells.forEach((c, i) => { if (c.classList.contains('last')) marks.push({ x: i & 7, z: i >> 3, color: getComputedStyle(c, '::after').backgroundColor }); });
+  // a colour of the page as the theme has it
+  const probe = frame.appendChild(document.createElement('i')), color = (v) => { probe.style.color = 'var(' + v + ')'; return getComputedStyle(probe).color; };
+  const look = { light: color('--sq-l'), dark: color('--sq-d'), crimson: color('--crimson'), crimsonHi: color('--crimson-hi'), crimsonLo: color('--crimson-lo'), brass: color('--brass'), label: color('--label'), font: '700 SIZE ' + getComputedStyle(D.files).fontFamily };
+  probe.remove();
+  const words = (e) => [...e.children].map((c) => c.textContent);
+  return { pieces, king: at[m.k], by: m.by.map((q) => at[q]), dir: m.dir, power: a.t !== 'move', half: frame.offsetWidth / sq / 2, round: parseFloat(getComputedStyle(frame).borderTopLeftRadius) / sq || 0,
+    time: FINISH3D, hill: !D.hill.hidden, marks, files: words(D.files), ranks: words(D.ranks), label: parseFloat(getComputedStyle(D.files).fontSize) / sq, look };
+}
+/* The finisher in 3D (SPEC §3): the scene over the board and its frame, and "Checkmate" slamming in over it. The scene's clock
+   is the overlay's own fade, a Web Animation, so whatever steps the page's animations (desktop/scripts/make-trailer.js)
+   steps the scene with them. */
+function finisher3d(v) {
+  const F = FINISH3D, frame = D.board.closest('.frame'), W = frame.offsetWidth;
+  const fin = document.createElement('div'), title = document.createElement('div'), t0 = performance.now();
+  fin.className = 'fin fin3';
+  fin.setAttribute('aria-hidden', 'true');
+  title.className = 'fin-title';
+  title.dataset.t = 'Checkmate';
+  title.style.top = '6%';
+  // The frame's padding changes at phone breakpoints, not just its width.
+  const fit = () => {
+    const width = frame.offsetWidth;
+    fin.style.inset = (D.board.clientWidth - width) / 2 + 'px';
+    fin.style.borderRadius = getComputedStyle(frame).borderTopLeftRadius;
+    title.style.fontSize = Math.round(width * .112) + 'px';
+    sharpen(v);
+  };
+  fit();
+  FIN.resize = new ResizeObserver(fit);
+  FIN.resize.observe(frame);
+  fin.append(FIN3.canvas, title);
+  v.draw(0);
+  D.board.appendChild(fin);
+  const clock = finAnim(fin, [[0, { opacity: 0 }], [F.fade, { opacity: 1 }], [F.ms - F.fade - 20, { opacity: 1 }], [F.ms - 20, { opacity: 0 }]], F.ms);
+  finAnim(title, slam(W, F.title, F.out), F.ms);
+  let last = 0, took = [];
+  const step = (now) => {
+    if (FIN.el !== fin || FIN3.scene !== v) return;
+    const t = clock && clock.currentTime !== null ? Number(clock.currentTime) : performance.now() - t0;
+    // the page's own board shows the king down before the model fades off it
+    if (!FIN.down && t > F.out + 200) { FIN.down = true; syncFall(); }
+    // (not in its first half second, while the page itself is still catching its breath)
+    if (last && t > 500 && took.push(now - last) === 12) { if (pace(took.sort((x, y) => x - y)[6])) sharpen(v); took = []; }
+    last = now;
+    v.draw(t);
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return fin;
+}
+/* the scene as large as the frame, in the screen's own pixels (two to a CSS pixel at most) times FIN3.size */
+function sharpen(v) {
+  v.size(Math.max(1, Math.min(1600, Math.round(D.board.closest('.frame').offsetWidth * Math.min(2, window.devicePixelRatio || 1) * FIN3.size))));
+}
+/* Pictures `ms` apart: more than 24 and they are drawn smaller, until they keep up. A size that didn't make them faster is
+   taken back for good: the device then holds every page to that pace (an iPhone saving power draws 30 a second). True when
+   the size changed. */
+function pace(ms) {
+  if (FIN3.set) return false;
+  const was = FIN3.was;
+  FIN3.was = null;
+  if (was && ms > was.ms * .88) { FIN3.size = was.size; FIN3.set = true; return true; }
+  if (ms <= 24 || FIN3.size < .4) return false;
+  FIN3.was = { ms, size: FIN3.size };
+  FIN3.size *= .7;
+  return true;
 }
 /* One Web Animation of a finisher part over the finisher's whole length: keyframes [ms from its start, values], each part
    held at its first values before them and at its last after */
-function finAnim(e, kf) {
+function finAnim(e, kf, ms = FINISH.ms) {
   const f = kf.slice();
   if (f[0][0] > 0) f.unshift([0, f[0][1]]);
-  if (f[f.length - 1][0] < FINISH.ms) f.push([FINISH.ms, f[f.length - 1][1]]);
-  try { e.animate(f.map(([t, k]) => Object.assign({}, k, { offset: t / FINISH.ms })), { duration: FINISH.ms, fill: 'both' }); } catch (x) { /* that part stays still */ }
+  if (f[f.length - 1][0] < ms) f.push([ms, f[f.length - 1][1]]);
+  try { return e.animate(f.map(([t, k]) => Object.assign({}, k, { offset: t / ms })), { duration: ms, fill: 'both' }); } catch (x) { return null; /* that part stays still */ }
 }
-/* The finisher (SPEC §3), over the board: a copy of it tips back in 3D with its pieces standing up; the pieces giving check
+/* "Checkmate" slamming in at `at` ms and tipping away at `out`, in a finisher W px wide */
+function slam(W, at, out) {
+  const word = (x, z, o, easing) => ({ transform: 'perspective(' + Math.round(W * 1.2) + 'px) rotateX(' + x + 'deg) scale(' + z + ')', opacity: o, easing: easing || 'linear' });
+  return [[at, word(78, 2.4, 0, 'cubic-bezier(.55,0,.9,.45)')], [at + 300, word(0, .92, 1, 'ease-out')], [at + 420, word(0, 1, 1)], [out, word(0, 1.05, 1, 'ease-in')], [out + 300, word(-40, 1.1, 0)]];
+}
+/* The flat finisher, for a browser without WebGL: a copy of the board tips back in 3D with its pieces standing up; the pieces giving check
    wind up and strike the king (brass, or cyan when a power mated), the board cracks and shakes, the king reels and falls on
    its side, and "Checkmate" slams in. Then the board settles flat with the king lying as the board shows it afterwards. */
 function finisher(s, a, m) {
@@ -2355,9 +2497,7 @@ function finisher(s, a, m) {
   title.dataset.t = 'Checkmate';
   title.style.fontSize = Math.round(W * .115) + 'px';
   title.style.top = '7%';
-  const word = (x, z, o, easing) => ({ transform: 'perspective(' + Math.round(W * 1.2) + 'px) rotateX(' + x + 'deg) scale(' + z + ')', opacity: o, easing: easing || 'linear' });
-  jobs.push([title, [[F.title, word(78, 2.4, 0, 'cubic-bezier(.55,0,.9,.45)')], [F.title + 300, word(0, .92, 1, 'ease-out')], [F.title + 420, word(0, 1, 1)], [F.out, word(0, 1.05, 1, 'ease-in')],
-    [F.out + 300, word(-40, 1.1, 0)]]]);
+  jobs.push([title, slam(W, F.title, F.out)]);
   cam.append(fx, pcs);
   shake.appendChild(cam);
   fin.append(shake, vig, title);
@@ -2432,8 +2572,11 @@ function renderBoard(o) {
   endDrag(o.action);
   const s = cur();
   const t = st();
-  // a finisher shows one position from one side: another position or a flip ends it
-  if ((FIN.timer || FIN.el) && (FIN.key !== curKey() || FIN.orient !== ui.orient)) stopFinish();
+  // A finisher shows one position from one side. Reduced motion also ends a pending or running WebGL scene.
+  if ((FIN.timer || FIN.el) && (!motion() || FIN.key !== curKey() || FIN.orient !== ui.orient)) {
+    stopFinish();
+    if (!motion()) ui.orient = wantOrient();
+  }
   D.board.dataset.orient = ui.orient;
   for (let i = 0; i < 8; i++) {
     D.files.children[i].textContent = 'abcdefgh'.charAt(ui.orient === 'w' ? i : 7 - i);
@@ -3120,11 +3263,12 @@ function commit(a) {
 /* the board turns to the side to move once the action has played out, and after a checkmate's finisher */
 function scheduleFlip() {
   clearTimeout(ui.flipTimer);
+  if (FIN.timer) return; // endFinish turns it
   ui.flipTimer = setTimeout(() => {
     if (G.mode !== 'local' || ui.orient === wantOrient()) return;
     render({});
     if (ui.promo) placePromo(); // a picker opened meanwhile follows its square (focus stays where it is)
-  }, motion() ? Math.max(750, FIN.until - Date.now() + 50) : 0);
+  }, motion() ? 750 : 0);
 }
 function onSquare(sq) {
   if (ui.promo) { closePromo(); return; }

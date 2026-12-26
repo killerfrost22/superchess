@@ -964,12 +964,10 @@ function reportContrast(label, rows) {
       return p ? { cls: p.className, turn: getComputedStyle(p.querySelector('.art')).transform } : null;
     }, n);
     const finOn = (page) => page.evaluate(() => !!document.querySelector('#board .fin'));
-    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'finisher', seed: saveData('bot', [MATE1]) });
-    await clickSq(page, 'a1'); await clickSq(page, 'a8');
-    await page.waitForSelector('#board .fin', { state: 'attached', timeout: 2000 });
-    check('the king stands until the finisher has knocked it over', !/fall/.test((await pieceOn(page, 'g8')).cls), await pieceOn(page, 'g8'));
-    await page.waitForTimeout(1100); // the rook's strike has landed
-    const mid = await page.evaluate(() => {
+    const mateNow = async (page) => { await clickSq(page, 'a1'); await clickSq(page, 'a8'); await page.waitForSelector('#board .fin', { state: 'attached', timeout: 8000 }); };
+    const over = (page) => page.waitForSelector('#board .fin', { state: 'detached', timeout: 15000 });
+    // what both finishers keep to
+    const common = (page) => page.evaluate(() => {
       const f = document.querySelector('#board .fin'), r = document.getElementById('sq-e4').getBoundingClientRect(), bad = [];
       for (const a of document.getAnimations()) {
         const t = a.effect && a.effect.target; if (!t) continue;
@@ -978,18 +976,64 @@ function reportContrast(label, rows) {
           if ((cs.filter && cs.filter !== 'none') || (cs.mixBlendMode && cs.mixBlendMode !== 'normal') || (cs.backdropFilter && cs.backdropFilter !== 'none')) { bad.push((t.getAttribute('class') || t.tagName) + ' under ' + (e.getAttribute('class') || e.tagName)); break; }
         }
       }
-      return { hidden: f && f.getAttribute('aria-hidden'), events: f && getComputedStyle(f).pointerEvents, under: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id,
-        tipped: f && getComputedStyle(f.querySelector('.fin-cam')).transform !== 'none', strikes: f ? f.querySelectorAll('.fin-beam:not(.core)').length : 0, bad, msg: document.getElementById('st-msg').textContent };
+      return { hidden: f && f.getAttribute('aria-hidden'), events: f && getComputedStyle(f).pointerEvents, under: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).id, bad, msg: document.getElementById('st-msg').textContent };
     });
-    check('finisher: over the board after the mate, hidden from screen readers, clicks go through to the board', mid.hidden === 'true' && mid.events === 'none' && mid.under === 'sq-e4', mid);
-    check('finisher: the board is tipped back and the one piece giving check strikes', mid.tipped && mid.strikes === 1, mid);
-    check('finisher: no animated element has a filter or blend mode', mid.bad.length === 0, mid.bad.join(', '));
-    check('finisher: the status line says the result meanwhile', mid.msg === 'Checkmate — you win', mid.msg);
-    await shot(page, 'finisher-1280');
-    await page.waitForSelector('#board .fin', { state: 'detached', timeout: 6000 });
-    const down = await pieceOn(page, 'g8');
-    // a8 is to the king's left as White sees it, so it falls to the right
-    check('after the finisher the mated king lies on its side, fallen away from the rook', /\bfall-r\b/.test(down.cls) && /^matrix\(\S+, 1, -1, /.test(down.turn), down);
+    const checkCommon = (kind, mid) => {
+      check(kind + ' finisher: over the board after the mate, hidden from screen readers, clicks go through to the board', mid.hidden === 'true' && mid.events === 'none' && mid.under === 'sq-e4', mid);
+      check(kind + ' finisher: no animated element has a filter or blend mode', mid.bad.length === 0, mid.bad.join(', '));
+      check(kind + ' finisher: the status line says the result meanwhile', mid.msg === 'Checkmate — you win', mid.msg);
+    };
+    const checkDown = async (kind, page) => {
+      const down = await pieceOn(page, 'g8');
+      // a8 is to the king's left as White sees it, so it falls to the right
+      check('after the ' + kind + ' finisher the mated king lies on its side, fallen away from the rook', /\bfall-r\b/.test(down.cls) && /^matrix\(\S+, 1, -1, /.test(down.turn), down);
+    };
+
+    // CI draws WebGL on the processor, which the page finds too slow for the 3D finisher, so here its clock stands still while it
+    // measures that; and until the reload the finisher's end waits (__hold), so that there is time to look at it
+    const { ctx, page } = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'finisher', seed: saveData('bot', [MATE1]),
+      init: () => { performance.now = () => 0; const set = window.setTimeout; window.setTimeout = (f, ms, ...o) => set(f, window.__hold && ms > 5000 && ms < 6000 ? 60000 : ms, ...o); } });
+    const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl'));
+    if (NAME === 'chromium') check('Chromium draws WebGL here, so the 3D finisher is tested', webgl);
+    if (webgl) await page.evaluate(() => { window.__hold = true; });
+    await mateNow(page);
+    check('the king stands until the finisher has knocked it over', !/fall/.test((await pieceOn(page, 'g8')).cls), await pieceOn(page, 'g8'));
+    if (webgl) {
+      // the scene at a given moment: its clock is the overlay's own animation. Counts the colours on a grid of the picture,
+      // read in the frame that drew it, and how much of the grid is painted
+      const sceneAt = (page, t) => page.evaluate((t) => new Promise((done) => {
+        const f = document.querySelector('#board .fin3');
+        if (!f) { done(null); return; }
+        for (const a of f.getAnimations({ subtree: true })) { a.pause(); a.currentTime = t; }
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const c = f.querySelector('canvas'), gl = c.getContext('webgl'), px = new Uint8Array(4 * c.width * c.height), seen = new Set();
+          gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          let solid = 0, n = 0, sum = 0;
+          for (let y = 4; y < c.height; y += 9) for (let x = 4; x < c.width; x += 9) { const i = 4 * (y * c.width + x); n++; if (px[i + 3] === 255) solid++; seen.add(px[i] >> 3 << 10 | px[i + 1] >> 3 << 5 | px[i + 2] >> 3); sum = (sum * 31 + px[i] + px[i + 1] * 7 + px[i + 2] * 13) % 1e9; }
+          const a = f.getBoundingClientRect(), b = document.getElementById('frame').getBoundingClientRect();
+          done({ colours: seen.size, solid: Math.round(solid / n * 100), sum, error: gl.getError(), fits: Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom)) < 1, word: getComputedStyle(f.querySelector('.fin-title')).opacity });
+        }));
+      }), t);
+      const start = await sceneAt(page, 0), wide = await sceneAt(page, 1300), blow = await sceneAt(page, 1800);
+      check('3D finisher: takes the place of the board and its frame', start && start.fits, start);
+      check('3D finisher: starts on the board from straight above, which fills the picture', start && start.solid > 95, start);
+      check('3D finisher: draws the whole board in 3D, with room round it, and moves on', wide && wide.colours > 150 && wide.solid > 35 && wide.solid < 80 && wide.sum !== blow.sum && blow.colours > 150, { wide, blow });
+      check('3D finisher: WebGL reports no error', start && wide && blow && !start.error && !wide.error && !blow.error, { start, wide, blow });
+      checkCommon('3D', await common(page));
+      await shot(page, 'finisher-1280');
+      check('3D finisher: "Checkmate" is up once the king is down', Number((await sceneAt(page, 3000)).word) === 1);
+      await page.setViewportSize({ width: 360, height: 640 });
+      const phone = await sceneAt(page, 3200);
+      check('3D finisher: a resize to a phone still covers exactly the frame, without sideways scrolling', phone && phone.fits && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), phone);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await over(page);
+      check('turning on reduced motion during the 3D finisher ends it with the king down', /\bfall-r\b/.test((await pieceOn(page, 'g8')).cls));
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.setViewportSize({ width: 1280, height: 800 });
+    } else {
+      await over(page);
+      await checkDown('flat', page);
+    }
     await page.reload();
     await page.waitForSelector('#sq-e2');
     await page.waitForTimeout(700);
@@ -997,15 +1041,49 @@ function reportContrast(label, rows) {
     // Undo while the finisher plays ends it at once, and the king stands again
     await page.click('#btn-undo');
     check('Undo stands the king up again', !/fall/.test((await pieceOn(page, 'g8')).cls), await pieceOn(page, 'g8'));
-    await clickSq(page, 'a1'); await clickSq(page, 'a8');
-    await page.waitForSelector('#board .fin', { state: 'attached', timeout: 2000 });
+    await mateNow(page);
     await page.waitForTimeout(400);
     await page.click('#btn-undo');
     const undone = await page.evaluate(() => ({ fin: !!document.querySelector('#board .fin'), msg: document.getElementById('st-msg').textContent }));
     check('Undo during the finisher removes it at once', !undone.fin && !/Checkmate/.test(undone.msg) && !/fall/.test((await pieceOn(page, 'g8')).cls), undone);
-    await page.waitForTimeout(3600);
+    await page.waitForTimeout(5600);
     check('… and it does not come back', !(await finOn(page)) && !/fall/.test((await pieceOn(page, 'g8')).cls), await pieceOn(page, 'g8'));
+    if (webgl) {
+      // played through
+      await mateNow(page);
+      await over(page);
+      await checkDown('3D', page);
+      await page.click('#btn-undo');
+      // the system takes the graphics back: the finisher ends, and the next one draws again
+      await mateNow(page);
+      await page.evaluate(() => document.querySelector('.fin3 canvas').getContext('webgl').getExtension('WEBGL_lose_context').loseContext());
+      await page.waitForSelector('#board .fin', { state: 'detached', timeout: 2000 });
+      check('3D finisher: losing the graphics ends it, with the king down', /\bfall-r\b/.test((await pieceOn(page, 'g8')).cls), await pieceOn(page, 'g8'));
+      await page.click('#btn-undo');
+      await mateNow(page);
+      check('… and the next mate has it again', await page.evaluate(() => !!document.querySelector('#board .fin3 canvas')));
+    }
     await ctx.close();
+
+    // no WebGL: the flat finisher
+    const flat = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'finisher-flat', seed: saveData('bot', [MATE1]),
+      init: () => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...o) { return /webgl/.test(k) ? null : get.call(this, k, ...o); }; } });
+    await mateNow(flat.page);
+    await flat.page.waitForTimeout(1100); // the rook's strike has landed
+    const mid = await flat.page.evaluate(() => { const f = document.querySelector('#board .fin'); return { solid: f.classList.contains('fin3'), tipped: getComputedStyle(f.querySelector('.fin-cam')).transform !== 'none', strikes: f.querySelectorAll('.fin-beam:not(.core)').length }; });
+    check('flat finisher: the board is tipped back and the one piece giving check strikes', !mid.solid && mid.tipped && mid.strikes === 1, mid);
+    checkCommon('flat', await common(flat.page));
+    await shot(flat.page, 'finisher-flat-1280');
+    await over(flat.page);
+    await checkDown('flat', flat.page);
+    await flat.page.evaluate(([key, game]) => sessionStorage.setItem(key, game), [KEY, saveData('local', [MATE1], { flipEach: true })]);
+    await flat.page.reload();
+    await mateNow(flat.page);
+    check('the shared board stays on White for the mating move', (await flat.page.getAttribute('#board', 'data-orient')) === 'w');
+    await over(flat.page);
+    check('it turns to Black when the flat finisher ends, not on the longer 3D clock', (await flat.page.getAttribute('#board', 'data-orient')) === 'b' && /\bfall-l\b/.test((await pieceOn(flat.page, 'g8')).cls));
+    await flat.ctx.close();
+
     // reduced motion: no finisher, the king simply lies fallen
     const rm = await newPage(browser, { viewport: { width: 1280, height: 800 }, tag: 'finisher-rm', reducedMotion: 'reduce', seed: saveData('bot', [MATE1]) });
     await clickSq(rm.page, 'a1'); await clickSq(rm.page, 'a8');
@@ -1013,6 +1091,34 @@ function reportContrast(label, rows) {
     const q = await rm.page.evaluate(() => ({ fin: !!document.querySelector('#board .fin'), anims: document.getAnimations().length }));
     check('reduced motion: no finisher and no animation, the king lies fallen at once', !q.fin && q.anims === 0 && /\bfall-r\b/.test((await pieceOn(rm.page, 'g8')).cls), q);
     await rm.ctx.close();
+  });
+
+  await step('Finisher demo plays all five mates without replacing a real game', async () => {
+    const ctx = await browser.newContext({ reducedMotion: 'reduce' });
+    const site = 'https://superchess.test', demo = site + '/tests/finish-demo.html';
+    await ctx.route(site + '/**', (route) => {
+      const url = route.request().url();
+      if (url === demo) return route.fulfill({ path: path.join(__dirname, 'finish-demo.html') });
+      if (url === site + '/index.html') return route.fulfill({ path: path.resolve(__dirname, '../index.html') });
+      return route.fulfill({ contentType: 'text/html', body: '<title>Same site</title>' });
+    });
+    const page = await ctx.newPage(), other = await ctx.newPage();
+    await page.goto(site);
+    await other.goto(site);
+    const game = saveData('local', [E.newGame()]), later = saveData('bot', [MATE1]);
+    await page.evaluate(([k, v]) => { localStorage.setItem(k, v); sessionStorage.setItem(k, v); }, [KEY, game]);
+    await page.goto(demo);
+    for (const name of ['Rook', 'Knight', 'Queen', 'Two at once', 'You lose']) {
+      if (name !== 'Rook') await page.getByRole('button', { name, exact: true }).click();
+      await page.waitForFunction(() => document.getElementById('said').textContent.startsWith('Reduced motion:'), null, { timeout: 5000 });
+      const result = await page.frameLocator('#page').locator('#st-msg').textContent();
+      check(name + ': a real checkmate on the board', result === (name === 'You lose' ? 'Checkmate — Black wins' : 'Checkmate — you win'), result);
+    }
+    check('the tab and shared game are untouched while the demo plays', await page.evaluate(([k, v]) => sessionStorage.getItem(k) === v && localStorage.getItem(k) === v && !localStorage.getItem('powerchess.story'), [KEY, game]));
+    await other.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, later]);
+    await page.goto(site);
+    check('leaving the demo cannot overwrite a newer save from another tab', await other.evaluate((k) => localStorage.getItem(k), KEY) === later);
+    await ctx.close();
   });
 
   await step('Cyan accent reserved for power things (default view)', async () => {

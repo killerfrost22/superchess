@@ -17,20 +17,24 @@ Read these first:
 ## How the code fits together
 
 ```
-engine.js  ──┐
-             ├─ node build.js ──>  index.html   (the playable page; committed)
-ui.html    ──┘   (inlines engine.js at the /*__ENGINE__*/ marker)
+engine.js    ──┐
+finish3d.js  ──┼─ node build.js ──>  index.html   (the playable page; committed)
+ui.html      ──┘   (inlines the two scripts at the /*__ENGINE__*/ and /*__FINISH3D__*/ markers)
 ```
 
 - **`engine.js`**: all rules and the bot. It is ONE function, `PowerChess()`, which returns the API
   object. It must stay **fully self-contained**: no imports, no globals, no references to anything
   outside the function. The page ships `PowerChess.toString()` into a Blob Web Worker, where the bot
   searches. The last line, `module.exports`, is for Node tests; `build.js` strips it.
-- **`ui.html`**: the page template, with all CSS, markup and UI script in one file. The piece sprites are
+- **`finish3d.js`**: the checkmate finisher's 3D scene (SPEC.md §3 "Checkmate finisher"), plain WebGL with no library. Like
+  the engine it is ONE self-contained function, `Finish3D(canvas)`: ui.html hands it a checkmate (`sceneOf`) and a time, and
+  it draws that moment, so it never moves anything in the game. Returns `null` without WebGL; there, and where it is too
+  slow (`keepsUp`), ui.html plays the flat `finisher`. `tests/finish-demo.html` plays it on the real page without a game first.
+- **`ui.html`**: the page template, with all the other CSS, markup and UI script in one file. The piece sprites are
   original inline SVG; `tests/gen-sprites.js` regenerates them between markers in ui.html.
-- **`index.html`**: build output. **Never edit it by hand.** After changing engine.js or ui.html, run
+- **`index.html`**: build output. **Never edit it by hand.** After changing engine.js, finish3d.js or ui.html, run
   `node build.js` and commit the rebuilt index.html with your change.
-- **`build.js`**: inlines the engine and refuses to build if the marker is missing or duplicated.
+- **`build.js`**: inlines the engine and the 3D scene, and refuses to build if a marker is missing or duplicated.
 
 ### Engine essentials (details in SPEC.md §2)
 - Squares are 0..63 with `sq = rank*8 + file`, so a1 = 0, h1 = 7, a8 = 56.
@@ -130,8 +134,8 @@ npx playwright install webkit     # optional: Safari's engine, for PW_BROWSER=we
 
 | Command | What it does |
 |---|---|
-| `npm run build` | Rebuild index.html from engine.js and ui.html. |
-| `npm run lint` | ESLint's recommended rules over engine.js, ui.html's scripts, the tests and `desktop/` (`eslint.config.js`). In engine.js only the language's own globals pass, which keeps it self-contained. CI runs it on every pull request. |
+| `npm run build` | Rebuild index.html from engine.js, finish3d.js and ui.html. |
+| `npm run lint` | ESLint's recommended rules over engine.js, finish3d.js, ui.html's scripts, the tests and `desktop/` (`eslint.config.js`). In engine.js only the language's own globals pass, which keeps it self-contained. CI runs it on every pull request. |
 | `npm run test:engine` | Engine-only suites: fast, no browser. |
 | `npm test` | Rebuild, then run every suite (about 25 minutes). Logs go to `test-results/`. Needs bash; on Windows use Git Bash or WSL. |
 | `node tests/<suite>.js` | Run one suite. |
@@ -149,7 +153,7 @@ The suites that `npm test` runs:
 | `tests/fuzz-engine.js` | Random games, standard, with random draft sets for both sides, King of the hill, Three-check and Atomic, checked against an independent reference implementation of the rules. |
 | `tests/bot-engine.js` | Bot strength and speed per preset, in standard, drafted, King of the hill, Three-check and Atomic games. Its worst-case check scales Hard's time budget to the machine, so it holds on slower CPUs too. |
 | `tests/smoke.js` | End to end through the real page: moves, the powers, the bot, resigning, the move log, keyboard and screen-reader labels. |
-| `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark, the power effects under normal and reduced motion, and the checkmate finisher. Writes `shots/`. |
+| `tests/visual.js` | Layout, contrast, sizes and accessibility at several widths, light and dark, the power effects under normal and reduced motion, and the checkmate finisher, in 3D and without WebGL. Writes `shots/`. |
 | `tests/playtest-page.js` | The playtest report's page checks: Undo gives back meters and pieces, the board locks after the game ends, Undo after a resignation or a mate, reload then Undo, castling taken back and replayed. |
 | `tests/release-page.js` | Every end state through the page (stalemate win, mate by a power, fifty-move and material draws, resignation), each bot level as either colour, and reload and saved-game edge cases. |
 | `tests/a11y-page.js` | What screen-reader and keyboard players need over a whole game: names and roles, live announcements, focus after each action, the promotion picker, 200% zoom, forced colours. |
@@ -198,8 +202,8 @@ development. They may be stale; check one before relying on it.
 1. Keep `engine.js` self-contained (see above), and keep the perft tests passing. They prove the
    underlying chess moves are still correct.
 2. Rule changes go in SPEC.md first (or a new spec file like MODES.md), then the engine, then tests.
-3. Rebuild index.html and run `npm run lint` and `npm test` before you commit. Commit ui.html, engine.js and index.html
-   together.
+3. Rebuild index.html and run `npm run lint` and `npm test` before you commit. Commit ui.html, engine.js, finish3d.js and
+   index.html together.
 4. The page must stay a single file with no build-time dependencies beyond `build.js`. The only
    external resources are Google Fonts (Cinzel, Alegreya Sans), which the page must work without, and the
    relay's brokers on an http(s) page without claude.ai.
