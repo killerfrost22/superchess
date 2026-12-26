@@ -2,7 +2,7 @@
 
 Power Chess is an original chess variant: standard chess, plus every piece type has one power that
 costs energy from a 0–10 meter. It is a single self-contained web page. You can play the bot
-(Easy/Medium/Hard), two players on one device, or online with a friend, with game options (Power Surge, Shuffle start,
+(Beginner/Easy/Medium/Hard), two players on one device, or online with a friend, with game options (Power Surge, Shuffle start,
 a power draft, King of the hill, Three-check, Atomic, clocks), solve puzzles, or learn the powers in a tutorial, a story that starts by itself on the first visit. Online play works on the claude.ai
 artifact (its live room and saved games) and on any http(s) copy of the page, such as GitHub Pages, through a relay
 over public MQTT brokers (SPEC.md §4 "Relay"). Opened as a local file, the page has no online play.

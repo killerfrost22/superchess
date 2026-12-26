@@ -390,11 +390,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   king".
 
 ### Layout
-- Top bar (`<claude-header>`): title "Power Chess", **Tutorial** (below), a theme button (a sun, "Switch to light theme", or in the light theme a
-  moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons: New game, mode
-  switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game on the board:
-  "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Two players · 3+2" (options in that order, from the
-  state's `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
+- Top bar (`<claude-header>`, a `banner` landmark): title "Power Chess", **Tutorial** (below), a theme button (a sun,
+  "Switch to light theme", or in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar
+  has a row of its own), buttons: How to play, New game, mode switcher, Flip, Undo (bot/local only, not in timed games),
+  Resign. The mode button says **Play:** before the current game: "Play: Medium bot · Surge · Shuffle · Draft · Hill ·
+  3-check · Atomic · 5+3", "Play: Two players · 3+2" (options in that order, from the state's `opt`). Long names end
+  in an ellipsis where space is tight. The accessible name gives the full text followed by "Change game mode".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -439,7 +440,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   wins"), with "White blew up the black king" before the result where the second line doesn't name the move.
   From 40 moves each without a reset, the live status also warns "50-move draw in 20 turns", counting each side's
   action as one turn. A capture, pawn move, Convert or Revive resets the count. The warning disappears on a reset
-  or when the game ends, and follows Undo and reload. Puzzles have no countdown.
+  or when the game ends, and follows Undo and reload. Puzzles and the tutorial have no countdown.
 - **Hint and Solve**: on your turn against the bot, and on every turn with two players on one device, the status line has a
   **Hint** button. Never online, where it would play the engine against your friend.
   - Hint searches with the Hard preset in a Web Worker of its own, so it neither holds up the bot nor joins the positions the
@@ -488,7 +489,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     winning it (`desktop/steam/achievements.js`). A finished game that had one says so after its result ("Result 1–0 · with
     hints"); in the desktop version a win against the bot adds why no achievement comes ("Result 1–0 · with hints, so the
     win earns no achievement").
-- **How to play** beside the theme button (a question mark where space is tight) takes the player to the guide and
+- **How to play** in the toolbar (a question mark where space is tight) takes the player to the guide and
   focuses its heading. The cards' **Back to board** buttons return to the current square without losing a selection.
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — then "Draft powers", the six draft powers' cards with a line on how the draft works, plus a
@@ -507,7 +508,7 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   (Chrome's close requests): Safari on iPhone goes back through the tab's history alone.
 - Mode dialog (in-page modal, focus-trapped, Esc closes; the page moves Tab / Shift+Tab itself, so Safari's default Tab,
   which skips buttons, stays inside): five choices
-  1. **Play the bot** — difficulty Easy / Medium / Hard, play as White / Black / Random.
+  1. **Play the bot** — difficulty Beginner / Easy / Medium / Hard, play as White / Black / Random.
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.

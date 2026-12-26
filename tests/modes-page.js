@@ -269,7 +269,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       await page.keyboard.press('Escape');
       await startFromDialog(page, 'bot', { surge: true, shuffle: true, clock: '5+3' });
       const h = await page.evaluate(() => {
-        const l = document.querySelector('#btn-mode .mode-name'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
+        const l = document.getElementById('mode-label'), c = document.querySelector('#panel-bottom .clock').getBoundingClientRect();
         return { sw: document.documentElement.scrollWidth, cut: l.scrollWidth > l.clientWidth, ell: getComputedStyle(l).textOverflow, right: c.right, fs: parseFloat(getComputedStyle(document.querySelector('#panel-bottom .clock')).fontSize) };
       });
       check(theme + ': a timed game has no sideways scroll, its clock inside the screen and at least 13 px', h.sw <= 360 && h.right <= 360 && h.fs >= 13, h);

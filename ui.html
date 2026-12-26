@@ -85,7 +85,8 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .btn.power:hover:not(:disabled){background:linear-gradient(#8ff0f7,var(--pw-hi));border-color:light-dark(#0f98a6,#33c4d1)}
 .btn.power:disabled{background:var(--card-2);border-color:var(--line-2);color:var(--ink-2);box-shadow:none;opacity:1}
 .btn.icon{padding:0;width:44px}
-#btn-theme,#btn-guide{flex:none;margin:-1px 0} /* on the title's row they must not make the row taller than the 42px crest */
+#btn-theme,#btn-learn{flex:none;margin:-1px 0} /* keep the title row the height of the 42px crest */
+#btn-guide{flex:none}
 .tb .chev{width:16px;height:16px;opacity:.7}
 .mode-name{overflow:hidden;text-overflow:ellipsis}
 
@@ -662,16 +663,20 @@ fieldset.seg .sw-d{margin-top:6px}
 }
 
 /* ---------- narrow ---------- */
-/* Keep help and theme on the title row even when the toolbar needs a row of its own. */
-@media (max-width:519px), (min-width:960px) and (max-width:1199px), (orientation:landscape) and (max-height:540px){
+/* Tutorial stays with the title. The guide is the first game control, a question mark where space is tight. */
+@media (max-width:819px), (min-width:960px) and (max-width:1339px), (orientation:landscape) and (max-height:540px){
   #btn-guide{padding:0;width:44px}
   #btn-guide span{display:none}
 }
-@media (min-width:960px) and (max-width:1279px) and (min-height:541px){
+@media (min-width:701px) and (max-width:1419px) and (min-height:541px){
   .tools .tb{padding-inline:8px}
 }
+@media (min-width:960px) and (max-width:1199px) and (min-height:541px){
+  #btn-learn .ic{display:none}
+  #btn-learn{padding-inline:8px}
+}
+@media (max-width:519px){.crest{display:none}}
 @media (max-width:419px){
-  .crest{display:none}
   .brand h1{font-size:min(32px,calc(15vw - 22px))}
 }
 @media (max-width:959px){
@@ -685,8 +690,14 @@ fieldset.seg .sw-d{margin-top:6px}
   .tb.mode{width:auto;flex:1 1 auto;padding:0 6px;gap:2px;justify-content:space-between}
   .tb.mode .mode-ic{display:none}
 }
-@media (max-width:399px), (orientation:landscape) and (max-height:540px) and (max-width:700px){
+@media (orientation:landscape) and (max-height:540px) and (max-width:760px){
   .tb.mode{font-size:14px}
+}
+@media (max-width:440px){
+  /* Two short lines leave room for the level and the guide without a third row of controls. */
+  .tb.mode{padding-inline:2px;font-size:13px;gap:0;justify-content:space-evenly}
+  .tb.mode .chev{width:12px}
+  #mode-label{display:block;overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:959px), (orientation:landscape) and (max-height:540px){
   /* The action and its reason share the first row, then the piece and its Rule button, then the longer rule. */
@@ -958,6 +969,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <button class="btn" id="btn-learn" type="button" title="Learn the powers in a story" aria-label="Tutorial"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg><span class="lbl">Tutorial</span></button>
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
+    <button class="btn" id="btn-guide" type="button" aria-controls="guide-h" aria-label="How to play" title="How to play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg><span>How to play</span></button>
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
     <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span class="mode-name">Play: <span id="mode-label">Medium bot</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="btn tb" id="btn-flip" type="button" title="Flip board" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg><span class="lbl">Flip</span></button>
@@ -2668,7 +2680,7 @@ function renderStatus() {
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
   // The engine counts half-moves: one turn by either player takes one off the warning.
-  const left = !i.over && G.mode !== 'puzzle' && cur().half >= 80 ? 100 - cur().half : 0;
+  const left = !i.over && G.mode !== 'puzzle' && !inStory() && cur().half >= 80 ? 100 - cur().half : 0;
   const key = [i.over, i.check, i.icon, fl, i.codeMsg ? ON.code : '', i.msg, i.sub, left, G.mode, !!ON.side, !!i.claim, !!i.draft, ON.draft].join('\u0001');
   if (key === stShown) return;
   stShown = key;
@@ -2767,8 +2779,7 @@ function renderCard() {
     D.btnUse.hidden = true;
     D.btnCancel.hidden = shown;
     D.ppWhy.className = 'pp-why aim';
-    // the desktop version names no key: on a Steam Deck the player holds a controller, which has no Esc
-    D.ppWhy.textContent = shown ? 'It can reach every highlighted square.' : DESKTOP ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
+    D.ppWhy.textContent = shown ? 'It can reach every highlighted square.' : noKeys() ? 'Choose a highlighted square, or Cancel to back out.' : 'Choose a highlighted square. Esc or Cancel backs out.';
   } else {
     const n = ui.tgMap.size, have = s.pw[s.turn];
     const double = ui.sel + (s.turn === 'w' ? 16 : -16);
@@ -2932,7 +2943,7 @@ function renderHeader() {
     D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(opt) : 'Online';
     D.modeIc.setAttribute('href', '#i-globe');
   }
-  D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
+  D.btnMode.setAttribute('aria-label', 'Play: ' + D.modeLabel.textContent + '. Change game mode');
   // a puzzle and a part of the tutorial have no Undo or Resign (a wrong action is taken back by itself), and New game starts
   // them again
   const retry = G.mode === 'puzzle' || G.mode === 'story';

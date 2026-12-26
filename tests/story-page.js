@@ -431,7 +431,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
         check(n + 'Tutorial is on the title\'s row, clear of its neighbours, 44 px, its word whole', L.w >= 44 && L.h >= 44 && L.row <= 3 && L.gap >= 0 && L.next >= 0 && L.right <= w && L.sw <= w && L.whole, L);
         await page.screenshot({ path: path.join(SHOTS, 'story-home-' + w + 'x' + h + '.png') });
       } else if (w >= 960) {
-        const L = await page.evaluate(() => { const m = document.getElementById('mode-label'); return { word: !!document.querySelector('#btn-learn .lbl').offsetParent, mode: m.scrollWidth <= m.clientWidth, rows: new Set([...document.querySelectorAll('claude-header button')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().top))).size, sw: document.documentElement.scrollWidth }; });
+        const L = await page.evaluate(() => { const m = document.querySelector('#btn-mode .mode-name'); return { word: !!document.querySelector('#btn-learn .lbl').offsetParent, mode: m.scrollWidth <= m.clientWidth, rows: new Set([...document.querySelectorAll('claude-header button')].filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().top))).size, sw: document.documentElement.scrollWidth }; });
         check(n + 'Tutorial reads as a word in the top bar, the level beside it isn\'t cut, all on one row', L.word && L.mode && L.rows === 1 && L.sw <= w, L);
         await page.screenshot({ path: path.join(SHOTS, 'story-home-' + w + 'x' + h + '.png') });
       }
