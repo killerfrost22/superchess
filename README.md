@@ -26,8 +26,8 @@ Stuck against the bot, or on a shared device? **Hint**, beside the turn line, pi
 whether to move it or use its power; **Solve** then draws the whole action on the board and says why it helps,
 ready for you to play. A finished game that had a hint says so in its result. There are no hints in online games.
 
-A checkmate ends with a finishing move: the board tips back in 3D, the pieces giving check strike, and the mated king is
-knocked over, where it then lies on its side. With reduced motion turned on in your system, the king just lies down.
+A checkmate ends with a finishing move: the whole board turns into a solid 3D one, the pieces giving check strike, and the
+mated king is knocked over, where it then lies on its side. With reduced motion turned on in your system, the king just lies down.
 
 The page opens in the dark theme. The sun button in the top bar switches it to light and the moon button
 back to dark; the page remembers your choice.
