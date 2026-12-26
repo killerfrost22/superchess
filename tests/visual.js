@@ -1044,6 +1044,10 @@ function reportContrast(label, rows) {
       check(width + ': readable costs with accessible labels', JSON.stringify(costs) === JSON.stringify(E.POWERS.filter((p) => p.std).map((p) => [String(p.cost), 'Costs ' + p.cost + ' power'])), costs);
       await clickSq(page, 'e2');
       check(width + ': starting pawn, disabled action and explanation fit together', await fits('#board', '#btn-use', '#pp-why') && await page.isDisabled('#btn-use'));
+      await page.getByRole('button', { name: 'How to play', exact: true }).press('Enter');
+      check(width + ': How to play brings the guide into view and focuses its heading', await fits('#guide-h', '.guide-head p') && await page.locator('#guide-h').evaluate((h) => h === document.activeElement));
+      await page.click('#rule-charge .rule-back');
+      check(width + ': Back to board keeps the pawn selected', await fits('#board') && await page.evaluate(() => document.activeElement.id === 'sq-e2' && !document.getElementById('pc-piece').hidden));
       if (width === 360) {
         await clickSq(page, 'e3'); await clickSq(page, 'd7'); await clickSq(page, 'd5');
         check('Charge becomes playable after e3 d5', await page.locator('#pc-list li.ready', { hasText: 'Charge' }).isVisible());
