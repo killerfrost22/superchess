@@ -288,10 +288,11 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .pc.fall-r .art{transform:rotate(90deg)}
 .pc.fall-l .art{transform:rotate(-90deg)}
 /* Checkmate finisher (SPEC §3), over the board: the whole board as a solid model (finish3d.js, .fin3), or, where the browser
-   has no WebGL, a copy of the board that tips back with flat pieces standing on it. Only decoration: no pointer events,
+   has no WebGL or draws it too slowly, a copy of the board that tips back with flat pieces standing on it. Only decoration: no pointer events,
    hidden from screen readers, and nothing in it has a filter or blend mode */
 .fin{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;border-radius:inherit;background:radial-gradient(130% 90% at 50% 10%,rgb(255 200 210 / .1),transparent 60%),var(--velvet),radial-gradient(140% 110% at 50% 18%,var(--crimson-hi) 0%,var(--crimson) 40%,var(--crimson-lo) 72%,#0d0205 100%)}
 /* the model takes the frame's place too: its script sets how far it reaches past the board, and the frame's corners */
+.fin3{background:radial-gradient(120% 80% at 50% 0%,rgb(255 190 205 / .05),transparent 60%),var(--velvet),radial-gradient(130% 100% at 50% 78%,#4a0b17 0%,#2a060e 48%,#0e0204 100%)}
 .fin3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .fin-shake,.fin-cam,.fin-pcs,.fin-pc{position:absolute;transform-style:preserve-3d}
 .fin-shake,.fin-cam,.fin-pcs{inset:0}
@@ -1951,7 +1952,7 @@ const replyWait = (t0) => Math.max(0, Math.max(350, fxMs(cur(), cur().last)) - (
    ends (Date.now()), and whether the board under it already shows the king down */
 const FIN = { timer: 0, el: null, key: '', orient: '', until: 0, down: false };
 /* its 3D scene, kept from one checkmate to the next; `size` is how much of the screen's sharpness it draws with (pace) */
-const FIN3 = { scene: null, canvas: null, none: false, size: 1, was: null, set: false };
+const FIN3 = { scene: null, canvas: null, none: false, fast: false, size: 1, was: null, set: false };
 function movePairs(a) {
   switch (a.t) {
     case 'move': {
@@ -2227,9 +2228,27 @@ function finish(a) {
   FIN.timer = setTimeout(() => {
     let v = null;
     // a first picture, off the page, so that the graphics have done their setting up before it matters
-    try { v = scene3d(); if (v) { v.load(sceneOf(s, a, m)); sharpen(v); v.draw(FINISH3D.hit); } } catch (x) { v = null; }
+    try {
+      v = scene3d();
+      if (v) {
+        v.load(sceneOf(s, a, m));
+        if (!FIN3.fast) FIN3.fast = keepsUp(v);
+        if (FIN3.fast) { sharpen(v); v.draw(FINISH3D.hit); v.draw(0); } else { FIN3.none = true; FIN3.scene = FIN3.canvas = v = null; }
+      }
+    } catch (x) { v = null; }
     FIN.timer = setTimeout(() => show(v && FIN3.scene === v ? () => finisher3d(v) : () => finisher(s, a, m), v && FIN3.scene === v ? FINISH3D.ms : FINISH.ms), Math.max(0, start - performance.now()));
   }, 50);
+}
+/* Whether the graphics are up to the scene: a small picture of it takes a moment at most. A browser that draws WebGL on the
+   processor would show a few pictures a second, so it gets the flat finisher. */
+function keepsUp(v) {
+  v.size(160);
+  v.draw(FINISH3D.hit);
+  v.settle(); // the first one sets everything up
+  const t = performance.now();
+  v.draw(FINISH3D.hit + 60);
+  v.settle();
+  return performance.now() - t < 30;
 }
 /* the 3D scene, or null where the browser can't draw one */
 function scene3d() {

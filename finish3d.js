@@ -3,6 +3,7 @@
 //   load(o)  one checkmate: the pieces, the mated king, the pieces giving check, the colours and the timing (see below)
 //   draw(t)  the picture `t` ms from the start; any time in any order, so whatever moves the clock moves the scene
 //   size(px) the canvas in pixels, each way
+//   settle() waits until the picture is drawn
 // Like engine.js it is ONE self-contained function (build.js inlines it into index.html): nothing here reads the page or
 // changes the game. Units are squares: x to the right, y up, z towards the viewer, with the middle of the board at 0, 0, 0 and
 // the squares' tops at y = 0.
@@ -56,7 +57,7 @@ function Finish3D(canvas) {
     for (let r = 0; r < rows - 1; r++) for (let c = 0; c < w - 1; c++) { const a = at + r * w + c, b = a + w; m.i.push(a, b, a + 1, a + 1, b, b + 1); }
   };
   // A smooth curve through points [a, b], split where a point is marked as a crease ([a, b, 1])
-  const curve = (pts, k = 3) => {
+  const curve = (pts, k = 2) => {
     const runs = [];
     let run = [];
     for (const p of pts) { run.push(p); if (p.length === 3 && p[2] && run.length > 1) { runs.push(run); run = [p]; } }
@@ -95,8 +96,8 @@ function Finish3D(canvas) {
     }
   };
   const circle = (n, x = 0, z = 0) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * 2 * PI, c = cos(a), s = sin(a); return { at: (r) => [x + r * c, z + r * s], n: [c, s] }; });
-  const turned = (m, pts, n = 32) => curve(pts).forEach((run, i) => sweep(m, [run], circle(n), i ? 0 : 2, i ? pts : []));
-  const ball = (m, x, y, z, r, mat = 0, n = 12) => sweep(m, [Array.from({ length: 9 }, (_, i) => { const a = i / 8 * PI; return [r * sin(a), y - r * cos(a)]; })], circle(n, x, z), mat);
+  const turned = (m, pts, n = 26) => curve(pts).forEach((run, i) => sweep(m, [run], circle(n), i ? 0 : 2, i ? pts : []));
+  const ball = (m, x, y, z, r, mat = 0, n = 12) => sweep(m, [Array.from({ length: 7 }, (_, i) => { const a = i / 6 * PI; return [r * sin(a), y - r * cos(a)]; })], circle(n, x, z), mat);
   // a block with rounded edges
   const block = (m, c, h, b, mat, ao = 1) => {
     for (let f = 0; f < 6; f++) {
@@ -111,8 +112,8 @@ function Finish3D(canvas) {
     }
   };
   // A body shaped round a spine, for the knight: each stop [front x, y, back x, y, half its width], rounded between them
-  const body = (m, stops, z = 0, n = 20) => {
-    const rows = curve(stops.map((s) => s.slice()), 4)[0], at = m.v.length / 8, P = [];
+  const body = (m, stops, z = 0, n = 18) => {
+    const rows = curve(stops, 3)[0], at = m.v.length / 8, P = [];
     for (const [fx, fy, bx, by, w] of rows) for (let i = 0; i <= n; i++) {
       const a = i / n * 2 * PI, c = cos(a), s = sin(a), k = Math.sign(c) * abs(c) ** .85;
       P.push([(fx + bx) / 2 + (fx - bx) / 2 * k, (fy + by) / 2 + (fy - by) / 2 * k, z + max(.002, w) * Math.sign(s) * abs(s) ** .8]);
@@ -134,7 +135,7 @@ function Finish3D(canvas) {
   const PIECES = {
     P(m) {
       turned(m, [...FOOT.map(([r, y, c]) => [r * .86, y * .9, c]), [.226, .178], [.176, .25], [.126, .37], [.106, .5], [.11, .55, 1], [.168, .562], [.18, .584], [.168, .606, 1], [.1, .614, 1],
-        [.128, .66], [.15, .735], [.139, .81], [.1, .862], [.05, .888], [0, .894]], 28);
+        [.128, .66], [.15, .735], [.139, .81], [.1, .862], [.05, .888], [0, .894]], 24);
     },
     R(m) {
       turned(m, [...FOOT, [.262, .196], [.226, .26], [.196, .42], [.186, .56], [.194, .64], [.236, .686, 1], [.262, .7], [.27, .72], [.27, .89, 1], [.196, .89, 1], [.19, .82, 1], [0, .82]]);
@@ -260,14 +261,15 @@ void main() {
 }`, LIGHT + `
 uniform vec3 uBase, uFlat, uGlowC; uniform float uMirror, uRough, uGlow; varying vec3 vP, vN, vS; varying vec2 vX; varying float vY;
 void main() {
-  if (vP.y < uMirror) discard;
+  // in the polish only a piece's foot is clear, and it needs no shadows
+  bool glass = uMirror > -9.;
+  if (glass && (vP.y < uMirror || vP.y > uMirror + .9)) discard;
   vec3 n = normalize(vN), v = normalize(uEye - vP);
   vec3 base = vX.y > 1.5 ? vec3(.2, .012, .03) : vX.y > .5 ? uBase * .06 : uBase;
   float ao = vX.x * mix(.42, 1., smoothstep(-.05, .42, vP.y + .3 * n.y));
-  vec3 c = light(base, n, vP, uRough, vX.y > 1.5 ? .1 : 1., 0., vX.y > 1.5 ? 1. : ao, sunlight(vS));
+  vec3 c = light(base, n, vP, uRough, vX.y > 1.5 ? .1 : 1., 0., vX.y > 1.5 ? 1. : ao, glass ? 1. : sunlight(vS));
   c += uGlowC * uGlow * (.07 + .95 * pow(1. - max(dot(n, v), 0.), 2.));
-  // in the polish only a piece's foot is clear
-  gl_FragColor = vec4(mix(uFlat, film(c), uLit) * (uMirror > -9. ? exp(-2.6 * (vP.y - uMirror)) : 1.), 1.);
+  gl_FragColor = vec4(mix(uFlat, film(c), uLit) * (glass ? exp(-2.6 * (vP.y - uMirror)) : 1.), 1.);
 }`);
   const BOARD = program(`
 attribute vec3 aP, aN; attribute vec2 aX; uniform mat4 uVP, uSun; uniform float uY[64]; varying vec3 vP, vN, vS, vQ; varying float vM;
@@ -295,7 +297,7 @@ void main() {
     vec2 g = vQ.xz * vec2(1.1, 15.) + vec2(vM * 7.31, vM * 3.7) + noise(vQ.xz * 2.3 + vM) * 2.4;
     float line = noise(g) * .6 + noise(g * vec2(2., 3.7)) * .4;
     base *= 1. + (line - .5) * (tex.g > .5 ? .2 : .62);
-    base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .84) * (n.y > .5 ? .76 : .4);
+    base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .84) * (n.y > .5 ? tex.g > .5 ? .68 : .78 : .4);
     rough = .3; shine = n.y > .5 ? .8 : .3;
     vec4 k = texture2D(uCracks, (vQ.xz - uKing.xz) / 5. + .5);
     float open = n.y > .5 ? smoothstep(uFront, uFront - .25, far) : 0.;
@@ -492,7 +494,7 @@ void main() {
   const rock = (far, t, t0, amp) => { const k = (t - t0 - far * 62) / 1000; return k <= 0 ? 0 : amp * exp(-far * .15) * exp(-k * 4.5) * sin(k * 21); };
 
   function camera(t) {
-    const { T, H, king } = S, on = smooth(t, 0, T.in) * (1 - smooth(t, T.out, T.ms - 220));
+    const { T, H, king } = S, on = smooth(t, T.fade * .6, T.in) * (1 - smooth(t, T.out, T.ms - 220));
     // in to the king for the blow, then back out to the whole board
     const near = keyed(t, [[T.wind - 250, 0], [T.hit, 1], [T.hit + 300, 1], [T.land + 250, 0]]) * on;
     const pitch = mix(PI / 2, mix(.84, .66, near), on), yaw = on * S.yaw * mix(.45, 1.12, span(t, T.in * .4, T.out));
@@ -762,7 +764,10 @@ void main() {
     gl.depthMask(true);
   }
 
-  return { load, draw, size, gl };
+  // waits until the graphics have drawn what they were given
+  const settle = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+
+  return { load, draw, size, settle };
 }
 
 if (typeof module !== 'undefined') module.exports = Finish3D;
