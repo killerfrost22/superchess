@@ -5,17 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Super Chess: the checkmate finisher</title>
 <!-- To look at the checkmate finisher (SPEC.md §3) without playing a game: each button opens the real page, ../index.html, one
-     move before a mate and plays that move. A game saved in this browser is put back when this page goes. -->
+     move before a mate and plays that move (?mate=0 to 4 picks the first). The line under the buttons says which finisher
+     played, how many pictures a second it drew and how large. A game saved in this browser is put back when this page goes. -->
 <style>
 html,body{margin:0;height:100%;background:#160709;color:#f4e9e0;font:500 16px/1.2 system-ui,sans-serif}
 body{display:flex;flex-direction:column}
 nav{display:flex;gap:6px;padding:6px;overflow-x:auto;flex:none}
 button{flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #c9a24a;background:#4a0b16;color:#f4e9e0;font:inherit;cursor:pointer}
+p{margin:0;padding:0 10px 8px;font-size:14px;min-height:17px;flex:none}
 iframe{flex:1;width:100%;border:0;display:block}
 </style>
 </head>
 <body>
 <nav id="nav" aria-label="Checkmates"></nav>
+<p id="said" role="status"></p>
 <iframe id="page" title="Super Chess"></iframe>
 <script>
 'use strict';
@@ -41,9 +44,29 @@ function play(m) {
     }
     const d = page.contentDocument, sq = (n) => d.getElementById('sq-' + n);
     d.getElementById('board').scrollIntoView({ block: 'center' });
-    setTimeout(() => { sq(m.from).click(); sq(m.to).click(); }, 700);
+    setTimeout(() => { sq(m.from).click(); sq(m.to).click(); watch(page.contentWindow); }, 700);
   };
   page.src = 'about:blank';
+}
+// counts the finisher's pictures, and says so once it is over
+function watch(w) {
+  let n = 0, t0 = 0, last = 0, worst = 0, px = 0, solid = false;
+  const said = document.getElementById('said'), begun = performance.now(), gl = document.createElement('canvas').getContext('webgl');
+  said.textContent = '';
+  const look = (now) => {
+    const f = w.document && w.document.querySelector('#board .fin');
+    if (f) {
+      if (!t0) t0 = now; else { n++; worst = Math.max(worst, now - last); }
+      last = now;
+      solid = f.classList.contains('fin3');
+      if (solid) px = f.querySelector('canvas').width;
+    } else if (t0) {
+      said.textContent = (solid ? '3D finisher, ' + px + ' pixels wide' : 'Flat finisher' + (gl ? '' : ': this browser has no WebGL')) + ', ' + Math.round(n * 1000 / (last - t0)) + ' pictures a second, longest wait ' + Math.round(worst) + ' ms';
+      return;
+    }
+    if (now - begun < 20000) w.requestAnimationFrame(look);
+  };
+  w.requestAnimationFrame(look);
 }
 for (const m of MATES) {
   const b = document.createElement('button');
