@@ -1,9 +1,10 @@
 // Puzzles through the real page (MODES.md G): the mode dialog's Puzzles choice and its pane (groups, numbered tiles, progress,
 // names, solved marks, bad saved progress), starting a puzzle (over a game in progress too), the header, status and panels in a
 // puzzle, a wrong move said and taken back, a winning line through the engine's defence to "solved" (tick, progress, saved),
-// another winning move than the stored one, Hint and Show solution (no tick after it), Retry, Next and the header's Retry,
-// reloads (mid-puzzle, with the defence to come, with a wrong move pending, a generated puzzle, a bad save), Fresh puzzle (its
-// real search, and giving up), phones at 360 px in both themes, the guide, and the bot still playing afterwards.
+// another winning move than the stored one, Hint and Show solution (no tick after it, an earlier tick kept and said), Retry,
+// Next and the header's Retry, reloads (mid-puzzle, with the defence to come, with a wrong move pending, a generated puzzle, a
+// finish with the solution shown, a bad save), Fresh puzzle (its real search, giving up, and wins in 1 and 2 in turn once 20
+// are kept), phones at 360 px in both themes, the guide, and the bot still playing afterwards.
 // Run: node tests/puzzles-page.js   (exits non-zero on any failure)
 'use strict';
 const { launch, NAME, SEEN_INTRO } = require('./browser');
@@ -35,7 +36,7 @@ async function step(name, fn) {
 
 /* ---------- page helpers ---------- */
 const errors = [];
-// o: { viewport, theme, tag, save (powerchess.v1 object), store (powerchess.puzzles value), init (another init script) }
+// o: { viewport, theme, tag, save (powerchess.v1 object), store (powerchess.puzzles value), init (another init script), initArg (its argument) }
 async function open(browser, o) {
   o = o || {};
   const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, deviceScaleFactor: 1 });
@@ -45,7 +46,7 @@ async function open(browser, o) {
     const set = () => { if (document.documentElement) { document.documentElement.setAttribute('data-theme', t); return true; } return false; };
     if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
   }, o.theme);
-  if (o.init) await ctx.addInitScript(o.init);
+  if (o.init) await ctx.addInitScript(o.init, o.initArg);
   const page = await ctx.newPage();
   const tag = o.tag || 'page';
   page.on('console', (m) => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
@@ -274,6 +275,24 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     await play(page, byNote(start('w1-01'), byId('w1-01').sol[0]));
     await waitMsg(page, 'Solved — checkmate');
     check('…then solved on its own: ticked', (await store(page)).solved.includes('w1-01'));
+    // a replay with the solution shown after that: the tick earned stays, and the status says so (also after a reload)
+    await page.click('#pz-retry');
+    await waitMsg(page, 'White to move and win in 1');
+    await page.click('#pz-show');
+    await waitMsg(page, 'Play Pierce Qf3×f7#');
+    await page.click('#sq-f7');
+    await waitMsg(page, 'Done with the solution shown — checkmate');
+    const kept = 'Still ticked: you solved it on your own before · 1 of 30 solved · Mate in 1: through the screen';
+    check('a replay with the solution shown after solving it: the tick is kept, and it says so', (await sub(page)) === kept &&
+      JSON.stringify((await store(page)).solved) === JSON.stringify(['w1-01']) && (await saved(page)).puzzle.shown === true, await sub(page));
+    await page.reload();
+    await page.waitForSelector('#sq-e2');
+    await waitMsg(page, 'Done with the solution shown — checkmate');
+    check('…and after a reload', (await sub(page)) === kept && JSON.stringify((await store(page)).solved) === JSON.stringify(['w1-01']), await sub(page));
+    await openPane(page);
+    check('…the pane still counts and ticks it', (await txt(page, '#pz-progress')) === '1 of 30 solved' && (await label(page, '#pz-t-w1-01')).endsWith(', solved'),
+      await txt(page, '#pz-progress'));
+    await page.keyboard.press('Escape');
     await page.click('#pz-next');
     check('Next: the next puzzle not solved yet', (await txt(page, '#mode-label')) === 'Puzzle 2 · Win in 1' && (await msg(page)) === 'White to move and win in 1', await txt(page, '#mode-label'));
     await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ v: 1, solved: ['w1-01', 'w1-03', 'w1-04'], mine: [] })), PKEY);
@@ -313,6 +332,22 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     check('a generated puzzle comes back from its save', (await txt(r4.page, '#mode-label')) === 'Your puzzle' && / to move and win in 1$/.test(await msg(r4.page)) && (await sub(r4.page)) === gen.title,
       [await txt(r4.page, '#mode-label'), await msg(r4.page)]);
     await r4.ctx.close();
+
+    // finished with the solution shown: a first time stays not ticked; a generated one solved on its own before keeps its tick
+    const w = start('w1-01'), wEnd = E.apply(w, byNote(w, byId('w1-01').sol[0]));
+    const r7 = await open(browser, { tag: 'reload-shown', save: save('w1-01', [w, wEnd], { puzzle: { id: 'w1-01', shown: true, done: true, data: null } }) });
+    await waitMsg(r7.page, 'Done with the solution shown — checkmate');
+    check('a first finish with the solution shown is not ticked after a reload either',
+      (await sub(r7.page)) === 'Not ticked: retry it without the solution to tick it · Mate in 1: through the screen' && !((await store(r7.page)) || { solved: [] }).solved.includes('w1-01'),
+      await sub(r7.page));
+    await r7.ctx.close();
+    const g0 = E.decode(gen.st), gEnd = E.apply(g0, byNote(g0, gen.sol[0]));
+    const r8 = await open(browser, { tag: 'reload-shown-gen', store: { v: 1, solved: ['u-1'], mine: [gen] },
+      save: save('u-1', [g0, gEnd], { puzzle: { id: 'u-1', shown: true, done: true, data: gen } }) });
+    await waitMsg(r8.page, /^Done with the solution shown — /);
+    check('…and a generated one ticked before keeps it, with no count of the 30', (await sub(r8.page)) === 'Still ticked: you solved it on your own before · ' + gen.title &&
+      JSON.stringify((await store(r8.page)).solved) === JSON.stringify(['u-1']), await sub(r8.page));
+    await r8.ctx.close();
 
     const r5 = await open(browser, { tag: 'reload-bad', save: save('w9-01', [s0]) });
     check('a save of an unknown puzzle starts a bot game instead', (await txt(r5.page, '#mode-label')) === 'Medium bot' && (await saved(r5.page)).mode === 'bot');
@@ -363,6 +398,49 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
     check('a friendly message when nothing turns up', (await txt(g.page, '#pz-gen')) === 'No puzzle turned up this time. Try again: each search plays new games.' &&
       (await g.page.getAttribute('#pz-fresh', 'aria-disabled')) === 'false' && await visible(g.page, '#dlg-mode') && (await g.page.locator('#pz-mine button').count()) === 0);
     await g.ctx.close();
+  });
+
+  await step('Fresh puzzle in turn once 20 are kept: puzzles 21, 22 and 23 ask for a win in 1, 2 and 1, through reloads and a search that gives up', async () => {
+    // 20 kept already, u-1…u-20 in turn from a win in 1, so the newest is a win in 2. The test answers the search with a
+    // curated puzzle of the length asked (or with nothing), so no real search runs.
+    const pick = (n, k) => { const q = PUZZLES.filter((p) => p.id.startsWith('w' + n + '-'))[k % 12]; return { n, st: q.st, sol: q.sol, title: q.title, hint: q.hint }; };
+    const mine = [];
+    for (let k = 1; k <= 20; k++) mine.push(Object.assign({ id: 'u-' + k }, pick(2 - (k % 2), k)));
+    const { ctx, page } = await open(browser, { tag: 'fresh-turn', store: { v: 1, solved: [], mine }, initArg: { 1: pick(1, 0), 2: pick(2, 0) }, init: (fix) => {
+      const send = Worker.prototype.postMessage;
+      window.pzAsked = [];
+      Worker.prototype.postMessage = function (m) {
+        if (!m || m.op !== 'puzzle') { send.call(this, m); return; }
+        window.pzAsked.push(m.opts.n);
+        window.pzAnswer = (ok) => this.dispatchEvent(new MessageEvent('message', { data: { id: m.id, a: ok ? fix[m.opts.n] : null } }));
+      };
+    } });
+    const ids = async () => (await store(page)).mine.map((p) => p.id + ':' + p.n).join(' ');
+    const newest = (k) => Array.from({ length: 20 }, (x, i) => 'u-' + (k - 19 + i) + ':' + (2 - ((k - 19 + i) % 2))).join(' ');
+    const fresh = async (n) => {
+      await page.click('#pz-fresh');
+      return (await txt(page, '#pz-gen')) === 'Looking for a win in ' + n + ' in the bot’s games… this can take a few seconds.';
+    };
+    for (const [k, n] of [[21, 1], [22, 2], [23, 1]]) {
+      if (k > 21) { await page.reload(); await page.waitForSelector('#sq-e2'); }
+      await openPane(page);
+      const said = [await fresh(n)];
+      if (k === 22) {
+        await page.evaluate(() => window.pzAnswer(false));
+        await page.waitForFunction(() => /^No puzzle/.test(document.getElementById('pz-gen').textContent));
+        check('a search that gives up keeps the 20 as they were', (await ids()) === newest(21), await ids());
+        said.push(await fresh(n));
+      }
+      await page.evaluate(() => window.pzAnswer(true));
+      await page.waitForFunction(() => document.getElementById('dlg-mode').hidden);
+      const asked = await page.evaluate(() => window.pzAsked);
+      check('puzzle ' + k + ': a win in ' + n + ' is asked for' + (k === 22 ? ', again after the search gave up' : ''),
+        said.every(Boolean) && JSON.stringify(asked) === JSON.stringify(said.map(() => n)), asked);
+      check('…kept as u-' + k + ', with only the newest 20', (await ids()) === newest(k), await ids());
+      check('…and started', (await txt(page, '#mode-label')) === 'Your puzzle 20' && new RegExp(' to move and win in ' + n + '$').test(await msg(page)),
+        [await txt(page, '#mode-label'), await msg(page)]);
+    }
+    await ctx.close();
   });
 
   await step('Phones at 360 px in both themes: the five choices, the tiles and a puzzle fit, 44 px targets, readable', async () => {
