@@ -2,7 +2,7 @@
   "name": "power-chess-desktop",
   "version": "2.0.0",
   "private": true,
-  "description": "Power Chess desktop build: Electron wrapping the single-file page, offline modes only.",
+  "description": "Super Chess desktop build: Electron wrapping the single-file page, offline modes only.",
   "author": "killerfrost22",
   "main": "main.js",
   "scripts": {
@@ -30,9 +30,9 @@
   },
   "build": {
     "appId": "io.github.killerfrost22.powerchess",
-    "productName": "Power Chess",
+    "productName": "Super Chess",
     "extraMetadata": {
-      "productName": "Power Chess"
+      "productName": "Super Chess"
     },
     "files": [
       "main.js",

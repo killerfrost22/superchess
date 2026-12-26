@@ -1,4 +1,4 @@
-# Power Chess — spec (rules version 5)
+# Super Chess — spec (rules version 5)
 
 Version 5 changes (from version 4): **Power Surge starts at 1** for both sides, just like a standard game. Normal moves
 still earn 2. Online protocol `v:7`. The page also offers a Beginner bot below Easy.
@@ -339,7 +339,7 @@ without `window.claude`, the relay's MQTT brokers once online play is opened (§
   says "Requires the published page.", with no name or code fields. Offline modes still work.
   The desktop shell opens the file with the query `shell=desktop`; only then (a file:// page with no platform) the choice says
   "Not in the desktop version yet." and the online pane "Online play isn't in the desktop version yet.", the mode dialog
-  ends with a "Quit Power Chess" button that closes the window, and the footer leaves online play out. Over http(s) the
+  ends with a "Quit Super Chess" button that closes the window, and the footer leaves online play out. Over http(s) the
   query changes nothing.
 - Put the script last in body, wrap it in `{ }`, bind events in script, declare before use.
 - Play must be possible with the fallback fonts while Google Fonts loads. Loading the fonts must not move the board.
@@ -390,7 +390,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   king".
 
 ### Layout
-- Top bar (`<claude-header>`, a `banner` landmark): title "Power Chess", **Tutorial** (below), a theme button (a sun,
+- Top bar (`<claude-header>`, a `banner` landmark): title "Super Chess" (the game's name since December 2026; it was Power Chess, and the saves' keys, the relay's
+  topics and the desktop version's data folder and app id keep that, so that nothing is lost), **Tutorial** (below), a theme button (a sun,
   "Switch to light theme", or in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar
   has a row of its own), buttons: How to play, New game, mode switcher, Flip, Undo (bot/local only, not in timed games),
   Resign. The mode button says **Play:** before the current game: "Play: Medium bot · Surge · Shuffle · Draft · Hill ·
@@ -587,60 +588,73 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
     `{ v: 1, solved: [id…], mine: [{id, n, title, hint, st, sol}…] }`, checked on every read.
 - **Tutorial** (the story of how the pieces got their powers, "The Fall of the Queens"): ten short parts, each a small board on
-  the black king's side. The page makes most of the moves by itself and the player makes three: the queen's sacrifice (part
-  1), the first Revive (part 3) and the last Cannon (part 10), when every piece is back. Then a real match begins.
+  the black king's side, told like a film. The player watches, and makes two actions: the first Revive (part 3) and the last
+  Cannon (part 10), when every piece is back. Then the game's title comes, and its button starts a real match.
   - **First visit:** the tutorial starts by itself the first time the game is played on a device: nothing is saved there yet
     (`powerchess.v1`), and `powerchess.story` in localStorage doesn't say that it has started before. A friend's invite link
     (`?join=`) leads to their game instead, and leaves it for the first visit after that with no game under way
     (`powerchess.story` is then `next`, else `1`). Where storage can't be used it would start at
-    every visit, so it doesn't. In the desktop version it comes after the opening titles; the query `intro=off` (the app's
-    `--no-intro`) opens on the board.
+    every visit, so it doesn't. The query `intro=off` (the app's `--no-intro`) opens on the board. The desktop version leaves
+    out its opening titles at that first start: the film opens with the studio's name and ends on the game's.
   - **Later:** **Tutorial** on the title's row (its brass edge goes once a part has been seen; an icon on short landscape
     screens; hidden up to 349px wide and up to 739px on landscape phones; from 960 to 1139px wide Flip, Undo and Resign are
     icons to make room for its word) and "Play the tutorial"
     over "How the powers work" start it from part 1. **Tutorial** in the mode dialog has a pane with "Start the tutorial" ("Go
-    on with part 4", "Play it again") and a tile per part (a seen one with a tick). While it plays, the Tutorial button is
-    hidden and, when stacked, so is the toolbar.
-  - **Skip**, on the story card from the first moment, leaves it: the game that was on the board comes back, its clocks
-    stopped meanwhile, or a new one starts against the bot. The button beside it plays the part again. An online game is
-    left first, after the usual question, which it asks from the moment the player has a seat, before any move too.
-  - The parts, `STORY` in ui.html between `/*story:start*/` and `/*story:end*/`: 1 The two queens (a turn is one move or one
-    power), 2 The spark (the power meter: what it is, what fills it, that it holds 10, that a power takes from it; a brass
-    ring round the player's), 3 Reaching for her (Revive, and that its piece is random), 4 The second jump (Leap), 5 A quiet
-    word (Convert), 6 The last pawns (Charge), 7 One more time (Revive with only the queen left), 8 Nothing in her way
+    on with part 4", "Play it again") and a tile per part (a seen one with a tick).
+  - **The screen** is all the tutorial's, dark in either theme: the header, the log, the rules and the footer are away. From
+    the top: the part's number and name, and Skip; the board; the story's words; what to do, or what was taught; one side's
+    power meter; and the buttons at the bottom, in a thumb's reach: the part again, **Auto**, and **Next**. On a short
+    landscape screen the board is on the left and the rest beside it. All of it is on the first screen from 360×640 up, and
+    the board stays where it is through a part.
+  - **Skip**, there from the first moment (the studio's name included), leaves it: the game that was on the board comes back,
+    its clocks stopped meanwhile, or a new one starts against the bot. The button beside Auto plays the part again. An online
+    game is left first, after the usual question, which it asks from the moment the player has a seat, before any move too.
+  - **Going on:** a tap or click anywhere but on a control, **Next**, or Space, Enter or the right arrow. While something plays
+    it ends that; while the words are still coming it brings them all; else it takes the next step. A double click counts
+    once. Where the action is the player's, none of these does anything on the board's own screen but Next, which then reads
+    **Show me** and has the page make the action. **Auto** (off at first, kept through a reload) goes on by itself after 1.1 s
+    and 50 ms a character (20 characters a second), and never makes the player's two actions or presses the title's button.
+    It waits while a dialog or another tab is in front. The first line says both ways: "Tap anywhere to go on, or turn on
+    Auto." (or click or Space; the desktop version says "Choose Next").
+  - The parts, `STORY` in ui.html between `/*story:start*/` and `/*story:end*/`: 1 The two queens (the war; a turn is one move
+    or one power), 2 The spark (the power meter: what it is, what fills it, that it holds 10, that a power takes from it; a
+    brass ring round the player's), 3 Reaching for her (Revive, and that its piece is random), 4 The second jump (Leap), 5 A
+    quiet word (Convert), 6 The last pawns (Charge), 7 One more time (Revive with only the queen left), 8 Nothing in her way
     (Pierce), 9 The other king (White's Revive blocks a check with the rook that was taken: both sides have every power),
-    10 Four squares away (White's Cannon, then the player's own; no power takes a king; then what each of the six powers
-    costs, over the board, each with its part of a power meter). Every lesson on a power says its cost, and every cost comes
-    from the engine.
+    10 Four squares away (White's Cannon; no power takes a king; what each of the six powers costs, over the board, each with
+    its part of a power meter; the player's own Cannon, which their meter has just enough for; the title). Every lesson on a
+    power says its cost, and every cost comes from the engine.
   - A part is a board (`fen`, `pw`, `ply`, fallen pieces) and its beats: `say` (the story's words), `want` (an action of
-    Black's, with `show`, what the status line says while the page makes it, or `ask`, the last step of one the player makes),
-    `play` (White's action, made by the page) and `tip` (what was taught). Whether an action is shown or the player's is only
-    that: `show` or `ask`. Every action goes through the engine. A Revive's piece isn't forced: it follows from the board and
-    `ply` (§1), so each part's is always the same.
-  - A shown action has a brass ring on its piece while the words are read (1.4 s and 42 ms a character); then the piece is
-    selected with its power's button ringed, then the power is aimed and an arrow drawn, then it is made. It waits while a
-    dialog, the opening titles or another tab is in front. The board answers no tap meanwhile ("Watch, or press Next"). With
-    reduced motion nothing the player hasn't read goes by itself: the piece, the arrow and the target stand on the board
-    until **Next**.
-  - The button in the status line is always the way on: **Continue** after a lesson, which waits for it; **Next**, which does
-    at once what the page is about to do; and **Show me** where the action is the player's, which has the page make it. The
-    focus stays on it, and goes to the piece where the player acts.
-  - The story card (part, name, words) sits over the board when stacked, beside it on wide and short landscape screens. In the
-    player's own steps the status line says the next one: "Select your king on d8.", "Press Use Revive.", "Choose a square
-    next to your king.", and what to choose has a brass ring. The Powers card shows only for a selected piece in a beat that
-    uses a power. When stacked there is one panel, under the board: yours, or the white king's where that side's power counts
-    (parts 9 and 10). Under the name it says what the last action did to the meter: "Leap −2 · capture +1". The words, the
-    board, the status line and the power's button are on the first screen from 360×640 up. The card keeps the height of its
-    part's longest words, so the board doesn't move as they change.
-  - In the player's own steps any legal action can be made; one that isn't the beat's shows "Not this time." (or why a normal
-    move to that square isn't it) and is taken back after 1.1 s, and the step comes again with the reason in front. There is
-    no Undo, Hint or Resign, and New game becomes "Start this part again".
-  - After the last part the button reads "Back to your game" if one waits, else **Play**, which starts the real match at once:
-    the standard game against the bot, with the player as Black, as in the tutorial, so White moves first. Someone who was
-    taken in on their first visit meets the Easy bot, anyone else the level they chose last.
-  - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept, first }` (the part, the save of the
-    game to come back to, and whether it started by itself); a reload, or the next visit after closing the page halfway, starts
-    the part again. `settings.story` counts the parts seen (0 to 10). It earns no achievement in the desktop version.
+    Black's, with `show`, what the status line says before the page makes it, or `ask`, the last step of one the player makes),
+    `play` (White's action, made by the page) and `tip` (what was taught); `cam`, `light` and `act` are how the film shows it.
+    Whether an action is shown or the player's is only that: `show` or `ask`. Every action goes through the engine. A
+    Revive's piece isn't forced: it follows from the board and `ply` (§1), so each part's is always the same.
+  - **The film** (off under `prefers-reduced-motion` and forced colours): a stage over the page, drawn from the page's own board
+    and piece sprites. The board lies in depth and every piece stands on it, facing the viewer. A camera moves from shot to
+    shot and drifts slowly while a line is read; each mood has its light; the words come one after the other. It opens on "Two
+    Turtles Studio presents" (only when it started by itself), then the war: both whole armies meet and fall until the
+    part's few pieces are left. Every action plays out for 1 to 5 s, a power under its name and cost: a piece draws back,
+    strikes and its enemy falls on its side; the queen's fall is slow, the light going with her; a revived piece rises in a
+    pillar of light; at the white king's Revive the camera is thrown back at the black king. The words are away while an
+    action plays. For the player's two actions, and the costs, the camera comes down until it matches the real board, which
+    takes the stage's place. White answers by itself, a second after a move.
+  - It is only decoration: hidden from screen readers, and the game underneath has always moved on already, so a tap can end
+    anything. Only transforms and opacity move; nothing is drawn while the camera and the pieces stand still. It has no sound.
+  - Without the film every step stands on the real board and waits: the piece to move is selected, its power aimed and an arrow
+    drawn until Next makes the action; White answers after half a second.
+  - In the player's own steps the line under the words says the next one: "Select your king on d8.", "Press Use Revive.",
+    "Choose a square next to your king.", and what to choose has a brass ring. The Powers card stands where the words were.
+    Any legal action can be made; one that isn't the beat's shows "Not this time." (or why a normal move to that square isn't
+    it) and is taken back after 1.1 s, and the step comes again with the reason in front. There is no Undo, Hint or Resign.
+  - One panel shows, under the words: yours, or the white king's where that side's power counts (parts 9 and 10). Under the
+    name it says what the last action did to the meter: "Leap −2 · capture +1".
+  - **The title** comes after the last Cannon has played: the crest, the game's name and the story's last line, over a board
+    with both armies whole again. Its one button, which gets the focus, is **Start**, or "Back to your game" if one waits.
+    Start begins the real match at once: the standard game against the bot, with the player as Black, as in the tutorial, so
+    White moves first. Someone who was taken in on their first visit meets the Easy bot, anyone else the level they chose last.
+  - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept, first, auto }` (the part, the save of the
+    game to come back to, whether it started by itself, and Auto); a reload, or the next visit after closing the page halfway,
+    starts the part again. `settings.story` counts the parts seen (0 to 10). It earns no achievement in the desktop version.
 - After that first visit the page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
@@ -682,8 +696,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 
 ### Opening titles
 - Credits, in the footer, plays full-screen titles over the page. The web page never opens on them: a new tab shows the
-  board at once. The desktop version does, once per launch, while its page loads behind them. They are the studio (Two Turtles Studio's pixel
-  wordmark, then "presents"), References, Acknowledgements and the title (the crest, "Power Chess", "Normal chess, except
+  board at once. The desktop version does, once per launch, while its page loads behind them; the first start of all goes
+  into the tutorial instead, which has an opening and a title of its own. They are the studio (Two Turtles Studio's pixel
+  wordmark, then "presents"), References, Acknowledgements and the title (the crest, "Super Chess", "Normal chess, except
   every piece has a power"), for 3.5, 6, 6 and 3.5 seconds; then the page fades in under the title. They are dark in either
   theme and keep to the type rules above; without motion the slides change without fading or moving.
 - References: the bot's piece values and square tables (Tomasz Michniewski's Simplified Evaluation Function), the Revive's
@@ -987,8 +1002,8 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
 - Status: "Share code KXQM — waiting for your friend", "Playing Ada (online)", "Playing Ada through the saved game",
   "Ada left the live room — moves wait here until they return", "Ada's last move was 3 min ago". When saved games can
   still take moves, say so instead of implying both players must wait for the live room.
-- The tab title reads "Your move · Power Chess" while it is this player's turn in an online game with a friend, and
-  "Power Chess" otherwise.
+- The tab title reads "Your move · Super Chess" while it is this player's turn in an online game with a friend, and
+  "Super Chess" otherwise.
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave

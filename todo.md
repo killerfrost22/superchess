@@ -1,4 +1,4 @@
-# Power Chess — site review
+# Super Chess — site review
 
 Checked items are implemented and tested in the [standalone game](index.html) under [rules v2](SPEC.md). Use **Two players, this device** for the move sequences below. Coverage includes Chromium at 360–1366 px wide, light and dark themes, keyboard and touch emulation. See the last section for the limit on live verification.
 

@@ -38,7 +38,8 @@ STORY.forEach((p, i) => {
   check('it opens with words, and ends on what it taught', !!p.beats[0].say && !!p.beats[p.beats.length - 1].tip);
   for (const [k, b] of p.beats.entries()) {
     const n = 'beat ' + (k + 1) + ': ', kinds = ['want', 'play', 'tip'].filter((x) => b[x]);
-    check(n + 'is one of an action to make, White\'s action or a lesson', kinds.length === 1, kinds);
+    check(n + 'is one of an action of Black\'s, White\'s action, a lesson or a line of the story', kinds.length === 1 || (!kinds.length && !!b.say), kinds);
+    for (const c of [b.cam, b.act && b.act.cam]) if (c) check(n + 'the camera looks at a square, from where the pieces stand upright: ' + c.join(' '), /^[a-h][1-8]$/.test(c[0]) && c[1] >= 1 && c[1] <= 2.4 && c[2] >= 50 && c[2] <= 66 && Math.abs(c[3]) <= 20, c);
     const words = ['say', 'show', 'ask', 'no', 'tip', 'back'].filter((x) => b[x]).map((x) => storyText(b[x]));
     if (b.say) check(n + 'the words fit the card (120 characters)', storyText(b.say).length <= 120, b.say.length + ': ' + b.say);
     if (b.tip) check(n + 'the lesson fits the status line (90 characters)', words.slice(b.say ? 1 : 0).every((x) => x.length <= 90), words);
@@ -76,11 +77,12 @@ STORY.forEach((p, i) => {
 
 console.log('\n# What the words say');
 const part = (id) => STORY.find((p) => p.id === id);
-const first = (p) => { const s = storyState(p), w = p.beats[0].want; return [s, meant(s, w)]; };
+const act1 = (p) => p.beats.find((b) => b.want).want;
+const first = (p) => { const s = storyState(p); return [s, meant(s, act1(p))]; };
 {
   const [s, acts] = first(part('queens'));
   check('the queens: taking her is the only legal action, with a check on the board', E.status(s).check && E.legalActions(s).length === 1);
-  check('and she is taken on the same square', part('queens').beats[1].play.to === part('queens').beats[0].want.to && acts.length === 1);
+  check('and she is taken on the same square', part('queens').beats.find((b) => b.play).play.to === act1(part('queens')).to && acts.length === 1);
 }
 {
   const p = part('spark');
@@ -116,15 +118,16 @@ check('the second had only the queen, but for pawns', part('queen').lost.replace
   check('it brings back the rook, which blocks the check', r[0].piece === 'R' && !E.status(E.apply(x, r[0])).check);
 }
 {
-  const p = part('cannon');
+  const p = part('cannon'), his = p.beats.find((b) => b.play).play, i = p.beats.findIndex((b) => b.want);
   let s = storyState(p);
-  s = E.apply(s, meant(s, p.beats[0].play)[0]);
+  s = E.apply(s, meant(s, his)[0]);
   check('four squares away: the black bishop is gone and the white rook hasn\'t moved', at(s, 'e5') === '.' && at(s, 'e1') === 'R');
-  s = E.apply(s, meant(s, p.beats[1].want)[0]);
+  check('the player\'s meter has just enough for a Cannon, as the words say', s.pw.b === E.COST.cannon && /just enough/.test(p.beats[i].say), s.pw);
+  s = E.apply(s, meant(s, p.beats[i].want)[0]);
   check('the player\'s Cannon destroys it without moving', at(s, 'e1') === '.' && at(s, 'a1') === 'r');
 }
 check('Black uses all six powers', ['charge', 'leap', 'convert', 'cannon', 'pierce', 'revive'].every((t) => used.includes(t)), used);
-check('the player makes three actions, first the queen\'s, then a Revive, last a Cannon; the page shows the rest', mine.join() === 'move,revive,cannon', mine);
+check('the player makes two actions, the first Revive and the last Cannon; the page shows the rest', mine.join() === 'revive,cannon' && used[0] === 'revive' && used[used.length - 1] === 'cannon', [mine, used]);
 check('no piece is missing by the time of the last part, so the player\'s last action comes after all the shown ones', STORY.slice(3, 9).every((p) => p.beats.every((b) => !b.ask)));
 for (const p of E.POWERS.filter((x) => x.std !== false)) {
   const tips = STORY.filter((q) => q.beats.some((b) => b.want && b.want.t === p.t)).flatMap((q) => q.beats.map((b) => b.tip || '')).filter((t) => t.includes('{' + p.t + '}'));
@@ -132,14 +135,15 @@ for (const p of E.POWERS.filter((x) => x.std !== false)) {
   check('the lesson on ' + p.name + ' says its cost, from the engine: ' + p.cost, tips.length === 1 && storyText(tips[0]).startsWith(want), tips);
 }
 {
-  const p = part('spark'), tips = p.beats.filter((b) => b.meter).map((b) => b.tip), s = storyState(p), move = E.legalActions(s).find((a) => a.t === 'move' && !a.cap), take = meant(s, p.beats[0].want)[0];
+  const p = part('spark'), tips = p.beats.filter((b) => b.meter).map((b) => b.tip), s = storyState(p), move = E.legalActions(s).find((a) => a.t === 'move' && !a.cap), take = meant(s, act1(p))[0];
   check('the meter\'s lesson names the power meter, and its numbers are the engine\'s', tips[0] === 'This bar is your power meter. A move earns ' + (E.apply(s, move).pw.b - s.pw.b) + ' power, a capture ' +
     (E.apply(s, take).pw.b - E.apply(s, move).pw.b) + ' more. It holds ' + E.MAXP + '.', [tips[0], E.MAXP]);
 }
 {
-  const p = part('cannon'), k = p.beats.findIndex((b) => b.costs);
-  check('what every power costs is shown once all are known, before the last words', k === p.beats.length - 2 && STORY.filter((q) => q.beats.some((b) => b.costs)).length === 1, k);
-  check('the last words lead into a real match, or back to the game that waits', /real match/.test(p.beats[k + 1].tip) && /Your game/.test(p.beats[k + 1].back));
+  const p = part('cannon'), k = p.beats.findIndex((b) => b.costs), all = STORY.flatMap((q) => q.beats), last = all[all.length - 1];
+  check('what every power costs is shown once all are known, before the player\'s last action', all.filter((b) => b.costs).length === 1 && k > p.beats.findIndex((b) => b.tip) && k < p.beats.findIndex((b) => b.want), k);
+  check('the title comes last, and leads into a real match or back to the game that waits', all.filter((b) => b.title).length === 1 && last.title && /real match/.test(last.tip) && /Your game/.test(last.back));
+  check('the war opens it, before anything moves', all[0].war && !all[0].want && !all[0].play);
 }
 console.log('\n' + (failures ? 'FAIL: ' : 'PASS: ') + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

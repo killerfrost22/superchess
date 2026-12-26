@@ -302,7 +302,7 @@ async function invite() {
   const clip = await A.evaluate(() => navigator.clipboard.readText().catch(() => ''));
   check(L + ': the clipboard holds ' + link, clip === link, clip);
   await A.click('#on-done');
-  check(L + ': A\'s tab title stays "Power Chess" while waiting for a friend', (await A.title()) === 'Power Chess', await A.title());
+  check(L + ': A\'s tab title stays "Super Chess" while waiting for a friend', (await A.title()) === 'Super Chess', await A.title());
 
   await B.goto(clip || link);
   check(L + ': the link opens the online pane with the code filled in', await until(B, (c) => !document.getElementById('dlg-mode').hidden && !document.getElementById('pane-online').hidden &&
@@ -313,13 +313,13 @@ async function invite() {
   await B.click('#on-join');
   check(L + ': B joins: "Waiting for Ada"', await until(B, () => document.getElementById('dlg-mode').hidden && document.getElementById('st-msg').textContent === 'Waiting for Ada', null, 12000), await statusLine(B));
   check(L + ': A sees Bo', await until(A, () => document.querySelector('#panel-top .pn').textContent === 'Bo', null, 6000), await topName(A));
-  check(L + ': A\'s title says "Your move · Power Chess"', await until(A, () => document.title === 'Your move · Power Chess', null, 3000), await A.title());
-  check(L + ': B\'s title is "Power Chess"', (await B.title()) === 'Power Chess', await B.title());
+  check(L + ': A\'s title says "Your move · Super Chess"', await until(A, () => document.title === 'Your move · Super Chess', null, 3000), await A.title());
+  check(L + ': B\'s title is "Super Chess"', (await B.title()) === 'Super Chess', await B.title());
   let exp = E.apply(E.newGame(), act(E.newGame(), 'move', 'e2', 'e4'));
   await clickMove(A, 'e2', 'e4');
   check(L + ': B sees e2-e4', await waitBoard(B, exp.b), await pageBoard(B));
-  check(L + ': then B\'s title says "Your move · Power Chess"', await until(B, () => document.title === 'Your move · Power Chess', null, 3000), await B.title());
-  check(L + ': and A\'s is "Power Chess" again', (await A.title()) === 'Power Chess', await A.title());
+  check(L + ': then B\'s title says "Your move · Super Chess"', await until(B, () => document.title === 'Your move · Super Chess', null, 3000), await B.title());
+  check(L + ': and A\'s is "Super Chess" again', (await A.title()) === 'Super Chess', await A.title());
   await B.click('#btn-mode');
   check(L + ': the guest pane has no Copy link button', await B.evaluate(() => { const b = document.getElementById('on-copy'); return !b || !!b.closest('[hidden]'); }));
   check(L + ': nor the "Send your friend the code or the link" line', (await helpShown(B)) === '', await helpShown(B));

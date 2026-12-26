@@ -7,18 +7,19 @@ screenshots and the trailer have to match the game.
 ## Decide first
 
 - **The name.** Steam doesn't let you change it once the page has passed
-  [review](https://partner.steamgames.com/doc/store/editing/name). Sierra sold a PC game called Power Chess in 1996, so check that
-  you may use the name before you submit the page. A new name also has to go into the game, its save folder and these pictures.
+  [review](https://partner.steamgames.com/doc/store/editing/name). The game was called Power Chess until December 2026 (Sierra sold a
+  PC game of that name in 1996). Check that you may use Super Chess before you submit the page: a chess variant called
+  Superchess has been sold in the Netherlands. A new name also has to go into the game and these pictures.
 - **A support contact:** an email address or a website. Steam requires one.
 
-Already settled: Power Chess is free, which you set when you create the app ([STEAM.md](STEAM.md), section 1), so there is
+Already settled: Super Chess is free, which you set when you create the app ([STEAM.md](STEAM.md), section 1), so there is
 no price to enter. It comes out as soon as Valve allows, in the order that section gives.
 
 ## Basic Info
 
 | Field | Enter |
 |---|---|
-| Name | Power Chess |
+| Name | Super Chess |
 | Developer, Publisher | Two Turtles Studio, as in the game's opening titles |
 | Genres | Strategy, Casual, Indie |
 | Languages | English, interface only. The game has no sound or speech. |
@@ -73,7 +74,7 @@ About This Game (with Steam's formatting codes). Valve doesn't allow links, pric
 
 ```text
 [h2]Chess, with powers[/h2]
-Power Chess is normal chess with one twist: every type of piece has a power. On your turn you either make a normal move or use one power, paid for from a meter that fills as you play. If you know how chess pieces move, you can start right away.
+Super Chess is normal chess with one twist: every type of piece has a power. On your turn you either make a normal move or use one power, paid for from a meter that fills as you play. If you know how chess pieces move, you can start right away.
 
 [h2]Six powers[/h2]
 [list]
@@ -121,7 +122,7 @@ There is no online play. The game runs entirely on your own computer, with no ac
 | `shortcut_icon.png` | Shortcut Icon |
 | `app_icon.jpg` | App Icon |
 
-For the Mac version, the Mac Icon is `dist/mac-universal/Power Chess.app/Contents/Resources/icon.icns`.
+For the Mac version, the Mac Icon is `dist/mac-universal/Super Chess.app/Contents/Resources/icon.icns`.
 
 Upload the **screenshots** from `dist/steam/store/screenshots/` in the order of their numbers, because Steam shows the first five in
 other places too. Mark each one as gameplay and as suitable for all ages.

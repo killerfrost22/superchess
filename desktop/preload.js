@@ -57,8 +57,14 @@ function act(name) {
   if (document.documentElement.hasAttribute('data-intro')) key('Escape'); // the opening titles: any button ends them
   else if (name === 'back') key('Escape');
   else if (name === 'menu') { if (open) key('Escape'); else document.getElementById('btn-mode').click(); }
-  // nothing has the focus yet: first show where on the board the player is
-  else if (at === document.body && !open) document.querySelector('#hit .sq[tabindex="0"]').focus();
+  // nothing has the focus yet: first show where on the board the player is, or, while the tutorial plays over it, the button
+  // that goes on
+  else if (at === document.body && !open) {
+    const covered = document.getElementById('hit').inert;
+    const first = document.querySelector(!covered ? '#hit .sq[tabindex="0"]' : document.getElementById('sy-end').hidden ? '#sy-next' : '#sy-play');
+    first.focus();
+    if (document.activeElement !== first) key('Space'); // the studio's name is on, before the buttons: any button ends it
+  }
   else if (name === 'select') key('Space');
   else if (name === 'previous') key('Tab', true);
   else if (name === 'next') key('Tab');

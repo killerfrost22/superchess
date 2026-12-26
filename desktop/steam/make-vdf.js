@@ -14,9 +14,9 @@ const DEFAULT_DIST = path.join(DESKTOP, 'dist');
 
 // The unpacked electron-builder outputs, one depot each. `main` is what Steam launches.
 const PLATFORMS = [
-  { key: 'windows', label: 'Windows', folder: 'win-unpacked', main: 'Power Chess.exe' },
+  { key: 'windows', label: 'Windows', folder: 'win-unpacked', main: 'Super Chess.exe' },
   { key: 'linux', label: 'Linux + SteamOS', folder: 'linux-unpacked', main: 'powerchess' },
-  { key: 'macos', label: 'macOS', folder: 'mac-universal', main: 'Power Chess.app' },
+  { key: 'macos', label: 'macOS', folder: 'mac-universal', main: 'Super Chess.app' },
 ];
 
 // Files that end up in a build folder but players never need. steam_appid.txt, for trying the overlay with Valve's test app,
@@ -61,10 +61,10 @@ function checkConfig(cfg, configPath) {
   }
 
   const missing = [];
-  if (cfg.appId == null) missing.push(['appId', 'the app ID of Power Chess (shown at the top of every Steamworks page for the app)']);
+  if (cfg.appId == null) missing.push(['appId', 'the app ID of Super Chess (shown at the top of every Steamworks page for the app)']);
   for (const p of PLATFORMS) {
     if (depots[p.key] == null) {
-      missing.push([`depots.${p.key}`, `the ${p.label} depot ID (SteamPipe > Depots), or false if Power Chess won't ship on ${p.label}`]);
+      missing.push([`depots.${p.key}`, `the ${p.label} depot ID (SteamPipe > Depots), or false if Super Chess won't ship on ${p.label}`]);
     }
   }
   if (missing.length) {
@@ -78,7 +78,7 @@ function checkConfig(cfg, configPath) {
 
   const bad = [];
   if (!isId(cfg.appId)) bad.push(`appId must be a positive whole number, got ${JSON.stringify(cfg.appId)}`);
-  if (cfg.appId === 480) bad.push('appId 480 is Valve\'s test app (Spacewar); use Power Chess\'s own app ID');
+  if (cfg.appId === 480) bad.push('appId 480 is Valve\'s test app (Spacewar); use Super Chess\'s own app ID');
   for (const p of PLATFORMS) {
     const v = depots[p.key];
     if (v !== false && !isId(v)) bad.push(`depots.${p.key} must be a positive whole number or false, got ${JSON.stringify(v)}`);

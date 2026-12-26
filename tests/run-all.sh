@@ -1,5 +1,5 @@
 #!/bin/bash
-# Rebuild index.html, then run every test suite in turn and print one line per suite.
+# Rebuild index.html, then run every test suite in turn and print one line per suite, with the failed checks under it.
 # Logs go to test-results/<suite>.log (or to the folder given as the first argument).
 # Exits non-zero if the build or any suite fails.
 cd "$(dirname "$0")/.." || exit 1
@@ -15,5 +15,6 @@ for t in test-engine.js tests/edge-engine.js tests/modes-engine.js tests/puzzles
   e=$(( $(date +%s) - s ))
   sum=$(grep -E "passed|PASS:|^PASS$|FAIL" "$OUT/$n.log" | tail -1)
   echo "$t: exit $code (${e}s) | $sum"
+  [ $code -ne 0 ] && grep "FAIL" "$OUT/$n.log" | head -20 | cut -c1-1500 # what failed, right under it
 done
 exit $fail

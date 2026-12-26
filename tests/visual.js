@@ -114,7 +114,8 @@ async function newPage(browser, o) {
       if (!set()) { const mo = new MutationObserver(() => { if (set()) mo.disconnect(); }); mo.observe(document, { childList: true }); }
     }, o.theme);
   }
-  if (o.seed) await ctx.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, [KEY, o.seed]);
+  // only where nothing is saved yet, so a reload keeps the game; no mark in sessionStorage for that (tests/browser.js: written this early, it can cost the tab its later writes)
+  if (o.seed) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) {} }, [KEY, o.seed]);
   if (o.init) await ctx.addInitScript(o.init);
   const page = await ctx.newPage();
   const tag = o.tag || 'page';

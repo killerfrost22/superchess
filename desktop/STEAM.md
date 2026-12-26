@@ -1,4 +1,4 @@
-# Releasing Power Chess on Steam
+# Releasing Super Chess on Steam
 
 What to do on the [Steamworks partner site](https://partner.steamgames.com/), in order, with the settings to enter. The
 builds and the upload are scripted; the partner site needs you. The Linux and Steam Deck settings come from Valve's
@@ -18,7 +18,7 @@ Steam features have only been tested against a stand-in for Steam.
 
 ### Release as soon as Valve allows
 
-Power Chess can come out once 21 days have passed since you paid the fee, the store page has been public as "coming soon"
+Super Chess can come out once 21 days have passed since you paid the fee, the store page has been public as "coming soon"
 for two weeks, and Valve has approved the build ([Steam Direct](https://partner.steamgames.com/steamdirect),
 [release process](https://partner.steamgames.com/doc/store/releasing)). To get there soonest:
 
@@ -41,9 +41,9 @@ On **SteamPipe > Depots**, make one depot per system, language "All languages", 
 
 | Depot | OS | In `steam.json` |
 |---|---|---|
-| Power Chess Windows | Windows | `depots.windows` |
-| Power Chess Linux | Linux + SteamOS | `depots.linux` |
-| Power Chess macOS | macOS | `depots.macos` |
+| Super Chess Windows | Windows | `depots.windows` |
+| Super Chess Linux | Linux + SteamOS | `depots.linux` |
+| Super Chess macOS | macOS | `depots.macos` |
 
 Use `false` instead of an ID for a system you don't ship. Then add the depots to the Developer Comp package, and later to
 the store package, on [Associated Packages & DLC](https://partner.steamgames.com/apps/associated). Without that, Steam
@@ -55,8 +55,8 @@ On **Installation > General**, one per system:
 
 | OS | Executable | Arguments |
 |---|---|---|
-| Windows, 64-bit | `Power Chess.exe` | |
-| macOS | `Power Chess.app` | |
+| Windows, 64-bit | `Super Chess.exe` | |
+| macOS | `Super Chess.app` | |
 | Linux + SteamOS, 64-bit | `powerchess` | `--no-sandbox --ozone-platform=x11` |
 
 On **Installation > Linux Runtime**, choose **Steam Linux Runtime 3.0 (sniper)**.
@@ -85,7 +85,8 @@ and 10 files per user, then add:
 |---|---|---|---|---|
 | `WinAppDataRoaming` | `Power Chess/saves/{64BitSteamID}` | `powerchess.json` | Cross-Platform | off |
 
-and two root overrides, so one save moves between all three systems:
+(the folder keeps the game's first name, so that no save is lost; `main.js` sets it) and two root overrides, so one save
+moves between all three systems:
 
 | OS | New root | Add/Replace Path | Replace Path |
 |---|---|---|---|
@@ -138,7 +139,7 @@ default. The game reads Xbox controllers itself, and the template makes the othe
 | Bottom button (A) | select |
 | Right button (B) | cancel, close |
 | Shoulder buttons | next or previous control, on and off the board |
-| Menu button | game menu, with "Quit Power Chess" |
+| Menu button | game menu, with "Quit Super Chess" |
 | Right stick | scroll |
 
 Claim controller support on the store page once you have played and quit a game with a real controller.

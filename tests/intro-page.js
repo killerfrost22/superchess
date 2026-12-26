@@ -1,7 +1,8 @@
 // The opening titles (SPEC §3) through the real page: the web page opens on the board, and Credits plays them and takes the
 // focus back; the desktop version (?shell=desktop) opens on them and they run the studio, References, Acknowledgements and
 // the title, then end by themselves; the ways to end them sooner, none of which reaches the board; a reload, ?intro=off and
-// storage the page can't use go straight to the board; on someone's first visit they lead into the tutorial; the credit lines only some pages show; every slide on phones, short
+// storage the page can't use go straight to the board; someone's first visit goes into the tutorial, which opens like a film
+// of its own, and the titles wait for the next; the credit lines only some pages show; every slide on phones, short
 // screens and at 200% zoom; without motion; a tap; forced colours (Chromium only). Screenshots go to shots/intro-*.png.
 // Run: node tests/intro-page.js   (PW_BROWSER=chromium|firefox|webkit; exits non-zero on any failure)
 'use strict';
@@ -18,7 +19,7 @@ const SHOTS = path.resolve(__dirname, '../shots', NAME === 'chromium' ? '' : NAM
 fs.mkdirSync(SHOTS, { recursive: true });
 const STUB = () => { window.claude = { use: async () => null }; };
 const MS = [3500, 6000, 6000, 3500]; // INTRO_MS in ui.html: the studio, References, Acknowledgements, the title
-const ORDER = ['studio', 'References', 'Acknowledgements', 'Power Chess'];
+const ORDER = ['studio', 'References', 'Acknowledgements', 'Super Chess'];
 const BLOCK_STORAGE = "for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } });";
 
 let failures = 0, passes = 0;
@@ -115,7 +116,7 @@ async function plays(page) {
       }
       check('then References, Acknowledgements and the title, and then the board', JSON.stringify(seen.map((x) => x[0])) === JSON.stringify(ORDER.concat('none')), seen);
       const at = Object.fromEntries(seen);
-      check('References and Acknowledgements stay 6 s each', Math.abs(at.Acknowledgements - at.References - MS[1]) < 600 && Math.abs(at['Power Chess'] - at.Acknowledgements - MS[2]) < 600, seen);
+      check('References and Acknowledgements stay 6 s each', Math.abs(at.Acknowledgements - at.References - MS[1]) < 600 && Math.abs(at['Super Chess'] - at.Acknowledgements - MS[2]) < 600, seen);
       check('19 s in all, and half a second later the page has faded in', Math.abs(at.none - MS.reduce((a, b) => a + b) - 500) < 1200, seen);
       check('afterwards nothing is inert and nothing has the focus', (await inert(page)).every((x) => !x) && (await focusedId(page)) === 'body', [await inert(page), await focusedId(page)]);
       check('the board plays: e2-e4', await plays(page), await label(page, 'e4'));
@@ -127,17 +128,17 @@ async function plays(page) {
       await ctx.close();
     });
 
-    await step('The first time, they lead into the tutorial', async () => {
+    await step('The first time, the tutorial takes their place: one opening, not two', async () => {
       const ctx = await context(browser, { newcomer: true });
       const p = await open(ctx, 'first', DESK);
-      check('the titles come first', await playing(p) && (await shown(p)) === 'studio', await shown(p));
-      await p.click('#intro-skip');
-      check('then the tutorial, its first step asked for, nothing focused', await gone(p) && await p.isVisible('#story') && (await p.textContent('#sy-k')) === 'Part 1 of 10' &&
-        (await p.textContent('#st-msg')) === 'Select your queen on e4.' && (await focusedId(p)) === 'body', [await p.textContent('#st-msg'), await focusedId(p)]);
+      check('no titles: the tutorial\'s film opens with the studio\'s name itself, nothing focused', !(await playing(p)) && (await shown(p)) === 'none' && await p.isVisible('.film .fl-card') && await p.isVisible('#sy-skip') && (await focusedId(p)) === 'body', [await shown(p), await focusedId(p)]);
+      check('nothing is inert', (await inert(p)).every((x) => !x), await inert(p));
+      await until(p, () => !document.querySelector('.film .fl-card'), null, 5000);
+      check('then its first part, with no key named', (await p.textContent('#sy-k')) === 'Part 1 of 10' && (await p.textContent('#st-msg')) === 'Choose Next to go on, or turn on Auto.', await p.textContent('#st-msg'));
       await p.click('#sy-skip');
       const q = await open(ctx, 'second', DESK);
       await q.click('#intro-skip');
-      check('the next time, to the board', await gone(q) && !(await q.isVisible('#story')) && await plays(q), await q.textContent('#st-msg'));
+      check('the next time the titles play, and lead to the board', await gone(q) && !(await q.isVisible('#story')) && await plays(q), await q.textContent('#st-msg'));
       await ctx.close();
     });
 

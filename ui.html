@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Power Chess</title>
-<meta name="claude:search" content="Power Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at four levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
+<title>Super Chess</title>
+<meta name="claude:search" content="Super Chess is a chess variant game where every piece has a special power, paid for with a power meter that fills as you move and capture. Play a bot at four levels, a friend on the same device, or a friend online. A crimson-and-brass board with illustrated pieces and cyan power effects. Also known as power chess, chess with abilities, or fantasy chess.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#140a0d" id="theme-color">
 <meta name="description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Power Chess">
+<meta property="og:title" content="Super Chess">
 <meta property="og:description" content="A chess variant where every piece has a power, paid for from a meter that fills as you move and capture. Play a bot, a friend on the same device, or a friend online.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236e0f1f'/%3E%3Cpath d='M18 3 7 18h7l-2 11 11-15h-7z' fill='%2346e0ee'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -451,7 +451,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .it-list dd{margin:3px 0 0;font:400 clamp(17px,1.7vw,20px)/1.35 var(--sans);text-wrap:balance}
 .it-nb{white-space:nowrap} /* a name is never split across lines */
 .it-title{background:radial-gradient(60% 55% at 50% 40%,#5c0e1c,#2a060d 52%,#0c0507 88%)}
-.it-mark{position:relative;display:grid;place-items:center}
+.it-mark{position:relative;display:grid;place-items:center;pointer-events:none} /* its glow reaches over what is below */
 .it-mark::before{content:"";position:absolute;width:280%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgb(70 224 238 / .32),rgb(70 224 238 / .08) 55%,transparent)}
 .it-mark svg{position:relative;display:block;width:clamp(84px,15vh,132px);height:auto;aspect-ratio:1;color:#46e0ee}
 .it-game{font:700 clamp(34px,9vw,88px)/1.05 var(--serif);color:#ecd394;letter-spacing:0}
@@ -602,30 +602,51 @@ fieldset.seg .sw-d{margin-top:6px}
 .status.pz{flex-wrap:wrap}
 .pz-bar{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
 .pz-bar .btn{flex:1 1 auto;padding:0 12px}
-/* the tutorial (SPEC §3): its card holds the part's name and the words, over the board when stacked and beside it on wide screens;
-   what to do next is the status line. The square to choose next has a brass ring. */
-.story{grid-area:story;justify-self:center;width:var(--bw);padding:4px 6px 10px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 30px -24px var(--shadow)}
-.sy-top{display:flex;align-items:center;gap:6px}
-.sy-top h2{flex:1;min-width:0;font:700 19px/1.15 var(--serif);color:var(--crimson-ink);letter-spacing:0}
-.sy-k{display:block;font:500 14px/1.2 var(--sans);font-variant-numeric:lining-nums;color:var(--ink-2)}
-#sy-skip{padding:0 14px}
-/* the longest line of the part keeps the card's height, so that the board never moves under the words */
-.sy-text{display:grid;padding-right:8px;font-size:16.5px;line-height:1.32}
-.sy-text>*{grid-area:1 / 1}
-.sy-size{display:grid;visibility:hidden}
-.sy-size p{grid-area:1 / 1}
-.play.sy{grid-template-areas:"story" "board" "status" "card"}
-.play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
-.play.sy .st-msg{font-size:17px;line-height:1.25}
-.play.sy .status.tip .st-msg{font-size:15.5px;font-weight:500}
-#sy-next{padding:0 13px}
-/* the Powers card is there only for a piece about to use its power; Use has the next step's brass ring as the squares do */
+/* the tutorial (SPEC §3): a dark stage of its own over the whole screen, in either theme. The part's name and Skip on top, the
+   board, your power meter, the words, and what to do next with the buttons at the bottom, where a thumb is. */
+.sy-on{overflow:hidden;color-scheme:dark;background:#0b0507}
+.sy-on claude-header,.sy-on main>:not(.play),.play.sy .log,.play.sy .st-ic,.play.sy .caps{display:none}
+.play.sy{--bw:min(100%,max(264px,calc(100svh - 330px)));position:relative;box-sizing:border-box;width:100%;max-width:none;height:100svh;margin:0;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));grid-template:"head" auto "board" auto "say" minmax(0,1fr) "tip" auto "bottom" auto "bar" auto / minmax(0,1fr);place-items:start center}
+.play.sy.pick{grid-template-areas:"head" "board" "say" "tip" "bottom" "bar"}
+.play.sy .board-col{display:contents}
+.play.sy .frame{grid-area:board;width:var(--bw);box-sizing:border-box;z-index:0} /* all of it under the film's stage */
+.play.sy .panel{grid-area:bottom;width:min(100%,41rem);min-height:46px;padding-block:2px;box-sizing:border-box}
+.story{display:contents}
+.sy-top,.sy-text,.play.sy :is(.st-text,.sy-bar,.powers,.panel){position:relative;z-index:2}
+.sy-top{grid-area:head;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding-left:8px;box-sizing:border-box}
+.sy-top h2{flex:1;min-width:0;font:700 18px/1.15 var(--serif);color:#ecd394;letter-spacing:0;text-shadow:0 1px 6px #000}
+.sy-k{display:block;font:500 14px/1.2 var(--sans);font-variant-numeric:lining-nums;color:#d6c3b4}
+.play.sy :is(#sy-skip,#sy-again,#sy-auto){background:rgb(20 9 12 / .72);border-color:rgb(236 211 148 / .4);color:#f4e4c4}
+.play.sy .panel{border-color:rgb(236 211 148 / .22);background:rgb(16 7 10 / .66);box-shadow:none}
+.sy-text{grid-area:say;align-self:end;width:min(100%,41rem);padding:2px 10px 6px;box-sizing:border-box;text-align:center;text-wrap:balance;font:500 18px/1.34 var(--sans);color:#fdf1e0;text-shadow:0 1px 2px #000,0 0 12px rgb(0 0 0 / .85)}
+/* the words come one after the other; a tap shows them all at once */
+.sy-text .w{animation:syWord .3s ease-out calc(var(--i) * 38ms + .1s) both}
+.sy-text.told .w{animation:none}
+@keyframes syWord{from{opacity:0}}
+.play.sy.hush :is(.sy-text,.st-text),.play.sy.card :is(.sy-top h2,.panel,.sy-bar){visibility:hidden}
+.play.sy .status{display:contents}
+.play.sy .st-text{grid-area:tip;display:block;width:min(100%,41rem);min-height:20px;padding:0 10px 4px;box-sizing:border-box;text-align:center;text-wrap:balance;text-shadow:0 1px 2px #000,0 0 10px #000}
+.play.sy .st-msg{font-size:15.5px;font-weight:500;line-height:1.26;color:#9beef5}
+.play.sy .st-sub:empty,.play.sy #panel-top .ps{display:none} /* ("The white king" says White) */
+.sy-bar{grid-area:bar;display:flex;gap:8px;width:min(100%,41rem);padding-inline:6px;box-sizing:border-box}
+#sy-next{flex:1}
+.play.sy #sy-auto[aria-pressed=true]{background:#ecd394;border-color:#ecd394;color:#2a0b10;font-weight:700}
+/* the Powers card is there only for the player's own power, over the words; Use has the next step's brass ring as the squares do */
+.play.sy .powers{grid-area:say;width:min(100%,30rem);margin:0;display:none}
+.play.sy.pick:not(.plain) .powers{display:block;padding-top:12px}
+.play.sy #pp-rule{display:none} /* the rules are away with the rest of the page */
+@media (min-aspect-ratio:1/2){.play.sy .pp-text{display:none}} /* only a tall phone has room for what the power does; the lesson after it says so too */
+.play.sy.pick:not(.plain) .sy-text{visibility:hidden}
+.play.sy.pick:not(.plain) #panel-bottom{display:none}
 .play.sy.use #btn-use,.play.sy.mtr #panel-bottom .meter{outline:3px solid var(--brass);outline-offset:2px;animation:cueRing 1.6s ease-in-out infinite}
 .play.sy.mtr #panel-bottom .meter{outline-offset:5px;border-radius:4px}
 @keyframes cueRing{50%{outline-color:color-mix(in srgb,var(--brass) 35%,transparent)}}
 /* what a side's last action did to its power meter, under its name (its captures aren't shown in the tutorial) */
-.spent{height:22px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14.5px/22px var(--sans);font-variant-numeric:lining-nums;color:var(--pw-ink)}
-.play.sy .who{min-height:50px;justify-content:center} /* room for both, so the board under it stays put */
+.spent{height:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14.5px/20px var(--sans);font-variant-numeric:lining-nums;color:var(--pw-ink)}
+.play.sy .who{min-height:42px;justify-content:center;gap:0} /* room for both, so the board stays put */
+/* one panel at a time: where the other side's power counts (.foe), its own */
+.play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
+.play.sy.foe #panel-top{display:flex}
 /* what each power costs, over the board */
 .sy-costs{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;padding:6px 10px 8px;border-radius:2px;background:var(--card)}
 .sy-costs h3{padding:2px 0 3px;font:700 18px/1.2 var(--serif);text-align:center;color:var(--crimson-ink)}
@@ -635,26 +656,86 @@ fieldset.seg .sw-d{margin-top:6px}
 .sc-t{flex:1;min-width:0;display:grid;font-size:14px;line-height:1.15;color:var(--ink-2)}
 .sc-t b{font-size:16px;color:var(--ink)}
 .sy-costs .pv{min-width:1.3em;font-size:20px}
-.play.sy:not(.pick) .powers,.play.sy.plain .powers{display:none}
-.play.sy .st-sub:empty,.play.sy #panel-top .ps{display:none} /* ("The white king" says White) */
 .bg i.cue::after{background:rgb(236 186 58 / .3);box-shadow:inset 0 0 0 4px #e9b93c,inset 0 0 0 6px rgb(40 14 0 / .5);animation:cuePulse 1.6s ease-in-out infinite}
 @keyframes cuePulse{50%{background:rgb(236 186 58 / .62)}}
+/* its last screen: the game's title, and the way into a real game */
+.sy-end{position:fixed;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.8vh,18px);padding:max(9vh,20px) 20px max(5vh,20px);box-sizing:border-box;text-align:center;overflow:auto;background:linear-gradient(rgb(8 3 5 / .72),rgb(8 3 5 / .1) 46%,rgb(8 3 5 / .3) 60%,rgb(8 3 5 / .9) 84%)}
+.sy-end .it-mark svg{width:clamp(64px,11vh,112px)}
+.sy-end h2{font-family:var(--serif)}
+.sy-end .it-game{font-size:clamp(38px,12vw,104px)}
+.se-say{margin-top:auto;max-width:34rem;text-wrap:balance;font:500 clamp(18px,2.2vw,23px)/1.35 var(--sans);color:#fdf1e0;text-shadow:0 1px 3px #000,0 0 16px #000}
+.se-tip{font:500 16px/1.3 var(--sans);color:#9beef5;text-shadow:0 1px 3px #000}
+#sy-play{min-width:min(280px,80vw);min-height:54px;font-size:20px;font-weight:700;background:linear-gradient(#fbe9b4,#d9b35a);border-color:#fbe9b4;color:#2a0b10;box-shadow:0 0 34px rgb(236 196 96 / .45)}
+#sy-play:hover:not(:disabled){background:linear-gradient(#fff3cf,#e4c06a)}
+.play.sy.end :is(.sy-top,.sy-text,.st-text,.sy-bar,.powers,.board-col){visibility:hidden}
+.sy-end .it-mark{animation:itCrest 1.2s cubic-bezier(.2,.8,.2,1) .9s both}
+.sy-end .it-game{animation:syTitle 1.5s cubic-bezier(.1,.8,.2,1) 1.2s both}
+.se-say{animation:itRise .9s ease 2.3s both}
+.sy-end :is(.se-tip,#sy-play){animation:itRise .8s ease 2.9s both}
+@keyframes syTitle{from{opacity:0;transform:scale(1.35)}}
 .sy-go{display:grid;justify-items:start;gap:8px}
 /* the way into the tutorial, beside the title: brass until a part has been seen */
 #btn-learn.new{border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
 .guide-head .btn{justify-self:start}
-@media (min-width:960px){
-  .play.sy{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story" "board status" "board card" "board ."}
-  .story{width:auto;justify-self:stretch;padding:12px 10px 14px 16px}
-  .sy-top h2{font-size:21px}
-  .sy-text{margin-top:6px;font-size:18px;line-height:1.4}
+
+/* ---------- the tutorial as a film (SPEC §3), where motion is on: over the stage's board, a board in 3D with standing pieces
+   and a moving camera. Decoration only: hidden from screen readers. Everything in it moves by transform and opacity alone, with
+   no filter or blend mode, so that older phones keep up. ---------- */
+.film{position:fixed;inset:0;z-index:1;overflow:hidden;contain:strict;cursor:pointer;background:radial-gradient(130% 60% at 50% 18%,#2b1620,#12080d 58%,#080305)}
+.film.out{opacity:0;pointer-events:none;transition:opacity .45s ease}
+.fl-shake,.fl-pcs{position:absolute;inset:0}
+.fl-cam,.fl-side{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.fl-side{height:calc(var(--u) * .6);background:linear-gradient(#5c0d1b,#1c0409)}
+.fl-rim{position:absolute;inset:-6.5%;border-radius:2%;background:radial-gradient(110% 70% at 18% 0,rgb(255 200 210 / .16),transparent 62%),radial-gradient(150% 120% at 50% 35%,var(--crimson-hi),var(--crimson) 48%,var(--crimson-lo));box-shadow:inset 0 0 0 2px rgb(241 218 149 / .4)}
+.fl-board,.fl-ground{position:absolute;inset:0}
+.fl-board{box-shadow:0 0 0 .5vmin #b48b2e;background:linear-gradient(160deg,rgb(255 244 220 / .12),transparent 50%,rgb(20 4 0 / .3)),repeating-conic-gradient(var(--sq-d) 0 25%,var(--sq-l) 0 50%) 0 0/25% 25%}
+/* what stands on the board, at the size and place the camera sees it; its inner box moves about the foot it stands on */
+.fl-pc{position:absolute;left:0;top:0;width:var(--u);height:var(--u);transform-origin:0 0;will-change:transform}
+.fl-tip{position:absolute;inset:0;transform-origin:50% 83.4%}
+.fl-tip>svg{position:absolute;left:3%;top:3%;width:94%;height:94%;overflow:visible}
+.fl-dark{position:absolute;left:0;top:0;width:12.5%;height:12.5%;background:radial-gradient(38% 14% at 50% 82%,rgb(8 2 0 / .62),transparent)}
+.fl-shard{position:absolute;inset:0;opacity:0;clip-path:polygon(50% 0,100% 36%,74% 100%,10% 82%,0 28%)}
+.fl-ring,.fl-glow{position:absolute;left:0;top:0;width:12.5%;height:12.5%;box-sizing:border-box;border-radius:50%;opacity:0}
+.fl-ring{left:-18.75%;top:-18.75%;width:50%;height:50%;border:5px solid}
+.fl-glow{background:radial-gradient(closest-side,#fff,currentColor 32%,transparent)}
+.fl-streak{position:absolute;left:0;top:0;height:2.4%;transform-origin:0 50%;border-radius:99px;opacity:0;background:linear-gradient(90deg,transparent,currentColor 45%,#fff)}
+.fl-pillar{position:absolute;left:14%;right:14%;bottom:16%;height:460%;transform-origin:50% 100%;opacity:0;background:linear-gradient(0deg,#fff,currentColor 16%,transparent);clip-path:polygon(22% 0,78% 0,100% 100%,0 100%)}
+.fl-mote{position:absolute;left:50%;bottom:20%;width:7%;height:7%;border-radius:50%;background:currentColor;opacity:0}
+.fl-light,.fl-veil,.fl-cut,.fl-dust{position:absolute;inset:0;pointer-events:none}
+.fl-light{background:radial-gradient(circle at var(--sx) var(--sy),var(--l1),var(--l2) 44%,var(--l3) 92%)}
+.fl-light.war{--l1:rgb(255 140 60 / .14);--l2:rgb(96 26 8 / .3);--l3:rgb(10 2 3 / .9);--dust:#ff9a4a}
+.fl-light.dread{--l1:rgb(130 140 255 / .06);--l2:rgb(22 16 48 / .42);--l3:rgb(4 2 8 / .94);--dust:#8d93c8}
+.fl-light.dark{--l1:rgb(20 20 50 / .3);--l2:rgb(6 3 16 / .7);--l3:rgb(2 1 4 / .97);--dust:#5d628f}
+.fl-light.rage{--l1:rgb(255 70 34 / .2);--l2:rgb(124 4 10 / .42);--l3:rgb(14 1 3 / .93);--dust:#ff5a36}
+.fl-light.spark{--l1:rgb(70 224 238 / .1);--l2:rgb(8 30 54 / .42);--l3:rgb(3 3 8 / .93);--dust:#46e0ee}
+.fl-light.magic{--l1:rgb(70 224 238 / .17);--l2:rgb(8 40 66 / .34);--l3:rgb(4 4 10 / .9);--dust:#8eeef6}
+.fl-light.dawn{--l1:rgb(255 214 140 / .16);--l2:rgb(96 44 14 / .26);--l3:rgb(10 3 4 / .88);--dust:#f4cf62}
+.fl-light.gold{--l1:rgb(255 222 130 / .24);--l2:rgb(120 62 10 / .26);--l3:rgb(12 4 4 / .88);--dust:#fbe08a}
+.fl-light.pale{--l1:rgb(226 238 255 / .24);--l2:rgb(44 56 92 / .4);--l3:rgb(4 4 10 / .92);--dust:#e4eeff}
+.fl-veil{background:linear-gradient(rgb(8 3 5 / .66),transparent 15%,transparent 60%,rgb(8 3 5 / .86) 78%)}
+.fl-dust{color:var(--dust,#ff9a4a);transition:color 1.2s}
+.fl-dust i{position:absolute;bottom:-2%;width:4px;height:4px;border-radius:50%;background:currentColor;opacity:0;animation:flDust 9s linear infinite}
+@keyframes flDust{0%{transform:translate3d(0,0,0);opacity:0}15%{opacity:.75}70%{opacity:.45}100%{transform:translate3d(var(--dx),-78vh,0);opacity:0}}
+.fl-cut{background:#050203;opacity:0}
+.fl-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050203}
+/* the power's name and what it costs, as the finisher's word */
+.fl-word{position:absolute;left:0;right:0;opacity:0;text-align:center;font:700 clamp(34px,9vmin,72px)/1.1 var(--serif);color:#c9f8fc;text-shadow:0 0 22px rgb(70 224 238 / .75),0 2px 4px #000}
+.fl-word::before{content:attr(data-t)}
+.fl-word::after{content:attr(data-c);display:block;font:700 17px/1.4 var(--sans);color:#46e0ee}
+@media (min-width:700px) and (min-height:541px){
+  .play.sy{--bw:min(100%,max(300px,calc(100svh - 312px)))}
+  .sy-top h2{font-size:22px}
+  .sy-text{font-size:22px}
+  .play.sy .st-msg{font-size:18px}
+  .sy-bar{max-width:27rem}
+}
+@media (min-width:700px) and (min-height:740px){
   .sy-costs{padding:12px 24px 14px}
   .sy-costs h3{font-size:24px;padding-bottom:8px}
   .sy-costs li{gap:16px}
-  .sc-p{width:56px;height:56px}
-  .sc-t{font-size:16px}
-  .sc-t b{font-size:20px}
-  .sy-costs .pv{font-size:26px}
+  .sc-p{width:44px;height:44px}
+  .sc-t b{font-size:19px}
+  .sy-costs .pv{font-size:25px}
 }
 /* room for its word beside the full toolbar: Flip, Undo and Resign are icons, as on phones */
 @media (min-width:960px) and (max-width:1139px){
@@ -766,35 +847,34 @@ fieldset.seg .sw-d{margin-top:6px}
   .st-msg{font-size:17px}
   .st-sub{font-size:14px}
 }
-/* The tutorial, stacked: the words take the other side's panel's place (the toolbar's too: the card has its own way out). Where
-   that side's power counts (.foe) its panel shows in place of yours, under the board, so the board stays put from part to
-   part. The board gives up the height the words need. */
-@media (max-width:959px) and (orientation:portrait), (max-width:959px) and (min-height:541px){
-  .sy-on .tools{display:none}
-  .play.sy{--bw:min(100%,max(288px,calc(100svh - 318px)));gap:6px}
-  .story,.play.sy .status,.play.sy .powers{width:min(100%,max(var(--bw),440px))}
-  .play.sy.pick{grid-template-areas:"story" "board" "status" "card"}
-  .play.sy .status,.play.sy.pick .powers{margin-top:0}
-  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
-  .play.sy.plain:not(.foe) #panel-bottom,.play.sy.foe #panel-top{display:flex}
-  .play.sy.foe #panel-top{order:1}
-  .play.sy.foe.pick:not(.plain) #panel-top{display:none}
+/* The tutorial's Powers card is as compact on wide screens as on phones: it has the words' place under the board. */
+@media (min-width:960px) and (min-height:541px){
+  .play.sy .powers{padding:12px 14px}
+  .play.sy .powers .card-h{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .play.sy #pc-piece{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .play.sy .pp-actions{display:contents}
+  .play.sy .pp-actions .btn:not(#pp-rule){flex:none;align-self:flex-start}
+  .play.sy .pp-why{order:1;flex:1 1 96px;min-height:0;margin:0;font-size:14px;line-height:1.25}
+  .play.sy .pp-head{order:2;flex:1 1 calc(100% - 90px);min-width:0;gap:12px;margin:0}
+  .play.sy .pp-sprite{width:50px;height:50px}
+  .play.sy .pp-sprite svg{width:42px;height:42px}
+  .play.sy .pp-head>div{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px}
+  .play.sy .pp-kicker{flex-basis:100%;line-height:1.25}
+  .play.sy .pp-name{font-size:24px;margin:0}
+  .play.sy #pp-rule{order:3}
+  .play.sy .pp-text{order:4;flex-basis:100%;margin:0}
 }
 @media (max-width:440px){
-  .story,.play.sy .status,.play.sy .powers{width:calc(100% - 12px)}
   #btn-learn{padding:0 10px}
   #btn-learn .ic,.brand .crest{display:none} /* the title, Tutorial and the theme button share a row 360px wide */
   claude-header{column-gap:6px;padding-inline:9px}
-  .play.sy .status.tip .st-msg{font-size:15px;line-height:1.22}
 }
 @media (max-width:380px){
-  .sy-text{font-size:15.5px;line-height:1.28}
+  .sy-text{font-size:16.5px;line-height:1.28}
+  .play.sy .st-msg{font-size:15px;line-height:1.22}
   #btn-learn{padding:0 5px;font-size:15px}
 }
 @media (max-width:349px){#btn-learn{display:none}} /* the mode menu has the tutorial too */
-@media (max-width:440px) and (min-height:781px){
-  .play.sy{--bw:min(100%,max(288px,calc(100svh - 372px)));gap:10px}
-}
 /* Short landscape screens: give the frame the available height and move both players beside it. */
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px){
   claude-header{flex-wrap:nowrap;gap:6px;padding:4px 10px}
@@ -827,13 +907,18 @@ fieldset.seg .sw-d{margin-top:6px}
   .caps>*{flex:none}
   #btn-learn .lbl{display:none}
   #btn-learn{padding:0;width:44px}
-  .play.sy,.play.sy.pick{grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"board story story" "board status status" "board bottom bottom" "board card card"}
-  .play.sy #panel-top,.play.sy.foe #panel-bottom{display:none}
-  .play.sy.foe #panel-top{display:flex;grid-area:bottom}
+  .play.sy,.play.sy.pick{--bw:min(calc(100svh - 16px),56%);grid-template:"board head" auto "board bottom" auto "board say" minmax(0,1fr) "board tip" auto "board bar" auto / var(--bw) minmax(0,1fr);column-gap:12px}
+  .play.sy .frame{position:relative;top:0;width:100%;box-sizing:border-box}
+  .play.sy .panel{width:100%;box-sizing:border-box;flex-wrap:nowrap}
+  .play.sy.foe #panel-top{grid-area:bottom}
   .play.sy .panel .segs{display:flex}
-  .story{width:auto;justify-self:stretch;padding:2px 4px 6px 10px;border-radius:14px}
+  .play.sy.pick:not(.plain) #panel-bottom{display:none}
   .sy-top h2{font-size:17px}
-  .sy-text{font-size:15.5px;line-height:1.28}
+  .sy-text{font-size:17px;line-height:1.28}
+  .fl-veil{background:linear-gradient(90deg,transparent 40%,rgb(8 3 5 / .86) 64%)}
+  .sy-end{gap:6px;padding:12px 20px}
+  .sy-end .it-mark svg{width:46px}
+  .sy-end .it-game{font-size:clamp(34px,8vw,64px)}
 }
 /* the narrowest of them have no room for Tutorial beside the toolbar: the mode menu has it */
 @media (orientation:landscape) and (min-width:560px) and (max-width:739px) and (max-height:540px){#btn-learn{display:none}}
@@ -955,7 +1040,7 @@ fieldset.seg .sw-d{margin-top:6px}
   </div></div>
   <div class="it-slide it-title"><div>
     <div class="it-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg></div>
-    <p class="it-game">Power Chess</p>
+    <p class="it-game">Super Chess</p>
     <p class="it-tag">Normal chess, except every piece has a power</p>
   </div></div>
   <button class="it-skip" id="intro-skip" type="button">Skip</button>
@@ -964,7 +1049,7 @@ fieldset.seg .sw-d{margin-top:6px}
 <claude-header role="banner">
   <div class="brand">
     <svg class="crest" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-crest"/></svg>
-    <h1>Power Chess</h1>
+    <h1>Super Chess</h1>
   </div>
   <button class="btn" id="btn-learn" type="button" title="Learn the powers in a story" aria-label="Tutorial"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-book"/></svg><span class="lbl">Tutorial</span></button>
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
@@ -983,10 +1068,16 @@ fieldset.seg .sw-d{margin-top:6px}
     <section class="story" id="story" aria-labelledby="sy-title" hidden>
       <div class="sy-top">
         <h2 id="sy-title"><span class="sy-k" id="sy-k"></span><span id="sy-name"></span></h2>
-        <button class="btn icon" id="sy-again" type="button" title="Play this part again" aria-label="Play this part again"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-again"/></svg></button>
         <button class="btn" id="sy-skip" type="button" title="Skip the tutorial">Skip</button>
       </div>
-      <div class="sy-text"><div class="sy-size" id="sy-size" aria-hidden="true"></div><p id="sy-say" aria-live="polite"></p></div>
+      <div class="sy-text" id="sy-text"><p id="sy-say" aria-live="polite"></p></div>
+      <div class="sy-end it-title on" id="sy-end" hidden>
+        <div class="it-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#i-crest"/></svg></div>
+        <h2 class="it-game" id="se-name"></h2>
+        <p class="se-say" id="se-say"></p>
+        <button class="btn" id="sy-play" type="button"></button>
+        <p class="se-tip" id="se-tip"></p>
+      </div>
     </section>
     <div class="board-col">
       <div class="panel" id="panel-top">
@@ -1043,10 +1134,14 @@ fieldset.seg .sw-d{margin-top:6px}
       </span>
       <button class="btn" id="btn-hint" type="button" hidden>Hint</button>
       <button class="btn primary" id="btn-again" type="button" hidden>Play again</button>
-      <button class="btn" id="sy-next" type="button" hidden>Continue</button>
       <button class="btn primary" id="btn-claim" type="button" hidden>Claim the win</button>
       <button class="btn primary" id="btn-draft" type="button" hidden>Choose your powers</button>
       <button class="btn" id="btn-redraft" type="button" hidden>Re-draft</button>
+      <div class="sy-bar" id="sy-bar" role="group" aria-label="Tutorial" aria-live="off" hidden>
+        <button class="btn icon" id="sy-again" type="button" title="Play this part again" aria-label="Play this part again"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-again"/></svg></button>
+        <button class="btn" id="sy-auto" type="button" aria-pressed="false" title="Go on by itself">Auto</button>
+        <button class="btn primary" id="sy-next" type="button">Next</button>
+      </div>
       <div class="pz-bar" id="pz-bar" role="group" aria-label="Puzzle" aria-live="off" hidden>
         <button class="btn" id="pz-hint" type="button">Hint</button>
         <button class="btn" id="pz-show" type="button">Show solution</button>
@@ -1140,7 +1235,7 @@ fieldset.seg .sw-d{margin-top:6px}
       </div>
     </div>
   </section>
-  <footer class="foot"><span id="foot-text">Power Chess is an original chess variant. Play the bot, pass and play on one device, or invite a friend online.</span><button class="btn" id="btn-credits" type="button" aria-haspopup="dialog">Credits</button></footer>
+  <footer class="foot"><span id="foot-text">Super Chess is an original chess variant. Play the bot, pass and play on one device, or invite a friend online.</span><button class="btn" id="btn-credits" type="button" aria-haspopup="dialog">Credits</button></footer>
 </main>
 
 <div class="scrim" id="dlg-mode" hidden>
@@ -1259,7 +1354,7 @@ fieldset.seg .sw-d{margin-top:6px}
       </div>
       <p class="note" id="on-help">Your friend needs this page shared with them and must open it while you have it open (with saved games on for you both, they can join later).</p>
     </div>
-    <div class="dlg-actions quit" id="dm-quit-row" hidden><button class="btn" id="dm-quit" type="button">Quit Power Chess</button></div>
+    <div class="dlg-actions quit" id="dm-quit-row" hidden><button class="btn" id="dm-quit" type="button">Quit Super Chess</button></div>
   </div>
 </div>
 
@@ -1322,6 +1417,7 @@ const PUZZLES = [
 /* ================= constants + helpers ================= */
 const E = PowerChess();
 const MAXP = E.MAXP || 10;
+const NAME = 'Super Chess'; // the game's name as players read it, here and in the page's own text (the saves and the relay's topics keep the old one, so that no game is lost)
 const KEY = 'powerchess.v1';
 const STORY_KEY = 'powerchess.story'; // the tutorial has started by itself on this device (storyFirst)
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1547,7 +1643,7 @@ function snapshotData() {
       ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
   // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
-  if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept, first: TL.first } }); // the part, and the game to come back to
+  if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept, first: TL.first, auto: TL.auto } }); // the part, and the game to come back to
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
   return d;
 }
@@ -2373,8 +2469,9 @@ function renderBoard(o) {
   }
   // Buttons represent display cells; a rotation moves the focused square to a different button.
   if (D.hit.contains(document.activeElement) && document.activeElement.tabIndex !== 0) focusSquare(ui.focus);
-  syncPieces(s, o && o.action ? o.action : null);
-  if (o && o.action) { playFx(o.action); finish(o.action); }
+  const act = o && o.action && !film.el ? o.action : null; // (the tutorial's stage plays it over the board)
+  syncPieces(s, act);
+  if (act) { playFx(act); finish(act); }
   syncFall();
 }
 function focusSquare(sq) { hitCells[sqToDisp(sq)].focus({ preventScroll: true }); }
@@ -2673,7 +2770,7 @@ let stShown = '';
 function renderStatus() {
   const i = statusInfo();
   // a player who switched tabs sees from the tab title that the friend has moved
-  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && !ON.pre && cur().turn === ON.side ? 'Your move · Power Chess' : 'Power Chess';
+  const title = G.mode === 'online' && ON.side && ON.oppSeen && !i.over && !ON.pre && cur().turn === ON.side ? 'Your move · ' + NAME : NAME;
   if (document.title !== title) document.title = title;
   const fl = ui.flash && ui.flashKey === curKey() ? ui.flash : '';
   // the status is a polite live region and the online line ticks every second: only touch it when something changed
@@ -2995,11 +3092,13 @@ function commit(a) {
   if (G.clock) { clockKeep(); clockAfter(before.turn, before.opt.clock.inc); }
   ui.sel = -1; ui.tgt = null;
   closePromo();
-  if (inStory()) storyActed();
+  const played = inStory() ? storyActed() : null;
   if (G.mode === 'online') { ON.s += 1; ON.reopened = false; ON.myLast = curKey(); shareState(); }
   save();
   const flipLater = G.mode === 'local' && G.settings.flipEach;
+  if (played) filmTake(before, a, played);
   render({ action: a, keepOrient: flipLater });
+  if (played) storyAim();
   if (flipLater) scheduleFlip();
   maybeBot();
 }
@@ -3015,12 +3114,11 @@ function scheduleFlip() {
 function onSquare(sq) {
   if (ui.promo) { closePromo(); return; }
   const s = cur();
-  if (storyShows()) { flash('Watch, or press Next'); return; }
+  if (inStory() && !storyYours()) return; // a tap there goes on like one anywhere else (storyTap)
   ui.focus = sq;
   if (!canAct()) {
     const t = st();
-    if (inStory()) flash('Press ' + SD.syNext.textContent);
-    else if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
+    if (G.mode === 'puzzle' && PZ) flash(ui.pzWrong ? PZ_WRONG : t.over ? 'Solved — choose Next puzzle or Retry' : 'Wait — ' + CNAME[other(PZ.side)] + ' is replying');
     else if (t.over) flash('The game is over');
     else if (ui.thinking) flash('Wait — the bot is thinking');
     else if (G.mode === 'online' && !hasPlatform()) flash(FILE_MSG);
@@ -4135,80 +4233,88 @@ function bindPuzzle() {
 /* ================= tutorial (SPEC §3) ================= */
 /* The tutorial: the story of how the pieces got their powers, seen from the black king's side. STORY's parts are each a board
    of its own (`fen`, `pw`, `ply`, the fallen pieces) and its beats in order:
-   - say: the story's words, on the story card until a later beat has its own;
+   - say: the story's words, which stay until a later beat has its own; a beat may have nothing else;
    - want: an action of Black's (its kind, squares by name; `best`: a square the player may choose freely). With `show`, the page
-     makes it by itself, saying so in the status line; with `ask`, the last step said to the player, it is theirs to make, and
+     makes it, saying so under the words first; with `ask`, the last step said to the player, it is theirs to make, and
      `no` is why a normal move to that square is not it. So `show` or `ask` is all that decides who plays an action;
-   - play: White's action, always made by the page (with `show` said meanwhile);
-   - tip: what the part taught, with a Continue button; `back`: the same where a game waits behind the tutorial; meter: a ring
-     round the player's meter; costs: what each power costs, over the board; mine: from here the player's own panel shows (.foe).
+   - play: White's action, always made by the page: by itself, or (with `say` and `show`) when the player goes on;
+   - tip: what was taught, under the words; `back`: the same where a game waits behind the tutorial; meter: a ring round the
+     player's meter; costs: what each power costs, over the board; mine: from here the player's own panel shows (.foe); title:
+     the game's title, the last beat of all.
    In say, show, ask, tip and back, {leap} is what Leap costs, for every power, from the engine (storyText).
+   And how the film shows it: cam: the camera's shot ([the square it looks at, how close, how far the board tips back, how far
+   it turns], degrees), light: the mood (a class of .fl-light), jolt: the camera is thrown there; act: the same for the action
+   (cam, light), slow: how many times slower it plays, spark: what is taken feeds the king, grief: the fallen one is mourned,
+   queen: in gold; war: the first scene, where both armies fall.
    Every action goes through the engine like in any game, a Revive's draw too: the board and `ply` decide the piece it brings
    (SPEC §1), so each part's draw is always the same. tests/story-engine.js checks them all. */
 /*story:start*/
 const STORY = [
   { id: 'queens', name: 'The two queens', fen: '4Q1k1/5ppp/1p6/1Bp5/4q3/8/5PPP/3RBNK1', pw: { w: 4, b: 2 }, ply: 61, beats: [
-    { say: 'You are the black king. After years of war, the white queen has you cornered. Only your queen can stop her.',
-      want: { t: 'move', from: 'e4', to: 'e8' }, ask: 'Take the white queen on e8.' },
-    { play: { t: 'move', from: 'b5', to: 'e8' } },
-    { say: 'She saved you. A moment later, on the same square, she was taken too.', tip: 'You play Black, from the bottom of the board. Each turn is one move or one power.' } ] },
+    { say: 'Two kingdoms, one black and one white, have been taking each other apart, piece by piece.', war: true, light: 'war', cam: ['d5', 1.05, 56, -8] },
+    { say: 'You are the black king. After years of war, the white queen has you cornered. Only your queen can stop her.', light: 'dread', cam: ['f8', 2.05, 63, 12],
+      want: { t: 'move', from: 'e4', to: 'e8' }, show: 'Watch your queen take the white queen.', act: { cam: ['e7', 1.55, 60, -6] } },
+    { play: { t: 'move', from: 'b5', to: 'e8' }, act: { cam: ['e8', 2, 62, -12], slow: 1.5, light: 'dark', grief: true } },
+    { say: 'She saved you. A moment later, on the same square, she was taken too.', cam: ['f8', 2.15, 60, -16], tip: 'You play Black, from the bottom of the board. Each turn is one move or one power.' } ] },
   { id: 'spark', name: 'The spark', fen: '4Bk2/5ppp/1p6/2p5/8/8/5PPP/3RBNK1', pw: { w: 4, b: 6 }, ply: 65, beats: [
-    { say: 'You are furious. You go after the white army yourself, piece by piece. Each one you take feeds a spark inside you.',
-      want: { t: 'move', from: 'f8', to: 'e8' }, show: 'Watch your king take the bishop.' },
-    { play: { t: 'move', from: 'd1', to: 'd8' } },
-    { say: 'A white rook comes for you. You take it too.', want: { t: 'move', from: 'e8', to: 'd8' }, show: 'Watch your king take the rook.' },
-    { say: 'That spark is your power, and your power meter shows how much of it you have. It fills with every move.', meter: true,
+    { say: 'You are furious. You go after the white army yourself, piece by piece. Each one you take feeds a spark inside you.', light: 'rage', cam: ['f8', 2.2, 62, -14],
+      want: { t: 'move', from: 'f8', to: 'e8' }, show: 'Watch your king take the bishop.', act: { cam: ['e8', 2.2, 60, 6], spark: true } },
+    { play: { t: 'move', from: 'd1', to: 'd8' }, act: { cam: ['d7', 1.7, 57, 8] } },
+    { say: 'A white rook comes for you. You take it too.', want: { t: 'move', from: 'e8', to: 'd8' }, show: 'Watch your king take the rook.', cam: ['e8', 2.1, 61, 14], act: { cam: ['d8', 2.25, 60, -6], spark: true } },
+    { say: 'That spark is your power, and your power meter shows how much of it you have. It fills with every move.', meter: true, light: 'spark', cam: ['d8', 1.75, 56, -4],
       tip: 'This bar is your power meter. A move earns 1 power, a capture 1 more. It holds 10.' },
-    { say: 'It is full. You could bring someone back. You have never had a power like this.', meter: true,
+    { say: 'It is full. You could bring someone back. You have never had a power like this.', meter: true, cam: ['d8', 2.2, 62, 10],
       tip: 'Each piece has one power, and using it takes power off the meter.' } ] },
   { id: 'revive', name: 'Reaching for her', fen: '3k4/5ppp/1p6/2p5/8/5N2/5PPP/4B1K1', pw: { w: 5, b: 10 }, ply: 75, lost: 'QRBNPP', beats: [
-    { say: 'You use it at once. You reach for your queen.', want: { t: 'revive', from: 'd8', best: 'e7' }, ask: 'Choose a square next to your king.' },
-    { say: 'A knight stands up beside you instead.', tip: 'Revive takes {revive} power, the whole meter. You pick the square, luck picks the piece.' } ] },
+    { say: 'You use it at once. You reach for your queen.', light: 'spark', cam: ['d8', 2.2, 62, 12], want: { t: 'revive', from: 'd8', best: 'e7' }, ask: 'Choose a square next to your king.', act: { slow: 1.35, light: 'magic' } },
+    { say: 'A knight stands up beside you instead.', cam: ['d8', 2.1, 60, -14], tip: 'Revive takes {revive} power, the whole meter. You pick the square, luck picks the piece.' } ] },
   { id: 'leap', name: 'The second jump', fen: '3k4/4nppp/1p6/2p5/5N2/8/5PPP/4B1K1', pw: { w: 5, b: 4 }, ply: 79, beats: [
-    { say: 'It fell one jump from saving a friend. Now it can jump twice in one turn. The white knight thinks it is safe.',
-      want: { t: 'leap', from: 'e7', to: 'f4' }, show: 'Watch your knight use Leap.' },
-    { say: 'Two jumps, and the white knight is yours.', tip: 'Leap costs {leap} power. The first jump lands on an empty square, the second can take a piece.' } ] },
+    { say: 'It fell one jump from saving a friend. Now it can jump twice in one turn. The white knight thinks it is safe.', light: 'magic', cam: ['e6', 1.6, 58, -14],
+      want: { t: 'leap', from: 'e7', to: 'f4' }, show: 'Watch your knight use Leap.', act: { cam: ['f5', 1.65, 56, 4] } },
+    { say: 'Two jumps, and the white knight is yours.', cam: ['f4', 1.95, 60, 14], tip: 'Leap costs {leap} power. The first jump lands on an empty square, the second can take a piece.' } ] },
   { id: 'convert', name: 'A quiet word', fen: '4k3/2n2ppp/1p3b2/2p1P3/3P4/8/5PPP/4B1K1', pw: { w: 5, b: 5 }, ply: 95, beats: [
-    { say: 'You reach for her again, and a bishop stands up. A white pawn attacks it, and another pawn guards that one.',
-      want: { t: 'convert', from: 'f6', to: 'e5' }, show: 'Watch your bishop use Convert.', no: 'Take it, and the other pawn takes your bishop.' },
-    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', tip: 'Convert costs {convert} power. An enemy pawn touching the bishop diagonally becomes yours.' } ] },
+    { say: 'You reach for her again, and a bishop stands up. A white pawn attacks it, and another pawn guards that one.', light: 'dread', cam: ['f6', 1.8, 60, 14],
+      want: { t: 'convert', from: 'f6', to: 'e5' }, show: 'Watch your bishop use Convert.', no: 'Take it, and the other pawn takes your bishop.', act: { cam: ['e5', 2.1, 62, 4], light: 'magic' } },
+    { say: 'The bishop whispers to the pawn, and the pawn changes sides.', cam: ['e5', 1.9, 58, -12], tip: 'Convert costs {convert} power. An enemy pawn touching the bishop diagonally becomes yours.' } ] },
   { id: 'charge', name: 'The last pawns', fen: '2r1k3/5ppp/1p2nb2/2p1p3/8/4P3/3K1PPP/4B3', pw: { w: 4, b: 3 }, ply: 113, beats: [
-    { say: 'Your knight, your bishop and your rook are back. Your last pawns see it, and they stop being afraid.',
-      want: { t: 'charge', from: 'c5', to: 'c3' }, show: 'Watch your pawn use Charge.' },
-    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', tip: 'Charge costs {charge} power. A pawn runs two squares ahead, even from the middle of the board.' } ] },
+    { say: 'Your knight, your bishop and your rook are back. Your last pawns see it, and they stop being afraid.', light: 'dawn', cam: ['d7', 1.5, 60, -14],
+      want: { t: 'charge', from: 'c5', to: 'c3' }, show: 'Watch your pawn use Charge.', act: { cam: ['c4', 1.7, 60, -4] } },
+    { say: 'They used to creep one square at a time. Now one charges right up to the white king.', cam: ['c3', 1.75, 58, 12], tip: 'Charge costs {charge} power. A pawn runs two squares ahead, even from the middle of the board.' } ] },
   { id: 'queen', name: 'One more time', fen: '2r1k3/5ppp/1p2nb2/4p3/8/4P3/5PPP/4B1K1', pw: { w: 6, b: 10 }, ply: 131, lost: 'QPPP', beats: [
-    { say: 'Only one is still missing. The spark fills you, and you reach for her one more time.', want: { t: 'revive', from: 'e8', to: 'd8' }, show: 'Watch your king use Revive.' },
-    { say: 'There she is.', tip: 'Only your queen was left to bring back, so it had to be her. Pawns never come back.' } ] },
+    { say: 'Only one is still missing. The spark fills you, and you reach for her one more time.', light: 'dark', cam: ['e8', 2.1, 63, 14],
+      want: { t: 'revive', from: 'e8', to: 'd8' }, show: 'Watch your king use Revive.', act: { cam: ['d8', 2.35, 62, -8], slow: 2, light: 'gold', queen: true } },
+    { say: 'There she is.', cam: ['d8', 2.05, 58, 20], tip: 'Only your queen was left to bring back, so it had to be her. Pawns never come back.' } ] },
   { id: 'pierce', name: 'Nothing in her way', fen: '2rqk3/5ppp/1p2nb2/4p3/3P4/4P3/3B1PPP/6K1', pw: { w: 7, b: 5 }, ply: 139, beats: [
-    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn.',
-      want: { t: 'pierce', from: 'd8', to: 'd2' }, show: 'Watch your queen use Pierce.' },
-    { say: 'She goes straight over the pawn and takes the one hiding behind it.', tip: 'Pierce costs {pierce} power. The queen jumps exactly one piece and takes the enemy behind it.' } ] },
+    { say: 'The day she fell, the white army stood in her way. Now a white bishop hides behind a pawn.', light: 'gold', cam: ['d5', 1.35, 60, -12],
+      want: { t: 'pierce', from: 'd8', to: 'd2' }, show: 'Watch your queen use Pierce.', act: { cam: ['d4', 1.55, 58, 4] } },
+    { say: 'She goes straight over the pawn and takes the one hiding behind it.', cam: ['d2', 1.9, 60, 14], tip: 'Pierce costs {pierce} power. The queen jumps exactly one piece and takes the enemy behind it.' } ] },
   { id: 'white', name: 'The other king', foe: true, fen: '2rqk3/5ppp/1p2nb2/4p3/8/4P3/5PPP/6K1', pw: { w: 10, b: 6 }, ply: 153, took: 'QRBBNNPPP', beats: [
-    { say: 'With her beside you, the war is almost won. One more move, and the white king has nowhere to go.',
-      want: { t: 'move', from: 'd8', to: 'd1' }, show: 'Watch your queen give check.' },
-    { play: { t: 'revive', from: 'g1', to: 'f1' } },
-    { say: 'A ring of light, just like yours. A white rook stands up. You know that rook. You took it yourself.', tip: 'The white king has Revive too. It took {revive} power, and the new rook blocks your check.' },
-    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his too.', tip: 'Both sides have all six powers, so watch the other side’s power meter too.' } ] },
-  { id: 'cannon', name: 'Four squares away', foe: true, fen: '4k3/2q2ppp/1p2n3/4b3/8/8/5PPP/r3RK2', turn: 'w', pw: { w: 5, b: 6 }, ply: 166, beats: [
-    { say: 'The war starts again. The white rook stands far away, and your bishop feels safe.', play: { t: 'cannon', from: 'e1', to: 'e5' }, show: 'Watch the white rook.' },
-    { say: 'Your bishop is gone. No one came near it, and the rook never moved. But yours has the same power. Fire back.',
-      want: { t: 'cannon', from: 'a1', to: 'e1' }, ask: 'Choose the rook on e1.', no: 'Take it that way, and the king takes your rook.' },
-    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', mine: true,
-      tip: 'Cannon costs {cannon} power. It destroys the first piece in line, up to four squares away.' },
+    { say: 'With her beside you, the war is almost won. One more move, and the white king has nowhere to go.', light: 'gold', cam: ['e5', 1.2, 58, 10],
+      want: { t: 'move', from: 'd8', to: 'd1' }, show: 'Watch your queen give check.', act: { cam: ['e2', 1.6, 58, -6] } },
+    { play: { t: 'revive', from: 'g1', to: 'f1' }, act: { cam: ['f1', 2.2, 62, -14], slow: 1.6, light: 'pale' } },
+    { say: 'A ring of light, just like yours. A white rook stands up. You know that rook. You took it yourself.', cam: ['f1', 2.05, 58, 4], tip: 'The white king has Revive too. It took {revive} power, and the new rook blocks your check.' },
+    { say: 'You thought the power was yours alone. But two queens fell on that square, and the white king reached for his too.', jolt: true, light: 'dread', cam: ['e8', 2.35, 64, 10], tip: 'Both sides have all six powers, so watch the other side’s power meter too.' } ] },
+  { id: 'cannon', name: 'Four squares away', foe: true, fen: '4k3/2q2ppp/1p2n3/4b3/8/8/5PPP/r3RK2', turn: 'w', pw: { w: 5, b: 4 }, ply: 166, beats: [
+    { say: 'The war starts again. The white rook stands far away, and your bishop feels safe.', play: { t: 'cannon', from: 'e1', to: 'e5' }, show: 'Watch the white rook.', light: 'war', cam: ['e5', 1.7, 60, 12],
+      act: { cam: ['e3', 1.45, 58, -6] } },
+    { say: 'Your bishop is gone. No one came near it, and the rook never moved.', light: 'dread', cam: ['e5', 1.9, 60, 10], tip: 'Cannon costs {cannon} power. It destroys the first piece in line, up to four squares away.' },
+    { say: 'Every piece on both sides has a power now, but no power can take a king. To win, you still have to trap him.', mine: true, cam: ['e8', 2, 62, -12] },
     { say: 'This is what each piece takes from your power meter. Save up for the big ones.', costs: true,
       tip: 'A normal move earns 1 power. A turn spent on a power earns none, unless it takes a piece.' },
-    { say: 'The two kingdoms still meet on the board today. This time, all of your pieces are there.', tip: 'Now play a real match. You are Black, and White moves first.',
-      back: 'You know every piece and its power now. Your game is where you left it.' } ] }
+    { say: 'Your own rook has the same power, and your meter has just enough. Fire back.',
+      want: { t: 'cannon', from: 'a1', to: 'e1' }, ask: 'Choose the rook on e1.', no: 'Take it that way, and the king takes your rook.', act: { cam: ['c1', 1.7, 60, -8], slow: 1.4, light: 'gold' } },
+    { say: 'The two kingdoms still meet on the board today. This time, all of your pieces are there.', title: true,
+      tip: 'Now play a real match. You are Black, and White moves first.', back: 'You know every piece and its power now. Your game is where you left it.' } ] }
 ];
 /*story:end*/
 /* TL: the part being played: i: its number, at: its beat, n: the board's place in S as the beat began, kept: the save of the
    game the tutorial was opened over (null: none), which comes back as the player leaves, first: it started by itself, for a new
-   player, timer: the page's next step, waiting; nudge: said before the next step after a wrong action; show: the page is making
-   the beat's action for the player, and pose: how far it has got (1: the piece is picked, 2: its power is aimed), asked: because
-   they pressed Show me. `settings.story` counts the parts seen. */
+   player, auto: it goes on by itself (the Auto button), timer: the page's next step, waiting; nudge: said before the next step
+   after a wrong action; show: the page makes the beat's action, and pose: how far it has got on the board itself (1: the piece
+   is picked, 2: its power is aimed), asked: because they pressed Show me. `settings.story` counts the parts seen. */
 let TL = null;
 const SD = {};
-['story', 'sy-k', 'sy-name', 'sy-again', 'sy-skip', 'sy-size', 'sy-say', 'sy-next', 'sy-costs', 'powers', 'btn-learn', 'btn-learn-guide', 'mo-story', 'pane-story', 'sy-start', 'sy-parts']
+['story', 'sy-k', 'sy-name', 'sy-again', 'sy-auto', 'sy-bar', 'sy-skip', 'sy-text', 'sy-say', 'sy-next', 'sy-costs', 'sy-end', 'se-name', 'se-say', 'se-tip', 'sy-play', 'powers', 'btn-learn', 'btn-learn-guide', 'mo-story', 'pane-story', 'sy-start', 'sy-parts']
   .forEach((id) => { SD[id.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = $(id); });
 const inStory = () => G.mode === 'story' && !!TL;
 const storyPart = () => STORY[TL.i];
@@ -4253,15 +4359,18 @@ function saveGoing(k) {
    friend's game came first ('next': it starts at the first visit after that with no game under way); where it can't be kept,
    the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
    board.) */
-function storyFirst() {
+function storyDue() {
   const q = new URLSearchParams(location.search), L = window.localStorage, mark = L.getItem(STORY_KEY), old = readSaved('localStorage');
-  if (q.get('intro') === 'off') return false;
-  if (mark === 'next') {
-    if (q.has('join') || (old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)))) return false;
-  } else if (mark !== null || L.getItem(KEY) !== null) return false;
-  const now = q.has('join') ? 'next' : '1';
+  if (q.get('intro') === 'off' || q.has('join')) return false;
+  if (mark === 'next') return !(old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)));
+  return mark === null && L.getItem(KEY) === null;
+}
+function storyFirst() {
+  const L = window.localStorage, due = storyDue();
+  if (!due && !(new URLSearchParams(location.search).has('join') && L.getItem(STORY_KEY) === null && L.getItem(KEY) === null)) return false;
+  const now = due ? '1' : 'next';
   L.setItem(STORY_KEY, now);
-  return now === '1' && L.getItem(STORY_KEY) === '1';
+  return due && L.getItem(STORY_KEY) === now;
 }
 function storyOpen(i) {
   const go = () => {
@@ -4277,27 +4386,35 @@ function storyOpen(i) {
   else go();
 }
 function storyStart(i, kept, first) {
+  const was = TL || {};
   cancelBot();
   storyStop();
   G.mode = 'story';
   G.settings.flipped = false;
-  TL = { i, at: 0, n: 1, kept, first: !!first, timer: 0, nudge: '', show: false, pose: 0, asked: false };
+  TL = { i, at: 0, n: 1, kept, first: !!first, auto: !!was.auto, carded: !!was.carded, timer: 0, nudge: '', show: false, pose: 0, asked: false };
   setHistory([storyState(STORY[i])]);
   ui.lastPw = { w: -1, b: -1 };
+  ui.pzWrong = false;
   storyEnter();
   save();
   render({});
+  filmBeat(true);
   storyTurn();
 }
-function storyStop() { if (TL) { clearTimeout(TL.timer); TL.timer = 0; } }
+const storyRetry = () => { storyStart(TL.i, TL.kept, TL.first); storyAim(); };
+function storyStop() {
+  if (TL) { clearTimeout(TL.timer); TL.timer = 0; }
+  filmDrop();
+}
 /* a beat begins: the board's Tab stop is the piece it is about, else the player's king; an action the page makes stands on the
    board, ready, where there is no motion to show it by */
 function storyEnter() {
-  const w = storyBeat().want;
+  const b = storyBeat(), w = b.want;
   ui.sel = -1; ui.tgt = null;
   ui.focus = w ? E.sq(w.from) : cur().b.indexOf('k');
-  Object.assign(TL, { show: !!w && !!storyBeat().show, pose: 0, asked: false });
-  if (TL.show && !motion()) storyPose(2);
+  Object.assign(TL, { show: !!w && !!b.show, pose: 0, asked: false });
+  if (TL.show && !filmable()) storyPose(2);
+  if (b.title) G.settings.story = STORY.length;
 }
 /* the page's own hand on the board: the piece picked (1), then its power aimed (2) */
 function storyPose(n) {
@@ -4306,37 +4423,39 @@ function storyPose(n) {
   ui.sel = ui.focus = E.sq(w.from);
   ui.tgt = TL.pose === 2 ? w.t : null;
 }
-/* an action was just made in the tutorial (commit): it is the beat's own, so the next one begins, or it isn't and will be taken
-   back (storyTurn) */
+/* an action was just made in the tutorial (commit): it is the beat's own, so the next one begins (and the beat it was is
+   returned), or it isn't and will be taken back (storyTurn) */
 function storyActed() {
   const b = storyBeat(), a = cur().last;
   if (b.play || (b.want && storyFits(b.want, a))) {
     Object.assign(TL, { at: TL.at + 1, n: S.length, nudge: '' });
     storyEnter();
-    return;
+    return b;
   }
   ui.pzWrong = true;
   const same = b.want && a.t === 'move' && b.want.to && E.name(a.to) === b.want.to;
   TL.nudge = same && b.no ? b.no : 'Not this time.';
+  return null;
 }
-/* time to read the words before the page acts on them */
-const readMs = (x) => 1400 + 42 * x.length;
-/* what the page does next by itself: a wrong action taken back, White's action, or the player's own shown. Next (storyGo) does
-   it at once. It waits while the titles, a dialog or another tab is in front of the board. Where motion is off, nothing the
-   player hasn't read yet goes by itself: it waits for Next. */
+/* Auto: time to read a beat's words before it goes on: 20 characters a second, and a moment to look */
+const readMs = (b) => 1100 + 50 * (storyText(b.say || '').length + (b.tip ? storyText(b.tip).length : 0));
+/* what the page does next by itself: a wrong action taken back, White's answer, the rest of what Show me shows and, with Auto
+   on, the next step after time to read. It waits for what is playing, and while the titles, a dialog or another tab is in
+   front of the board. */
 function storyTurn() {
-  if (!inStory() || TL.timer) return;
+  if (!inStory() || TL.timer || film.busy) return;
   const t = TL, b = storyBeat();
-  const wait = (ms) => {
+  const wait = (ms, go) => {
     t.timer = setTimeout(() => {
       t.timer = 0;
       if (TL !== t || !inStory()) return;
-      if (intro.on || openDlg || document.hidden) wait(300); else storyDo();
+      if (intro.on || openDlg || document.hidden) wait(300, go); else go();
     }, ms);
   };
-  if (ui.pzWrong) wait(1100);
-  else if (b.play) { if (!b.say || motion()) wait(b.say ? readMs(b.say) : motion() ? 1000 : 500); }
-  else if (TL.show && motion()) wait(TL.pose === 0 ? readMs(b.say) : TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300);
+  if (ui.pzWrong) wait(1100, storyDo);
+  else if (b.play && !b.say) wait(motion() ? 1000 : 500, storyDo);
+  else if (TL.asked) wait(TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300, storyDo);
+  else if (TL.auto && !b.title && !storyYours()) wait(readMs(b), storyGo);
 }
 function storyDo() {
   const b = storyBeat();
@@ -4345,38 +4464,47 @@ function storyDo() {
     S.length = G.history.length = TL.n;
     storyEnter();
     render({});
-  } else if (b.play || (TL.show && TL.pose === (b.want.t === 'move' ? 1 : 2))) {
+  } else if (b.play || (TL.show && (film.el || TL.pose === (b.want.t === 'move' ? 1 : 2)))) {
     const a = storyAction(b.play || b.want);
-    if (a) { commit(a); storyAim(); }
+    if (a) commit(a);
   } else if (TL.show) {
     storyPose(TL.pose + 1);
     render({ keepOrient: true });
     storyTurn();
   }
 }
-/* the button in the status line: Continue after a lesson; Next, which does what the page is about to do; and Show me, where the
-   action is the player's: the page then makes it */
+/* Next, and a tap anywhere (storyTap): what is playing ends, or the words all come, or the tutorial takes its next step. Where
+   the action is the player's the button is Show me: the page then makes it. */
 function storyGo() {
   if (!inStory() || ui.pzWrong) return;
   const b = storyBeat();
-  if (b.tip) { storyNext(); return; }
-  storyStop();
+  if (film.busy) { filmEnd(); return; }
+  storyStop1();
   if (storyYours()) {
     Object.assign(TL, { show: true, asked: true, nudge: '' });
     storyPose(motion() ? 1 : 2);
     render({ keepOrient: true });
-    storyTurn();
-  } else {
+    if (motion()) storyTurn();
+  } else if (b.play || TL.show) {
     if (TL.pose) storyPose(2); // a second press: at once
     storyDo();
-  }
+  } else storyNext();
 }
-/* after a lesson: the next beat, or the next part; after the last one the tutorial is over */
+const storyStop1 = () => { clearTimeout(TL.timer); TL.timer = 0; };
+function storyTap() {
+  if (!inStory() || ui.pzWrong) return;
+  if (film.busy) filmEnd();
+  else if (storyBeat().title) return; // (its button starts the game)
+  else if (performance.now() < film.told) { film.told = 0; SD.syText.classList.add('told'); }
+  else if (!storyYours()) storyGo();
+}
+/* after the words: the next beat, or the next part */
 function storyNext() {
   if (TL.at < storyPart().beats.length - 1) {
     TL.at += 1;
     storyEnter();
     render({ keepOrient: true });
+    filmBeat();
     storyTurn();
     storyAim();
     return;
@@ -4384,19 +4512,26 @@ function storyNext() {
   const i = TL.i + 1;
   G.settings.story = Math.max(G.settings.story, i);
   if (i < STORY.length) { storyStart(i, TL.kept, TL.first); storyAim(); }
-  else if (keptGoing()) storyLeave();
-  else storyMatch();
+  else storyEnd();
 }
+/* the title's button: the real match, or the game that waits behind the tutorial */
+function storyEnd() { if (keptGoing()) storyLeave(); else storyMatch(); }
 /* the focus follows whose turn it is: to the piece where the player acts, else it stays on the button (`all`: goes there) */
 function storyAim(all) {
-  const on = document.activeElement === SD.syNext;
-  if (storyYours() ? on || all : false) focusSquare(ui.focus);
-  else if (all) SD.syNext.focus();
+  const at = document.activeElement, on = at === SD.syNext || at === document.body;
+  if (!inStory()) return;
+  if (storyBeat().title) {
+    if (!film.busy) setTimeout(() => { if (inStory() && !SD.syEnd.hidden) SD.syPlay.focus({ preventScroll: true }); }, motion() ? 1200 : 0);
+    return;
+  }
+  if (storyYours() && !D.hit.inert) { if (all || (on && at !== document.body)) focusSquare(ui.focus); }
+  else if (all || D.hit.contains(at)) SD.syNext.focus({ preventScroll: true });
 }
 /* The real match: the standard game against the bot, as Black, as in the tutorial. A player new to the game meets the Easy bot,
    anyone else the level they chose last. */
 function storyMatch() {
   const first = TL.first;
+  filmFade();
   storyStop();
   TL = null;
   G.mode = 'bot';
@@ -4409,6 +4544,7 @@ function storyMatch() {
 function storyLeave() {
   if (!inStory()) return;
   const k = TL.kept, seen = G.settings.story, set = G.settings;
+  filmFade();
   storyStop();
   TL = null;
   ui.pzWrong = false;
@@ -4429,7 +4565,7 @@ function storyRestore(d) {
   if (!x || typeof x !== 'object' || !isInt(x.i) || !STORY[x.i]) return false;
   const k = x.kept && typeof x.kept === 'object' && ['bot', 'local', 'puzzle'].includes(x.kept.mode) ? x.kept : null;
   G.mode = 'story';
-  TL = { i: x.i, at: 0, n: 1, kept: k, first: x.first === true, timer: 0, nudge: '', show: false, pose: 0, asked: false };
+  TL = { i: x.i, at: 0, n: 1, kept: k, first: x.first === true, auto: x.auto === true, carded: true, timer: 0, nudge: '', show: false, pose: 0, asked: false };
   setHistory([storyState(STORY[x.i])]);
   storyEnter();
   return true;
@@ -4460,6 +4596,7 @@ function storyInfo(out) {
   if (ui.pzWrong) out.msg = TL.nudge;
   else if (b.tip) out.msg = storyText(b.back && keptGoing() ? b.back : b.tip);
   else if (b.play) out.msg = b.show ? storyText(b.show) : 'White answers…';
+  else if (!w) out.msg = TL.i || TL.at ? '' : (DESKTOP ? 'Choose Next' : noKeys() ? 'Tap anywhere' : 'Click or press Space') + ' to go on, or turn on Auto.';
   else if (TL.show) out.msg = b.show ? storyText(b.show) : 'Watch how it goes.';
   else {
     const step = storyStep();
@@ -4476,38 +4613,57 @@ function storySpent(side) {
   const cost = a.t === 'move' ? 0 : E.COST[a.t], got = S[i].pw[side] - S[i - 1].pw[side] + cost;
   return a.t === 'move' ? (got ? 'Move +1' : '') + (got > 1 ? ' · capture +' + (got - 1) : '') : POWT[a.t].name + ' −' + cost + (got ? ' · capture +' + got : '');
 }
-/* the story card, the panels' lines, and the button in the status line */
+/* the words, the panels' lines, the buttons in the status line, and the title at the end */
 function renderStory() {
-  const on = inStory(), b = on ? storyBeat() : {}, C = D.play.classList;
+  const on = inStory(), b = on ? storyBeat() : {}, end = !!b.title && !film.busy, C = D.play.classList; // (the title waits for the last Cannon)
   SD.story.hidden = !on;
   C.toggle('sy', on);
   C.toggle('foe', on && !!storyPart().foe && !storyPart().beats.slice(0, TL.at + 1).some((x) => x.mine));
+  C.toggle('end', end);
+  C.toggle('hush', !!(film.busy && film.busy.hush));
+  C.toggle('card', !!(film.busy && film.busy.card));
   document.body.classList.toggle('sy-on', on);
   SD.btnLearn.hidden = on;
   SD.btnLearn.classList.toggle('new', G.settings.story === 0);
-  C.toggle('plain', on && !(b.want && b.want.t !== 'move'));
+  C.toggle('plain', on && !(b.want && b.want.t !== 'move' && (!TL.show || TL.asked)));
   C.toggle('mtr', on && !!b.meter);
   C.toggle('use', on && canAct() && storyStep() === 'use');
   SD.powers.inert = storyShows();
   D.status.classList.toggle('tip', !!b.tip);
   SD.syCosts.hidden = !b.costs;
-  D.hit.inert = !!b.costs; // they cover the board
-  SD.syNext.hidden = !on;
+  D.hit.inert = !!b.costs || !!b.title || !!film.el; // they cover the board
+  SD.syBar.hidden = !on;
+  SD.syEnd.hidden = !end;
   for (const R of [PT, PB]) { const x = on ? storySpent(R === PB ? 'b' : 'w') : ''; R.spent.hidden = !x; setText(R.spent, x); }
   if (!on) return;
-  const p = storyPart(), last = TL.i === STORY.length - 1 && TL.at === p.beats.length - 1;
-  setText(SD.syNext, b.tip ? (!last ? 'Continue' : keptGoing() ? 'Back to your game' : 'Play') : b.want && !TL.show ? 'Show me' : 'Next');
-  // Next is the way on where nothing goes by itself
-  SD.syNext.classList.toggle('primary', !!b.tip || (!motion() && !!b.show));
+  const p = storyPart();
+  setText(SD.syNext, storyYours() ? 'Show me' : 'Next');
+  SD.syNext.classList.toggle('primary', !storyYours());
+  SD.syAuto.setAttribute('aria-pressed', String(TL.auto));
   setText(SD.syK, 'Part ' + (TL.i + 1) + ' of ' + STORY.length);
   setText(SD.syName, p.name);
+  if (b.title) {
+    setText(SD.seName, NAME);
+    setText(SD.seSay, storyText(b.say));
+    setText(SD.seTip, storyText(b.back && keptGoing() ? b.back : b.tip));
+    setText(SD.syPlay, keptGoing() ? 'Back to your game' : 'Start');
+  }
   let say = '';
   for (let i = 0; i <= TL.at; i++) say = p.beats[i].say || say;
-  setText(SD.sySay, storyText(say));
-  if (SD.sySize.dataset.part !== p.id) {
-    SD.sySize.dataset.part = p.id;
-    SD.sySize.replaceChildren(...p.beats.filter((b) => b.say).map((b) => { const e = document.createElement('p'); e.textContent = storyText(b.say); return e; }));
+  storyTell(b.title ? '' : storyText(say), C.contains('hush'));
+}
+/* the story's words: where motion is on they come one after the other, once what is playing is over */
+function storyTell(x, hush) {
+  const e = SD.sySay, was = e.dataset.hush === '1', news = e.textContent !== x;
+  e.dataset.hush = hush ? '1' : '';
+  if (news) {
+    SD.syText.classList.remove('told');
+    if (motion()) {
+      e.replaceChildren(...(x.match(/\S+\s*/g) || []).map((w, i) => { const t = document.createElement('span'); t.className = 'w'; t.style.setProperty('--i', i); t.textContent = w; return t; }));
+    } else e.textContent = x;
   }
+  if (!motion() || hush) film.told = 0;
+  else if (news || was) film.told = performance.now() + e.children.length * 38 + 350;
 }
 /* what each power costs, over the board: the six standard powers, the cheapest first, each with the part of the power meter it
    takes */
@@ -4549,11 +4705,620 @@ function bindStory() {
   SD.btnLearnGuide.addEventListener('click', () => storyOpen(0));
   SD.syStart.addEventListener('click', () => storyOpen(G.settings.story < STORY.length ? G.settings.story : 0));
   SD.moStory.addEventListener('click', () => showPane('story'));
-  // the second click of a double click (detail 2) on Next would land on Continue before the lesson is read
-  SD.syNext.addEventListener('click', (e) => { if (e.detail < 2) storyGo(); });
-  SD.syAgain.addEventListener('click', () => { storyStart(TL.i, TL.kept, TL.first); storyAim(); });
+  // the second click of a double click (detail 2) would go past words nobody has read: with motion it only brings them all
+  SD.syNext.addEventListener('click', (e) => { if (storyYours()) storyGo(); else if (motion() || e.detail < 2) storyTap(); });
+  SD.syAgain.addEventListener('click', storyRetry);
+  SD.syAuto.addEventListener('click', () => {
+    TL.auto = !TL.auto;
+    if (!TL.auto && !ui.pzWrong && !TL.asked && !(storyBeat().play && !storyBeat().say)) storyStop1();
+    save();
+    renderStory();
+    storyTurn();
+  });
   SD.sySkip.addEventListener('click', storyLeave);
+  SD.syPlay.addEventListener('click', storyEnd);
+  // A tap anywhere goes on, but on a control, and on anything where the move is the player's. Whose turn it is counts from
+  // before the tap: the player's own last tap on the board mustn't end what it sets off.
+  let mine = false;
+  const free = (e) => inStory() && !openDlg && !intro.on && !ui.promo && !e.target.closest('button:not(.sq),a,input,.powers,.scrim');
+  document.addEventListener('click', () => { mine = !inStory() || (storyYours() && !film.busy) || ui.pzWrong; }, true);
+  document.addEventListener('click', (e) => { if (!mine && free(e) && (motion() || e.detail < 2)) storyTap(); });
+  document.addEventListener('keydown', (e) => {
+    if (![' ', 'Enter', 'ArrowRight'].includes(e.key) || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !free(e) || (storyYours() && !film.busy)) return;
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    storyTap();
+  });
 }
+
+/* ================= the tutorial as a film (SPEC §3 "Tutorial") ================= */
+/* Where motion is on, the shown parts of the tutorial play on a stage of their own over the board: the same board seen in depth,
+   its pieces standing up, with a camera that moves from shot to shot (a beat's `cam`: the square it looks at, how close, how far
+   the board tips back and how far it turns), a light for each mood (`light`), and each action played out (`act`). For the
+   player's own moves, and the list of costs, the camera comes down until it matches the real board, which then takes its place.
+   It is only decoration: the game underneath has always moved on already, so ending any of it early leaves nothing undone.
+   The board, and what lies on it, is one plane in 3D. Everything that stands on it faces the camera, so it is drawn flat, at the
+   place and size the camera sees it (filmFrame), and no two things ever cut through each other.
+   film: el: the stage (null: none), els: its pieces by square, stands: all that stands on the board, path: the camera's way,
+   busy: what plays right now, which a tap ends at once ({ timer, done, hush: the words wait for it }), told: when the words
+   have all come. */
+const film = { el: null, els: new Map(), stands: new Set(), moves: [], jobs: [], extra: [], path: null, light: '', busy: null, told: 0, mid: 0, raf: 0, still: 0 };
+const FK = 1.5; // the stage's board is drawn this much larger than the real one, so that it is sharp from close by
+const FLAT = [4, 4, 1, 0, 0, 0]; // the shot that matches the real board: the middle, whole, not tipped back
+const FOOT = .834; // where a piece stands in its square, as the sprites draw it
+const EASE = { io: [.45, 0, .15, 1], out: [.12, .7, .2, 1], in: [.6, 0, .9, .4], lin: [0, 0, 1, 1] };
+const bezCss = (e) => 'cubic-bezier(' + EASE[e || 'lin'] + ')';
+/* a CSS cubic-bezier's value at x */
+function bezAt(e, x) {
+  if (!e || e === 'lin') return x;
+  const [a, b, c, d] = EASE[e], f = (p, q, t) => 3 * p * t * (1 - t) * (1 - t) + 3 * q * t * t * (1 - t) + t * t * t;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (f(a, c, m) < x) lo = m; else hi = m; }
+  return f(b, d, (lo + hi) / 2);
+}
+const filmable = () => motion() && !!D.play.animate && !matchMedia('(forced-colors:active)').matches;
+const box = (c, up) => { const e = document.createElement('div'); e.className = c; if (up) up.appendChild(e); return e; };
+const cellOf = (sq) => { const d = sqToDisp(sq); return [d & 7, d >> 3]; };
+/* a shot is [x, y (in squares, from the board's top left corner), zoom, tilt, turn, how far under the board's own middle it is
+   seen]: near squares are seen lower in the picture than far ones */
+const shotAt = (x, y, z, a, r) => [x + .5, y + .5, z, a, r, film.mid + (y - 3) * .055];
+const shotOf = (c) => shotAt(...cellOf(E.sq(c[0])), c[1], c[2], c[3]);
+
+/* ---------- the stage ---------- */
+/* where the real board is, and the middle of the room between the top and the words (as a share of the board's width below its
+   own middle), which the shots use */
+function filmMeasure() {
+  const r = D.board.getBoundingClientRect(), t = D.stMsg.parentNode.getBoundingClientRect(), low = t.left < r.right - 20 ? Math.max(r.bottom, t.top - 76) : r.bottom;
+  Object.assign(film, { w: r.width, u: r.width * FK / 8, x: r.left + r.width / 2, y: r.top + r.height / 2, mid: ((r.top + low) / 2 - r.top - r.height / 2) / r.width });
+}
+/* the stage with the pieces of `s`, seen as shot `v` */
+function filmOpen(s, v) {
+  filmDrop();
+  filmMeasure();
+  const el = box('film'), shake = box('fl-shake', el), { w, u } = film, oy = film.y + film.mid * w;
+  el.setAttribute('aria-hidden', 'true');
+  const side = box('fl-side', shake), cam = box('fl-cam', shake);
+  for (const c of ['fl-rim', 'fl-board']) box(c, cam);
+  Object.assign(film, { el, shake, side, cam, ground: box('fl-ground', cam), pcs: box('fl-pcs', shake), oy, p: w * 2.5, els: new Map(), stands: new Set(), moves: [],
+    jobs: [], extra: [], light: '', path: { t: performance.now(), from: v, segs: [] } });
+  cam.style.width = cam.style.height = f1(8 * u) + 'px';
+  side.style.width = f1(9.04 * u) + 'px'; // (the rim is .52 squares wide)
+  shake.style.perspective = f1(film.p) + 'px';
+  shake.style.perspectiveOrigin = f1(film.x) + 'px ' + f1(oy) + 'px';
+  el.style.setProperty('--u', f1(u) + 'px');
+  el.style.setProperty('--sx', f1(film.x) + 'px');
+  el.style.setProperty('--sy', f1(oy) + 'px');
+  box('fl-veil', el);
+  const dust = box('fl-dust', el);
+  for (let i = 0; i < 14; i++) {
+    const m = document.createElement('i');
+    m.style.cssText = 'left:' + (i * 61 + 7) % 100 + '%;--dx:' + ((i * 37) % 90 - 45) + 'px;animation-duration:' + (7 + i % 5 * 1.3) + 's;animation-delay:' + -(i * 1.7) + 's';
+    dust.appendChild(m);
+  }
+  D.play.prepend(el);
+  filmSet(s);
+  filmFrame(performance.now());
+}
+function filmDrop() {
+  if (film.busy) { clearTimeout(film.busy.timer); film.busy = null; }
+  cancelAnimationFrame(film.raf);
+  if (film.el) film.el.remove();
+  film.el = null;
+}
+/* fades out over the page */
+function filmFade() {
+  const el = film.el;
+  film.el = null;
+  filmDrop();
+  if (!el) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 480);
+}
+/* the pieces as a position has them, standing on their squares */
+function filmSet(s) {
+  for (const x of film.extra) { film.stands.delete(x); x.e.remove(); if (x.dark) x.dark.remove(); }
+  film.extra = [];
+  film.moves = [];
+  for (const [q, o] of film.els) if (o.p !== s.b[q]) { filmGone(o); film.els.delete(q); }
+  for (let q = 0; q < 64; q++) {
+    if (s.b[q] === '.') continue;
+    let o = film.els.get(q);
+    if (!o) film.els.set(q, o = filmPiece(s.b[q]));
+    filmPut(o, ...cellOf(q));
+  }
+  for (const j of film.jobs) j.cancel();
+  film.jobs = [];
+  film.still = 0;
+}
+/* something that stands on the board and faces the camera: a piece, or a holder for a pillar of light, motes or splinters */
+function filmStand(cls) {
+  const e = box(cls, film.pcs), o = { e, tip: box('fl-tip', e), x: 0, y: 0, z: null };
+  film.stands.add(o);
+  film.still = 0;
+  return o;
+}
+function filmPiece(p) {
+  const o = filmStand('fl-pc');
+  o.tip.appendChild(svgUse(sprite(colorOf(p), U(p))));
+  o.dark = box('fl-dark', film.ground); // the shadow under it
+  o.p = p;
+  return o;
+}
+function filmPut(o, x, y) {
+  o.x = x; o.y = y;
+  if (o.dark) o.dark.style.transform = place(x, y);
+}
+function filmGone(o) { film.stands.delete(o); o.e.remove(); o.dark.remove(); }
+const place = (x, y, more) => 'translate(' + f1(x * film.u) + 'px,' + f1(y * film.u) + 'px)' + (more || '');
+
+/* ---------- the camera ---------- */
+/* where a way of keyframes [ms from its start, value, easing to the next] is at t */
+function wayAt(kf, t) {
+  if (t <= kf[0][0]) return kf[0][1];
+  for (let i = 1; i < kf.length; i++) {
+    if (t >= kf[i][0]) continue;
+    const [t0, a, e] = kf[i - 1], [t1, b] = kf[i], k = bezAt(e, (t - t0) / (t1 - t0));
+    return a.map((x, j) => x + (b[j] - x) * k);
+  }
+  return kf[kf.length - 1][1];
+}
+const camNow = (now) => { const p = film.path; return p.segs.length ? wayAt(p.segs, (now || performance.now()) - p.t) : p.from; };
+const driftOf = (v) => [v[0], v[1], v[2] * 1.07, v[3], v[4] + (v[4] < 0 ? 3 : -3), v[5]];
+/* sends the camera along `segs` ([ms, shot, easing] each); with `drift` it goes on, slowly, once it is there */
+function camGo(segs, drift) {
+  const kf = [[0, camNow()]];
+  for (const [ms, v, e] of segs) { const last = kf[kf.length - 1]; last[2] = e; kf.push([last[0] + ms, v]); }
+  if (drift) { const last = kf[kf.length - 1]; kf.push([last[0] + 16000, driftOf(last[1])]); }
+  film.path = { t: performance.now(), from: kf[0][1], segs: kf };
+  film.still = 0;
+}
+/* the camera's eye in shot `v`: where a point of the board is seen (x, y), at what size, and how near (in squares) */
+function lens(v) {
+  const { u, p, oy } = film, S = v[2] / FK, a = v[3] * Math.PI / 180, r = v[4] * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), cr = Math.cos(r), sr = Math.sin(r), cy = film.y + v[5] * film.w;
+  return (x, y) => {
+    const dx = (x - v[0]) * u * S, dy = (y - v[1]) * u * S, y1 = dx * sr + dy * cr, k = p / Math.max(1, p - y1 * sa);
+    return [film.x + (dx * cr - dy * sr) * k, oy + (cy + y1 * ca - oy) * k, S * k, y1 / u / S];
+  };
+}
+/* One picture: the board's plane as the camera sees it, then all that stands on it, each at its place and size on the screen,
+   nearer ones in front. Nothing is written while the camera and the pieces stand still. */
+function filmFrame(now) {
+  if (!film.el) return;
+  film.raf = requestAnimationFrame(filmFrame);
+  now = Math.max(now, performance.now() - 40);
+  const { path, u } = film, end = path.segs.length ? path.segs[path.segs.length - 1][0] : 0;
+  let on = now - path.t < end;
+  for (const m of film.moves) {
+    if (now - m.t > m.kf[m.kf.length - 1][0] + 60 && m.over) continue;
+    m.over = now - m.t > m.kf[m.kf.length - 1][0];
+    filmPut(m.o, ...wayAt(m.kf, now - m.t));
+    on = true;
+  }
+  if (!on && film.still > 1) return;
+  film.still = on ? 0 : film.still + 1;
+  const v = camNow(now), see = lens(v);
+  const css = 'translate(' + film.x.toFixed(2) + 'px,' + (film.y + v[5] * film.w).toFixed(2) + 'px) rotateX(' + v[3].toFixed(3) + 'deg) rotateZ(' + v[4].toFixed(3) + 'deg) scale(' + (v[2] / FK).toFixed(5) + ') translate(' + (-v[0] * u).toFixed(2) + 'px,' + (-v[1] * u).toFixed(2) + 'px)';
+  film.cam.style.transform = css;
+  film.side.style.transform = css + ' translate(' + (-.52 * u).toFixed(2) + 'px,' + (8.52 * u).toFixed(2) + 'px) rotateX(-90deg)';
+  for (const o of film.stands) {
+    const [x, y, s, near] = see(o.x + .5, o.y + FOOT), z = Math.round(near * 5) + 60;
+    o.e.style.transform = 'translate(' + (x - .5 * u * s).toFixed(2) + 'px,' + (y - FOOT * u * s).toFixed(2) + 'px) scale(' + s.toFixed(4) + ')';
+    if (z !== o.z) { o.z = z; o.e.style.zIndex = z + (o.p ? 0 : 1); }
+  }
+}
+
+/* ---------- light ---------- */
+function filmLight(name) {
+  if (!film.el || !name || film.light === name) return;
+  const old = film.el.querySelector('.fl-light:not(.old)'), e = document.createElement('div');
+  film.light = name;
+  e.className = 'fl-light ' + name;
+  film.el.insertBefore(e, film.el.querySelector('.fl-veil'));
+  film.el.style.setProperty('--dust', getComputedStyle(e).getPropertyValue('--dust'));
+  e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: old ? 900 : 1, easing: 'ease' });
+  if (!old) return;
+  old.classList.add('old');
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, easing: 'ease', fill: 'forwards' });
+  setTimeout(() => old.remove(), 1100);
+}
+/* the stage out of the dark (or out of a white flash), as after a cut */
+function filmCut(ms, white) {
+  const e = box('fl-cut', film.el);
+  if (white) e.style.background = '#fffaf0';
+  e.animate([{ opacity: 1 }, { opacity: 1, offset: .12 }, { opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'both' });
+  setTimeout(() => e.remove(), ms);
+}
+function filmShake(t, k) {
+  const j = film.w * .02 * k, f = (x, y) => ({ transform: 'translate(' + f1(x * j) + 'px,' + f1(y * j) + 'px)' });
+  film.jobs.push(film.shake.animate([f(0, 0), f(-1, .7), f(.9, -.6), f(-.6, -.4), f(.4, .3), f(-.2, .1), f(0, 0)], { duration: 420, delay: t }));
+}
+
+/* ---------- what plays ---------- */
+function filmRun(ms, hush, done) {
+  if (film.busy) clearTimeout(film.busy.timer);
+  film.busy = { hush, done, timer: setTimeout(filmEnd, ms) };
+}
+function filmEnd() {
+  const b = film.busy;
+  if (!b) return;
+  clearTimeout(b.timer);
+  film.busy = null;
+  b.done();
+}
+/* A scene `len` ms long: Web Animations, each [element, keyframes [ms, values, easing to the next]], held at its first values before
+   them and at its last after; and the ways of pieces over the board, [piece, keyframes [ms, [x, y] in squares, easing]], which
+   the camera's own clock takes (filmFrame) */
+function filmPlay(todo, len) {
+  const t = performance.now();
+  for (const [e, kf] of todo) {
+    if (e.tip) { film.moves.push({ o: e, kf, t }); continue; }
+    const f = kf.slice();
+    if (f[0][0] > 0) f.unshift([0, f[0][1]]);
+    if (f[f.length - 1][0] < len) f.push([len, f[f.length - 1][1]]);
+    film.jobs.push(e.animate(f.map(([ms, v, z]) => Object.assign({}, v, { offset: Math.min(1, ms / len), easing: bezCss(z) })), { duration: len, fill: 'both' }));
+  }
+  film.still = 0;
+}
+/* a piece's own pose, facing the camera: lifted off its square (in squares), leaning (degrees) */
+const pose = (h, r, o) => ({ transform: 'translateY(' + f1(-h * 100) + '%) rotate(' + f1(r || 0) + 'deg)', opacity: o === undefined ? 1 : o });
+const spotCss = (x, y, k) => place(x, y, ' scale(' + k + ')');
+/* effects on the board: a flat ring or glow on a square, a streak between two, and what rises from a square facing the camera */
+function filmFx(cls, color) {
+  const e = box(cls, film.ground);
+  if (color) e.style.color = color;
+  film.extra.push({ e });
+  return e;
+}
+function filmRing(todo, [x, y], t, ms, k0, k1, color) {
+  const e = filmFx('fl-ring', color || 'var(--pw)');
+  const at = (k) => spotCss(x, y, f1(k * 25) / 100); // (it is drawn four squares wide)
+  todo.push([e, [[t, { transform: at(k0), opacity: 0 }, 'out'], [t + ms * .12, { transform: at(k0 + (k1 - k0) * .2), opacity: 1 }, 'out'], [t + ms, { transform: at(k1), opacity: 0 }]]]);
+}
+function filmGlow(todo, [x, y], t, ms, k, color) {
+  const e = filmFx('fl-glow', color || 'var(--pw)');
+  todo.push([e, [[t, { transform: spotCss(x, y, .3), opacity: 0 }, 'out'], [t + ms * .18, { transform: spotCss(x, y, k * .8), opacity: 1 }, 'out'], [t + ms, { transform: spotCss(x, y, k), opacity: 0 }]]]);
+}
+function filmStreak(todo, [x1, y1], [x2, y2], t, ms, color) {
+  const e = filmFx('fl-streak', color || 'var(--pw)'), n = Math.hypot(x2 - x1, y2 - y1), at = place(x1 + .5, y1 + .5 - .1, ' rotate(' + f1(Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI) + 'deg)');
+  e.style.width = f1(n * film.u) + 'px';
+  todo.push([e, [[t, { transform: at + ' scaleX(0)', opacity: 1 }, 'in'], [t + ms, { transform: at + ' scaleX(1)', opacity: 1 }, 'out'], [t + ms + 420, { transform: at + ' scaleX(1)', opacity: 0 }]]]);
+}
+function filmHolder([x, y], color) {
+  const o = filmStand('fl-pc');
+  o.tip.style.color = color || 'var(--pw)';
+  filmPut(o, x, y);
+  film.extra.push(o);
+  return o.tip;
+}
+function filmMotes(todo, at, t, ms, n, color) {
+  const tip = filmHolder(at, color);
+  for (let i = 0; i < n; i++) {
+    const m = box('fl-mote', tip), x = ((i * 53) % 100 - 50) * 1.3, d = t + (i % 4) * ms * .1;
+    todo.push([m, [[d, { transform: 'translate(' + x * .4 + '%,0) scale(.4)', opacity: 0 }, 'out'], [d + ms * .2, { transform: 'translate(' + x * 3 + '%,-200%) scale(1)', opacity: 1 }, 'lin'],
+      [d + ms * .68, { transform: 'translate(' + x * 9 + '%,' + -(900 + (i * 97) % 900) + '%) scale(.3)', opacity: 0 }]]]);
+  }
+}
+function filmPillar(todo, at, t, ms, color) {
+  const e = box('fl-pillar', filmHolder(at, color));
+  todo.push([e, [[t, { transform: 'scale(.05,.2)', opacity: 0 }, 'out'], [t + ms * .16, { transform: 'scale(.5,1)', opacity: .95 }, 'io'], [t + ms * .55, { transform: 'scale(1.1,1)', opacity: .8 }, 'in'], [t + ms, { transform: 'scale(1.5,1)', opacity: 0 }]]]);
+}
+/* a blow on a square: a flash, two rings, splinters, and the board shakes */
+function filmBlow(todo, at, t, k, color) {
+  const seed = at[0] * 7 + at[1] * 13, tip = filmHolder(at);
+  filmGlow(todo, at, t, 520, 2.1 * k, '#ffdf9a');
+  filmRing(todo, at, t, 700, .5, 3 * k, color || '#f4cf62');
+  filmRing(todo, at, t + 90, 800, .4, 4.4 * k, '#fff3c8');
+  for (let i = 0; i < 9; i++) {
+    const e = box('fl-shard', tip), side = ((i * 47 + seed) % 100 / 50 - 1) * 150 * k, hi = (60 + (i * 61 + seed) % 80) * k, low = (i * 29 + seed) % 40 - 12, turn = 200 + i * 90;
+    const fly = (n, h, o) => ({ transform: 'translate(' + f1(side * n) + '%,' + f1(-h) + '%) rotate(' + f1((i % 2 ? turn : -turn) * n) + 'deg) scale(' + (.1 + i % 3 * .045) + ')', opacity: o });
+    e.style.background = i % 3 === 2 ? '#e3c37b' : i % 2 ? 'var(--sq-l)' : 'var(--sq-d)';
+    todo.push([e, [[t, fly(0, 0, 0)], [t + 20, fly(.06, hi * .2, 1), 'out'], [t + 330, fly(.6, hi, 1), 'in'], [t + 700, fly(1, -low, 0)]]]);
+  }
+  filmShake(t, k);
+}
+/* a piece is struck from [dx, dy]: it reels, falls on its side and is gone */
+function filmFell(todo, o, [x, y], t, ms, dx, dy) {
+  const side = dx < 0 ? -1 : 1, far = [x + dx * .55, y + dy * .55];
+  todo.push([o, [[t, [x, y], 'out'], [t + ms * .4, far]]]);
+  todo.push([o.tip, [[t, pose(0, 0), 'out'], [t + ms * .14, pose(.12, 12 * side), 'in'], [t + ms * .42, pose(0, 86 * side), 'out'], [t + ms * .5, pose(.03, 78 * side), 'in'], [t + ms * .57, pose(0, 86 * side), 'lin'],
+    [t + ms * .72, pose(0, 86 * side), 'in'], [t + ms, pose(0, 86 * side, 0)]]]);
+  todo.push([o.dark, [[t, { opacity: 1 }], [t + ms * .7, { opacity: .6 }], [t + ms, { opacity: 0 }]]]);
+}
+function filmWord(todo, t, name, cost, ms) {
+  const e = box('fl-word', film.el);
+  e.dataset.t = name;
+  e.dataset.c = cost + ' power';
+  e.style.top = f1(Math.max(58, film.y - film.w * .47)) + 'px';
+  film.extra.push({ e });
+  const z = (k, o) => ({ transform: 'scale(' + k + ')', opacity: o });
+  todo.push([e, [[t, z(1.7, 0), 'out'], [t + 240, z(1, 1), 'lin'], [t + ms - 260, z(1.05, 1), 'in'], [t + ms, z(1.1, 0)]]]);
+}
+
+/* ---------- the actions ---------- */
+/* Plays action `a`, made in `s` and leading to `next`, for the beat `b`; `done` once it is over (or a tap ends it). */
+function filmAct(s, a, next, b, done) {
+  const F = b.act || {}, k = F.slow || 1, me = film.els.get(a.from), todo = [], p1 = cellOf(a.from), to = a.to ?? a.target, p2 = cellOf(to);
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1], n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n, foe = film.els.get(to);
+  const pow = a.t === 'move' ? null : POWT[a.t];
+  let hit = 0, len = 0;
+  film.els.delete(a.from);
+  if (foe) film.els.delete(to);
+  const moved = () => film.els.set(to, me), stays = () => film.els.set(a.from, me);
+  if (pow) {
+    // a power gathers: a ring closes on the piece and its light comes on
+    filmRing(todo, p1, 60, 620 * k, 2.4, .7);
+    filmGlow(todo, p1, 180, 700 * k, 1.5);
+  }
+  if (a.t === 'move' || a.t === 'charge') {
+    // it draws back, dashes, and what stood there is struck down
+    const wind = (pow ? 620 : 420) * k, dash = (150 + 42 * n) * k;
+    hit = wind + dash;
+    todo.push([me, [[0, p1, 'out'], [wind, [p1[0] - ux * .2, p1[1] - uy * .2], 'in'], [hit, p2]]]);
+    todo.push([me.tip, [[0, pose(0), 'out'], [wind, pose(F.spark ? .42 : .22, -7 * Math.sign(dx || 1)), 'in'], [hit, pose(0, 6 * Math.sign(dx || 1)), 'out'], [hit + 220, pose(0)]]]);
+    if (pow || n > 1.5) filmStreak(todo, p1, p2, wind, dash, pow ? '' : '#f4cf62');
+    if (pow) { filmRing(todo, p2, hit, 700, .5, 2.6); filmShake(hit, .7); }
+    moved();
+    len = hit + 520;
+  } else if (a.t === 'leap') {
+    // two jumps, a ring where each lands
+    const p = cellOf(a.mid), t0 = 640 * k, t1 = t0 + 430 * k, t2 = t1 + 120 * k;
+    hit = t2 + 430 * k;
+    todo.push([me, [[t0, p1], [t1, p], [t2, p], [hit, p2]]]);
+    todo.push([me.tip, [[0, pose(0), 'out'], [t0 - 120, pose(-.05, 0), 'out'], [(t0 + t1) / 2, pose(1.15, -9), 'in'], [t1, pose(0, 4), 'out'], [t2, pose(-.04), 'out'], [(t2 + hit) / 2, pose(1.3, 10), 'in'], [hit, pose(0, -5), 'out'], [hit + 200, pose(0)]]]);
+    filmRing(todo, p, t1, 520, .4, 2);
+    moved();
+    len = hit + 520;
+  } else if (a.t === 'pierce') {
+    // the lance goes through the piece between, then the queen over it
+    const over = cellOf(a.over), o = film.els.get(a.over), t0 = 700 * k;
+    hit = t0 + 620 * k;
+    filmStreak(todo, p1, p2, t0 - 160, 260 * k);
+    todo.push([me, [[t0, p1, 'in'], [hit, p2]]]);
+    todo.push([me.tip, [[0, pose(0), 'out'], [t0, pose(.2, 0), 'out'], [t0 + 400 * k, pose(1.5, 8), 'in'], [hit, pose(0), 'out']]]);
+    if (o) todo.push([o.tip, [[t0, pose(0)], [t0 + 120, pose(0, 9)], [t0 + 240, pose(0, -7)], [t0 + 380, pose(0, 4)], [t0 + 520, pose(0)]]]);
+    filmRing(todo, over, t0 + 60, 520, .5, 1.7);
+    moved();
+    len = hit + 520;
+  } else if (a.t === 'cannon') {
+    // it recoils, and a ball of light goes down the line
+    const t0 = 720 * k;
+    hit = t0 + (70 + 38 * n) * k;
+    todo.push([me, [[t0 - 60, p1, 'out'], [t0 + 60, [p1[0] - ux * .3, p1[1] - uy * .3], 'io'], [t0 + 560, p1]]]);
+    filmGlow(todo, p1, t0 - 40, 420, 2);
+    filmStreak(todo, p1, p2, t0, hit - t0);
+    const ball = filmFx('fl-glow', 'var(--pw)');
+    todo.push([ball, [[t0, { transform: spotCss(p1[0], p1[1], .7), opacity: 1 }, 'lin'], [hit, { transform: spotCss(p2[0], p2[1], 1), opacity: 1 }], [hit + 60, { transform: spotCss(p2[0], p2[1], 1), opacity: 0 }]]]);
+    stays();
+    len = hit + 520;
+  } else if (a.t === 'convert') {
+    // the light goes over to the pawn, which turns round and is another colour
+    const t0 = 640 * k, t1 = t0 + 520 * k, turn = 900 * k, mine = filmPiece(next.b[to]), spin = (x, o) => ({ transform: 'rotateY(' + x + 'deg)', opacity: o });
+    filmPut(mine, ...p2);
+    mine.dark.style.opacity = 0; // (it stands in the other's)
+    const orb = filmFx('fl-glow', 'var(--pw)');
+    todo.push([orb, [[t0, { transform: spotCss(...p1, .5), opacity: 0 }, 'io'], [t0 + 60, { transform: spotCss(...p1, .7), opacity: 1 }, 'io'], [t1, { transform: spotCss(...p2, 1.1), opacity: 1 }, 'out'], [t1 + turn, { transform: spotCss(...p2, 1.7), opacity: 0 }]]]);
+    for (let i = 0; i < 3; i++) filmRing(todo, p2, t1 + i * 170, 760, 2.4, .6);
+    todo.push([foe.tip, [[t1, spin(0, 1), 'in'], [t1 + turn / 2, spin(90, 1)], [t1 + turn / 2 + 1, spin(90, 0)]]]);
+    todo.push([mine.tip, [[t1, spin(-90, 0)], [t1 + turn / 2, spin(-90, 0)], [t1 + turn / 2 + 1, spin(-90, 1), 'out'], [t1 + turn, spin(0, 1)]]]);
+    filmMotes(todo, p2, t1 + 200, 1300, 7);
+    film.extra.push(foe);
+    film.els.set(to, mine);
+    stays();
+    len = t1 + turn + 450;
+  } else if (a.t === 'revive') {
+    // the king's light crosses to the square, a pillar rises from it, and someone stands up inside
+    const t0 = 760 * k, t1 = t0 + 380 * k, rise = 1150 * k, back = filmPiece(next.b[to]), col = F.queen ? '#fbe08a' : '';
+    const up = (h, z, o) => ({ transform: 'translateY(' + h + '%) scale(' + z + ')', opacity: o });
+    filmPut(back, ...p2);
+    todo.push([me.tip, [[0, pose(0), 'out'], [t0, pose(.24), 'io'], [t1 + rise, pose(0)]]]);
+    filmMotes(todo, p1, 100, 1100 * k, 7, col);
+    filmStreak(todo, p1, p2, t0, t1 - t0, col);
+    filmPillar(todo, p2, t1, rise * 1.35, col);
+    filmRing(todo, p2, t1, 900, .4, 3.2, col);
+    filmRing(todo, p2, t1 + rise * .5, 1000, .4, 4.6, col);
+    filmGlow(todo, p2, t1 + rise * .42, 900, 2.6, col || '#eaffff');
+    filmMotes(todo, p2, t1 + 100, 1900 * k, F.queen ? 16 : 10, col);
+    todo.push([back.dark, [[t1 + rise * .3, { opacity: 0 }], [t1 + rise, { opacity: 1 }]]]);
+    todo.push([back.tip, [[t1 + rise * .2, up(62, .86, 0), 'out'], [t1 + rise * .5, up(26, .95, .85), 'out'], [t1 + rise, up(0, 1, 1)]]]);
+    filmShake(t1 + 40, .45);
+    film.els.set(to, back);
+    stays();
+    hit = t1;
+    len = t1 + rise + 750;
+  }
+  const gone = a.t === 'convert' ? null : foe;
+  if (gone) {
+    const ms = F.grief ? 2100 : 1050;
+    film.extra.push(gone);
+    filmBlow(todo, p2, hit, F.grief ? .8 : a.t === 'cannon' ? 1.5 : 1.1, pow ? 'var(--pw)' : '');
+    filmFell(todo, gone, p2, hit, ms, ux, uy);
+    if (F.grief) filmMotes(todo, [p2[0] + ux * .5, p2[1] + uy * .5], hit + 700, 2300, 14, '#c9b6ff');
+    len = Math.max(len, hit + ms + (F.grief ? 700 : 120));
+    if (F.spark) {
+      // what it takes from the piece goes to the king
+      const orb = filmFx('fl-glow', 'var(--pw)');
+      todo.push([orb, [[hit + 260, { transform: spotCss(p2[0] + ux * .5, p2[1] + uy * .5, .3), opacity: 0 }, 'out'], [hit + 460, { transform: spotCss(p2[0] + ux * .5, p2[1] + uy * .5, .8), opacity: 1 }, 'io'], [hit + 860, { transform: spotCss(...p2, .7), opacity: 1 }, 'out'], [hit + 1300, { transform: spotCss(...p2, 1.9), opacity: 0 }]]]);
+      filmMotes(todo, p2, hit + 760, 1200, 7);
+      len = Math.max(len, hit + 1350);
+    }
+  }
+  if (pow) filmWord(todo, Math.min(260, hit * .3), pow.name, pow.cost, Math.min(len - 200, 1900 * k));
+  filmPlay(todo, len);
+  if (F.cam) camGo([[Math.max(500, hit * .92), shotOf(F.cam), 'io']], true);
+  else camGo([[Math.max(700, hit), shotAt(...p2, 1.9, 60, 10), 'io']], true);
+  if (F.light) setTimeout((el) => { if (film.el === el) filmLight(F.light); }, hit, film.el);
+  filmRun(len, true, () => {
+    for (const o of film.els.values()) o.dark.style.opacity = '';
+    filmSet(next);
+    filmLight(F.light);
+    done();
+  });
+}
+/* The first scene: both armies as they once stood, and the war that leaves what `s` has. */
+function filmWar(s, b, done) {
+  filmMeasure();
+  const from = E.newGame(), todo = [], live = new Map(), free = [], len = 7200;
+  filmOpen(from, [4, 4.2, .86, 64, -30, film.mid]);
+  filmLight(b.light);
+  // who is left at the end: each takes the nearest piece of its kind
+  for (let q = 0; q < 64; q++) if (from.b[q] !== '.') free.push(q);
+  for (let q = 0; q < 64; q++) {
+    if (s.b[q] === '.') continue;
+    const near = free.filter((x) => from.b[x] === s.b[q]).sort((x, y) => Math.abs((x & 7) - (q & 7)) - Math.abs((y & 7) - (q & 7)))[0];
+    free.splice(free.indexOf(near), 1);
+    live.set(near, q);
+  }
+  const tidy = (x) => x.sort((p, q) => (p * 29) % 64 - (q * 29) % 64), W = tidy(free.filter((q) => colorOf(from.b[q]) === 'w')), B = tidy(free.filter((q) => colorOf(from.b[q]) === 'b'));
+  // the others meet in the middle, two by two, and fall
+  const pairs = Math.max(W.length, B.length);
+  for (let i = 0; i < pairs; i++) {
+    const t = 1100 + i * 470, mid = [(i * 5 + 2) % 7 + .3, 3.1 + (i % 3) * .75];
+    [[W[i], 1], [B[i], -1]].forEach(([q, d], j) => {
+      if (q === undefined) return;
+      const o = film.els.get(q), p = cellOf(q), m = [mid[0] + d * .42, mid[1] + d * .2], fall = t + j * 210;
+      const n = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1;
+      todo.push([o, [[t - 620, p, 'in'], [t, m, 'out'], [fall + 260, [m[0] + d * .4, m[1]]]]]);
+      todo.push([o.tip, [[t - 620, pose(0), 'out'], [t - 420, pose(.2, -6 * d), 'in'], [t, pose(0, 8 * -d), 'out'], [fall, pose(.06, 0), 'in'], [fall + 330, pose(0, 86 * d), 'lin'], [fall + 620, pose(0, 86 * d), 'in'], [fall + 960, pose(0, 86 * d, 0)]]]);
+      todo.push([o.dark, [[fall + 500, { opacity: 1 }], [fall + 960, { opacity: 0 }]]]);
+      if (!j) { filmGlow(todo, mid, t, 420, 1.7, '#ffcf7a'); filmRing(todo, mid, t, 560, .4, 2.2, '#f4cf62'); }
+    });
+    if (i % 3 === 1) filmShake(t, .5);
+  }
+  [...live].forEach(([q, to], i) => {
+    const o = film.els.get(q), t = 3300 + (i * 211) % 1900;
+    if (q !== to) {
+      todo.push([o, [[t, cellOf(q), 'io'], [t + 1300, cellOf(to)]]]);
+      todo.push([o.tip, [[t, pose(0), 'out'], [t + 300, pose(.12, 4), 'io'], [t + 1300, pose(0)]]]);
+    }
+  });
+  filmPlay(todo, len);
+  camGo([[len, shotOf(b.cam), 'io']], true);
+  filmCut(1500);
+  filmRun(len - 400, false, () => { filmSetFresh(s); done(); });
+}
+/* the same position reached by no action: every piece anew */
+function filmSetFresh(s) {
+  for (const o of film.els.values()) filmGone(o);
+  film.els.clear();
+  filmSet(s);
+}
+/* The title's shot: the whole board, the pieces at its far end included, in the room between the name and the words under it,
+   where the slow drift keeps it too. On a screen too short for that it goes on behind the words. */
+function titleShot() {
+  const n = SD.seName, top = n.offsetTop + n.offsetHeight, low = SD.seSay.offsetTop, v = [4, 4.2, .96, 60, -9, film.mid + .07];
+  const ends = () => {
+    const y = [];
+    for (const see of [lens(v), lens(driftOf(v))]) for (const x of [0, 8]) { const far = see(x, FOOT); y.push(far[1] - .78 * film.u * far[2], see(x, 8.52)[1]); }
+    return [Math.min(...y), Math.max(...y)];
+  };
+  for (let i = 0; i < 4; i++) {
+    let [a, b] = ends();
+    v[2] = Math.max(.66, v[2] * Math.min(1, (low - top) / (b - a)));
+    [a, b] = ends();
+    v[5] += (a < top ? top - a : -Math.max(0, Math.min(b - low, a - top))) / film.w;
+  }
+  return v;
+}
+/* The last scene, under the title: every piece of both armies stands up again, and the camera draws back. */
+function filmTitle() {
+  renderStory(); // (the name and the words are there, so that the board can stand between them)
+  filmMeasure();
+  film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // under the name, on a sideways phone too
+  const s = E.newGame(), todo = [], v = shotOf(['e7', 1.75, 70, 16]);
+  filmOpen(s, v);
+  filmLight('gold');
+  for (const [q, o] of film.els) {
+    const [x, y] = cellOf(q), t = 350 + Math.hypot(x - 3, y - 7) * 190;
+    todo.push([o.tip, [[t, { transform: 'translateY(60%) scale(.85)', opacity: 0 }, 'out'], [t + 700, { transform: 'none', opacity: 1 }]]]);
+    todo.push([o.dark, [[t, { opacity: 0 }], [t + 700, { opacity: 1 }]]]);
+  }
+  filmPlay(todo, 2800);
+  camGo([[4600, titleShot(), 'io']], true);
+  filmCut(1300, true);
+}
+/* The studio's name, as a film opens */
+function filmCard(done) {
+  filmMeasure();
+  filmOpen(cur(), [4, 4.2, .86, 64, -30, film.mid]);
+  const e = box('fl-card', film.el), p = document.createElement('p');
+  p.className = 'it-presents';
+  p.textContent = 'presents';
+  e.append(D.intro.querySelector('.it-tts').cloneNode(true), p);
+  for (const [x, t] of [[e.firstChild, 250], [p, 900]]) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: t, easing: 'ease', fill: 'both' });
+  filmRun(2700, true, () => {
+    e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+    done();
+  });
+  film.busy.card = true;
+}
+
+/* ---------- the story on it ---------- */
+/* A beat begins: the stage opens (`fresh`: a new part, out of the dark), or the camera goes on to the beat's shot; for the
+   player's own move it comes down to the board, and the last beat is the title. */
+function filmBeat(fresh) {
+  if (!inStory()) return;
+  if (!filmable() || intro.on) { filmDrop(); return; }
+  const b = storyBeat(), flat = !!b.costs || storyYours();
+  if (b.title) { filmTitle(); return; }
+  if (b.war) {
+    const war = () => { filmWar(cur(), b, filmOn); filmSay(); };
+    if (TL.first && !TL.carded) { TL.carded = true; filmCard(war); } else war();
+    filmSay();
+    return;
+  }
+  if (flat && !fresh && !film.el) return;
+  filmMeasure();
+  let v = b.cam ? shotOf(b.cam) : null;
+  if (fresh || !film.el) {
+    if (!v) v = shotOf(['d5', 1.1, 58, -8]);
+    const w = v.slice();
+    w[2] *= .84; w[3] += 4; w[4] += w[4] < 0 ? -9 : 9;
+    filmOpen(cur(), w);
+    filmCut(900);
+  }
+  filmLight(b.light);
+  if (flat) {
+    camGo([...(fresh ? [[1500, v, 'out']] : []), [1500, FLAT, 'io']]);
+    filmRun(fresh ? 3000 : 1500, false, () => { filmFade(); filmOn(); });
+  } else if (b.jolt) {
+    // the shock: the camera is thrown at the king
+    camGo([[260, v, 'in']], true);
+    filmShake(240, 1.2);
+    filmCut(420, true);
+  } else if (v) camGo([[fresh ? 2600 : 1900, v, fresh ? 'out' : 'io']], true);
+  filmSay();
+}
+/* what played is over: the words come, and the tutorial goes on */
+function filmOn() {
+  if (!inStory()) return;
+  filmSay();
+  storyAim();
+  storyTurn();
+}
+const filmSay = () => { renderStory(); renderStatus(); };
+/* An action of the story's has just been made (commit): it plays on the stage, which opens over the board where the player made
+   it there. Then the next beat begins, or White's answer. */
+function filmTake(s, a, b) {
+  if (!filmable()) return;
+  if (!film.el) { filmOpen(s, FLAT); filmLight(b.light || 'magic'); }
+  filmAct(s, a, cur(), b, () => {
+    if (!inStory()) return;
+    const x = storyBeat();
+    if (x.play && !x.say && !openDlg) { storyDo(); return; }
+    filmBeat();
+    filmOn();
+  });
+}
+window.addEventListener('resize', () => {
+  if (!film.el || !inStory()) return;
+  filmEnd();
+  if (!film.el || !inStory()) return;
+  if (storyBeat().title) { filmTitle(); return; }
+  const v = camNow(), light = film.light;
+  filmOpen(cur(), v);
+  filmLight(light);
+  camGo([[400, v, 'lin']], true);
+});
 
 /* ================= online: live room presence + saved game doc (SPEC §4, ONLINE-FIX.md) ================= */
 const FILE_MSG = 'Online play works on the published page';
@@ -6706,7 +7471,7 @@ function bindEvents() {
   D.btnRedraft.addEventListener('click', () => rematch(true));
   D.btnNew.addEventListener('click', () => {
     if (G.mode === 'puzzle') { if (PZ) pzStart(PZ.p); return; }
-    if (G.mode === 'story') { if (TL) storyStart(TL.i, TL.kept, TL.first); return; }
+    if (G.mode === 'story') { if (TL) storyRetry(); return; }
     if (G.mode === 'online') {
       if (!ON.side) return;
       askConfirm('Start a new game?', 'Your friend’s board resets too, and you swap colours.', 'New game', rematch);
@@ -6737,7 +7502,7 @@ function bindEvents() {
   if (DESKTOP) { // the app has no tab to close (a Steam Deck shows no window frame either), and no online play to mention
     D.dmQuitRow.hidden = false;
     D.dmQuit.addEventListener('click', () => window.close());
-    D.footText.textContent = 'Power Chess is an original chess variant. Play the bot, or pass and play on one device.';
+    D.footText.textContent = NAME + ' is an original chess variant. Play the bot, or pass and play on one device.';
   }
   for (const sc of [D.dlgMode, D.dlgConfirm, D.dlgDraft]) sc.addEventListener('mousedown', (e) => { if (e.target === sc) closeDialog(); });
   D.ddStd.addEventListener('click', () => setPicks(STD_PICKS));
@@ -6906,6 +7671,7 @@ function endIntro() {
   const f = openDlg ? focusables(openDlg)[0] : intro.back;
   if (f) f.focus();
   else D.introSkip.blur();
+  if (inStory() && !film.el) { filmBeat(true); storyTurn(); }
   queueMicrotask(syncBack);
 }
 const introKey = (e) => !/^(Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn|F\d+)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey;
@@ -6963,6 +7729,7 @@ function start(data) {
     save();
   }
   if (first) storyStart(0, null, true);
+  else filmBeat(true); // a reload in the tutorial
   try { window.claude?.hot?.snapshot?.(() => snapshotData()); } catch (x) { /* ignore */ }
   if (G.mode === 'online') {
     keepSeat(); // this tab holds the seat again (a reload, or a tab that took the last save)
@@ -6993,7 +7760,10 @@ document.head.appendChild(fonts);
 if (document.documentElement.hasAttribute('data-intro')) {
   let kept = true;
   try { sessionStorage.setItem('powerchess.intro', '1'); } catch (e) { kept = false; }
-  if (kept) playIntro(); else delete document.documentElement.dataset.intro;
+  // the tutorial's first start has its own opening, with the studio's name before it and the title after it
+  let story = false;
+  try { story = storyDue(); } catch (e) { /* storage unavailable */ }
+  if (kept && !story) playIntro(); else delete document.documentElement.dataset.intro;
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }

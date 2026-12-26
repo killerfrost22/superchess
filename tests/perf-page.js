@@ -1,4 +1,4 @@
-// Page performance probe: bot reply time and main-thread responsiveness under CPU throttling (Chromium only).
+// Page performance probe: bot reply time, main-thread responsiveness and the tutorial's film under CPU throttling (Chromium only).
 // Run: node tests/perf-page.js   (exits non-zero only when a limit below is broken)
 //
 // What it measures, in the real page opened over file://, at CPU throttling 1x, 4x and 6x
@@ -14,17 +14,22 @@
 //    its timeMs in these positions, so the probe also times each Hard search in Node and prints whether it is long
 //    enough, at 4x, for a main-thread search to break the 200 ms limit (kiwipete and qgd are, on a current Mac).
 //  - every bot reply starts one Web Worker (one page load per reply), so none fell back to the main thread.
+//  - the tutorial's film (SPEC §3 "Tutorial") on a phone's screen, at 1x and 4x: its busiest quarter of a minute (the studio's
+//    name, the war with all 32 pieces, the two queens), played with Auto on. The page's own work per picture (script, style and
+//    layout, from CDP's Performance.getMetrics), how many pictures a second it asked for, and its longest long task. How fast the
+//    pictures are then drawn depends on the graphics chip, which CI's machines don't have, so that is not judged here.
 //
 // Limits (generous: other jobs may load the machine; checked at 1x and 4x only, 6x is reported):
 //  - reply <= preset timeMs + 350 ms minimum thinking time + 1000 ms slack  (Beginner/Easy 1650, Medium 2050, Hard 2850 ms);
-//  - while Hard thinks: longest frame gap < 200 ms, longest long task < 200 ms, click feedback < 200 ms.
+//  - while Hard thinks: longest frame gap < 200 ms, longest long task < 200 ms, click feedback < 200 ms;
+//  - the film: under 8 ms of the page's own work per picture (half of what 60 a second leave), no long task of 200 ms or more.
 //
 // Caveat: Chromium throttles only the page's main thread. CDP refuses the throttle on a worker target ("Operation is
 // only supported for pages, not workers"), so the search itself runs at host speed and its depth is not that of a slow
 // device; the throttled part is everything the page does on the main thread (input, rendering, timers, the commit).
 // Timings are indicative: re-run on an idle machine before reading anything into small differences.
 'use strict';
-const { launch, NAME, SEEN_INTRO } = require('./browser');
+const { launch, NAME, SEEN_INTRO, SEEN_TITLES } = require('./browser');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const E = require('../engine.js')();
@@ -146,6 +151,34 @@ function playAndTime({ from, to, key }) {
     if (errors.length) check(rate + 'x: no page errors', false, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
+  // the film: a first visit, on a phone's screen
+  const film = [];
+  for (const rate of [1, 4]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, reducedMotion: 'no-preference' });
+    await ctx.addInitScript(STUB);
+    await ctx.addInitScript(SEEN_TITLES);
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    await page.goto(URL);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    const read = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+    await page.evaluate(() => {
+      const f = window.__film = { n: 0, gap: 0, long: 0, t: performance.now() };
+      new PerformanceObserver((l) => { for (const e of l.getEntries()) f.long = Math.max(f.long, e.duration); }).observe({ entryTypes: ['longtask'] });
+      let last = 0;
+      requestAnimationFrame(function go(t) { if (last) f.gap = Math.max(f.gap, t - last); last = t; f.n++; requestAnimationFrame(go); });
+      document.getElementById('sy-auto').click();
+    });
+    const m0 = await read();
+    await page.waitForTimeout(15000);
+    const m1 = await read(), f = await page.evaluate(() => Object.assign(window.__film, { s: (performance.now() - window.__film.t) / 1000, on: !!document.querySelector('.film .fl-pc'), at: document.getElementById('sy-say').textContent }));
+    const own = (k) => (m1[k] - m0[k]) * 1000 / f.n;
+    film.push({ rate, on: f.on, at: f.at, fps: f.n / f.s, script: own('ScriptDuration'), style: own('RecalcStyleDuration') + own('LayoutDuration'), all: own('TaskDuration'), gap: Math.round(f.gap), long: Math.round(f.long), errors });
+    await ctx.close();
+  }
+
   await browser.close();
   console.log('');
 
@@ -174,6 +207,10 @@ function playAndTime({ from, to, key }) {
     '; on the main thread at 4x this would block ~' + node.map(([l, ms]) => l + ' ' + ms * 4 + ' ms').join(', '));
   if (!node.some(([, ms]) => ms * 4 >= MAIN_LIMIT)) console.log('  note: every Hard search here is too short for the 4x main-thread limits to tell a worker from the main thread');
 
+  console.log('\n# The tutorial\'s film, its first 15 s on a 390x844 screen (ms per picture)');
+  console.log('  ' + 'rate'.padEnd(7) + ['script', 'style', 'all tasks', 'pictures/s', 'worst gap', 'long task'].map((s) => pad(s, 11)).join(''));
+  for (const f of film) console.log('  ' + (f.rate + 'x').padEnd(7) + [f.script.toFixed(2), f.style.toFixed(2), f.all.toFixed(2), f.fps.toFixed(0), f.gap, f.long].map((s) => pad(s, 11)).join(''));
+
   /* ---------- limits ---------- */
   console.log('\n# Limits (1x and 4x)');
   check('every bot reply ran in a Web Worker (' + runs + ' replies, ' + workers + ' workers started)', workers === runs, workers);
@@ -189,6 +226,12 @@ function playAndTime({ from, to, key }) {
     check(rate + 'x Hard thinking: longest frame gap < ' + MAIN_LIMIT + ' ms', rows.every((r) => r[2] < MAIN_LIMIT), rows.map((r) => r[1] + ' ' + r[2]).join(', '));
     check(rate + 'x Hard thinking: longest long task < ' + MAIN_LIMIT + ' ms', rows.every((r) => r[3] < MAIN_LIMIT), rows.map((r) => r[1] + ' ' + r[3]).join(', '));
     check(rate + 'x Hard thinking: a square click shows "Wait — the bot is thinking" within ' + MAIN_LIMIT + ' ms', rows.every((r) => r[4] !== null && r[4] < MAIN_LIMIT), rows.map((r) => r[1] + ' ' + r[4]).join(', '));
+  }
+
+  for (const f of film) {
+    check('film ' + f.rate + 'x: it was playing all along, without errors', f.on && !f.errors.length, [f.at, f.errors.slice(0, 3)]);
+    check('film ' + f.rate + 'x: under 8 ms of the page\'s own work per picture (' + (f.script + f.style).toFixed(1) + ')', f.script + f.style < 8, f);
+    check('film ' + f.rate + 'x: no long task of ' + MAIN_LIMIT + ' ms or more (' + f.long + ')', f.long < MAIN_LIMIT, f);
   }
 
   console.log('\n' + passes + ' passed, ' + failures + ' failed');
