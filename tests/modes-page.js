@@ -431,6 +431,7 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
       await openIt();
       await page.clock.runFor(ms);
       const during = await clockOf(page, 'w');
+      check(what + ': the paused clock neither looks nor reads as running', !during.run && !during.say.includes('running'), during);
       await page.keyboard.press('Escape');
       check(what + ': ' + ms / 1000 + ' s pass with no time off White\'s clock', during.t === before.t, [before.t, during.t]);
       await page.clock.runFor(1000);
@@ -445,6 +446,31 @@ const picksShown = (page) => page.evaluate(() => ['w', 'b'].map((sd) => { const 
     const c = (await saved(page)).clock;
     check('promoted: White lost only the 4 s the dialogs and titles were closed, then got the 3 s increment', c.w === 59000 && c.b === 60000, c);
     await ctx.close();
+  });
+
+  await step('Reloading a paused offline game charges only the time actually played', async () => {
+    const s = timed('8/4P2k/8/8/8/8/8/4K3 w - - 0 5', { base: 180, inc: 2 });
+    for (const [label, openIt] of [
+      ['mode menu', (p) => p.click('#btn-mode')],
+      ['resign question', (p) => p.click('#btn-resign')],
+      ['promotion', (p) => move(p, 'e7', 'e8')],
+      ['credits', (p) => p.click('#btn-credits')]
+    ]) {
+      const { ctx, page } = await open(browser, { tag: label, fake: true, mode: 'local', states: [s], extra: { clock: { w: 12000, b: 60000, at: T0 + 10000 } } });
+      await page.clock.runFor(2000);
+      await openIt(page);
+      await page.clock.runFor(15000);
+      const paused = await clockOf(page, 'w');
+      check(label + ': still 10 seconds left, not announced as running', paused.t === '0:10' && !paused.run && !paused.say.includes('running'), paused);
+      await page.reload(); await page.waitForSelector('#sq-e2');
+      const back = await clockOf(page, 'w');
+      check(label + ': a reload resumes at 10 seconds, without a time-out', back.t === '0:10' && back.run && !(await states(page)).at(-1).end, back);
+      await page.clock.runFor(1000);
+      await page.reload(); await page.waitForSelector('#sq-e2');
+      const again = await clockOf(page, 'w');
+      check(label + ': the next reload counts the second played since resuming', again.t === '0:09.0' && again.run, again);
+      await ctx.close();
+    }
   });
 
   await step('A reload continues the clocks, with the time the page was closed taken off', async () => {

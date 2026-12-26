@@ -1228,7 +1228,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
             <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture, or on a touchscreen press and hold it, to see what its blast would take.</li>
-            <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
+            <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose. Against a lone king it is a draw, except in King of the hill, where a lone king can still win. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
         </article>
@@ -1314,13 +1314,14 @@ fieldset.seg .sw-d{margin-top:6px}
     </div>
     <div class="pane" id="pane-local" hidden>
       <label class="check"><input type="checkbox" id="opt-flip"><span>Flip board each turn</span></label>
-      <p class="note">Hand the device over after each turn. Undo takes back one action.</p>
+      <p class="note">Hand the device over after each turn. Undo takes back one action when the clock is off.</p>
       <div class="dlg-actions"><button class="btn primary" id="start-local" type="button">Start game</button></div>
     </div>
     <div class="pane" id="pane-online" hidden>
       <p class="note warn" id="on-unavail" hidden>Online play works on the published page.</p>
       <div id="on-form" class="pane" style="border:0;padding:0">
         <label class="field"><span>Your name</span><input id="opt-name" type="text" maxlength="24" autocomplete="nickname" placeholder="For example, Ada"></label>
+        <p class="note" id="on-privacy" hidden>Anyone can see your nickname, game code and moves on the public relays. You can leave the nickname blank.</p>
         <div class="on-grid">
           <div class="on-box">
             <h3>Join a game</h3>
@@ -1530,7 +1531,7 @@ let docSub = null;    // the one live subscription to games/<CODE>
 let docInfo = freshDocInfo();
 let docSaved = '';    // code whose doc this page has written successfully
 let waitAct = null;   // Create/Join pressed while both transports were still connecting
-let busyMsg = '';
+let setup = null;     // one Create or Join in progress; leaving the pane invalidates it, even if the player comes right back
 let tickTimer = 0;
 let connTimer = 0;
 let discSince = 0;
@@ -1642,8 +1643,9 @@ function snapshotData() {
       key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, draftKnown: ON.draftKnown, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr,
       ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
-  // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
+  if (c && !c.run && G.mode !== 'online' && !st().over) d.clock.paused = true;
   if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept, first: TL.first, auto: TL.auto } }); // the part, and the game to come back to
+  // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
   return d;
 }
@@ -1716,7 +1718,7 @@ function restore(d) {
           // who the opponent is survives a reload (a seated guest has always seen its host; an older save without the flag:
           // two actions in, both sides have played)
           ON.oppName = cleanName(o.oppName);
-          ON.oppSeen = o.oppSeen === true || (ON.role === 'guest' && !!ON.side) || ON.g > 1 || ON.s >= 2;
+          ON.oppSeen = (ON.role === 'guest' && !!ON.side) || (typeof o.oppSeen === 'boolean' ? o.oppSeen : ON.g > 1 || ON.s >= 2);
           // the seat's keys (a seat saved by an older page has none: it gets new ones, see ensureSeatKey)
           ON.priv = isKey(o.key) ? cleanJwk(o.priv) : null;
           ON.key = ON.priv ? o.key : '';
@@ -3446,7 +3448,8 @@ function makeClock(saved) {
   const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 864e5;
   if (saved && typeof saved === 'object' && ok(saved.w) && ok(saved.b) && typeof saved.at === 'number' && Number.isFinite(saved.at) && saved.at > 0) {
     const was = saved.was && typeof saved.was === 'object' && ok(saved.was.w) && ok(saved.was.b) ? { w: saved.was.w, b: saved.was.b } : null;
-    return Object.assign({ w: saved.w, b: saved.b, at: Math.min(saved.at, now), run: !st().over }, was ? { was } : {});
+    const run = !st().over && (G.mode === 'online' || saved.paused !== true);
+    return Object.assign({ w: saved.w, b: saved.b, at: Math.min(saved.at, now), run }, was ? { was } : {});
   }
   return { w: c.base * 1000, b: c.base * 1000, at: now, run: false };
 }
@@ -3456,7 +3459,7 @@ function clockLeft(side) {
   return c.run && side === cur().turn ? Math.max(0, c[side] - (Date.now() - c.at)) : c[side];
 }
 /* start or stop the side to move's clock as the page changes (a dialog opens or closes, the game ends) */
-function syncClock() {
+function syncClock(persist = true) {
   const c = G.clock;
   if (!c) return;
   const want = !st().over && (G.mode === 'online' ? !!ON.side && ON.oppSeen && cur().ply > 0 : !openDlg && !ui.promo && !intro.on);
@@ -3466,7 +3469,8 @@ function syncClock() {
   if (c.run && G.mode !== 'online') c[t] = Math.max(0, c[t] - (now - c.at));
   c.at = now;
   c.run = want;
-  save();
+  if (persist) save();
+  return true;
 }
 /* the side that just acted: its time is spent up to now, then it gets the increment, and the other side's time runs */
 function clockAfter(mover, inc) {
@@ -3509,7 +3513,7 @@ function renderClocks() {
   if (!c) return;
   const s = cur(), over = st().over;
   for (const [R, P] of [[PB, D.panelBottom], [PT, D.panelTop]]) {
-    const side = P.dataset.side, ms = clockLeft(side), running = !over && side === s.turn && (c.run || G.mode !== 'online');
+    const side = P.dataset.side, ms = clockLeft(side), running = !over && side === s.turn && c.run;
     setText(R.clockTime, clockText(ms));
     setText(R.clockSay, CNAME[side] + '’s clock: ' + clockWords(ms) + (running ? ', running' : ''));
     R.clock.classList.toggle('run', running);
@@ -5412,7 +5416,7 @@ function cleanJwk(j) {
   const o = { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d };
   return o.kty === 'EC' && o.crv === 'P-256' && [o.x, o.y, o.d].every((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v)) ? o : null;
 }
-function newSeat() {
+async function newSeat() {
   return crypto.subtle.generateKey(CURVE, true, ['sign', 'verify'])
     .then((kp) => Promise.all([crypto.subtle.exportKey('raw', kp.publicKey), crypto.subtle.exportKey('jwk', kp.privateKey)]))
     .then(([raw, jwk]) => ({ key: b64u(raw), priv: cleanJwk(jwk), opp: '' }));
@@ -6680,14 +6684,12 @@ function onDocSnap(sub, snap) {
 let tieDone = ''; // the last same-g saved game this page wrote over (see onDocSnap)
 /* move this host's game to a fresh code (the old one belongs to another game); the board is kept */
 async function recode() {
-  const old = ON.code;
-  let code = '';
-  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
+  const old = ON.code, { code, checked } = await freshCode();
   if (G.mode !== 'online' || ON.code !== old || ON.role !== 'host') return;
   unwatchDoc();
   ON.code = code;
   ON.mismatch = false; ON.vDoc = false;
-  ON.unchecked = !codeChecked;
+  ON.unchecked = !checked;
   docSaved = '';
   // an untouched game starts again as the new code starts it (see startOf), so the friend's page can check it
   if (S.length === 1 && ON.s === 0) setHistory([ON.pre ? draftOf(ON.g) : startOf(ON.g, other(ON.side))]);
@@ -6780,25 +6782,20 @@ function codeInRoom(code) {
   }
   return false;
 }
-/* codeChecked: the last freshCode() read the saved game and found none (otherwise the code is checked once saved games
-   answer, before anything is saved: see ON.unchecked) */
-let codeChecked = false;
-async function freshCode() {
-  codeChecked = false;
-  let code = genCode();
-  // never a code someone in the live room is using (any role, any version)
-  for (let i = 0; i < 20 && codeInRoom(code); i++) code = genCode();
-  if (!dbUp()) return code;
-  for (let i = 0; i < 5; i++) {
-    let snap = null;
-    try { snap = await timeLimit(Promise.resolve(docRef(code).get()), 10000); } catch (x) { return code; }
-    let exists = false;
-    try { exists = typeof snap.exists === 'function' ? snap.exists() === true : !!snap && snap.exists === true; } catch (x) { exists = false; }
-    if (!exists) { codeChecked = true; return code; }
-    code = genCode();
+/* Keep the check with its code: an earlier, cancelled lookup can finish while a new Create is in progress.
+   An unchecked code is checked when saved games answer, before anything is saved (ON.unchecked). */
+async function freshCode(request) {
+  for (let i = 0; ; i++) {
+    let code = genCode();
     for (let j = 0; j < 20 && codeInRoom(code); j++) code = genCode();
+    if (!dbUp() || i === 5) return { code, checked: false };
+    try {
+      const snap = await timeLimit(Promise.resolve(docRef(code).get()), 10000);
+      if (request && request !== setup) return null;
+      const exists = typeof snap.exists === 'function' ? snap.exists() : snap.exists;
+      if (!exists) return { code, checked: true };
+    } catch (x) { return { code, checked: false }; }
   }
-  return code;
 }
 
 /* ---- what the panes and the status say ---- */
@@ -6963,48 +6960,47 @@ function startOnline(role, code, side, unchecked, seat, opts, draft) {
   if (!ON.side) armJoinTimer();
   renderOnlinePane();
 }
-async function createOnline(hs) {
-  if (busyMsg) return;
-  busyMsg = 'Setting up your game…';
+async function createOnline(settings) {
+  const request = setup = { msg: 'Setting up your game…' };
   renderOnlinePane();
   // saved games still connecting (it usually answers within moments of the room): give it up to 3 s, so the code can be
   // checked against existing saved games and the game saved from the start
-  while (dbState === 'connecting' && Date.now() - dbSince < 3000) await new Promise((r) => setTimeout(r, 100));
+  while (request === setup && dbState === 'connecting' && Date.now() - dbSince < 3000) await new Promise((r) => setTimeout(r, 100));
   // the live room's first list of peers (moments after it connects), so the code is checked against the games open there
   const t0 = Date.now();
-  while (roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
-  let code = '';
-  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
-  let seat = null;
-  try { seat = await newSeat(); } catch (x) { seat = null; }
-  busyMsg = '';
-  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  while (request === setup && roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
+  if (request !== setup) return;
+  const pick = await freshCode(request);
+  if (request !== setup) return;
+  const seat = await newSeat().catch(() => null);
+  if (request !== setup) return;
+  setup = null;
   if (!seat || !seat.priv) { onlineErr('Couldn\'t set up your game — reload the page and try again.'); renderOnlinePane(); return; }
-  G.settings.flipped = false;
-  // saved games couldn't check the code: check it when they answer, before saving anything (see onDocSnap)
-  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable', seat, gameOpts(true), G.settings.draft);
+  Object.assign(G.settings, settings, { flipped: false });
+  startOnline('host', pick.code, settings.hostSide, !pick.checked && dbState !== 'unavailable', seat, gameOpts(true), settings.draft);
   D.onDone.focus();
 }
 /* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
-async function joinOnline(code) {
-  if (busyMsg) return;
-  busyMsg = 'Joining game ' + code + '…';
+async function joinOnline(code, name) {
+  const request = setup = { msg: 'Joining game ' + code + '…' };
   renderOnlinePane();
   const back = await ringSeat(code);
+  if (request !== setup) return;
   // a code from an invite link: a tab of this browser may have taken that game up again since the link opened (the host's)
   const role = !back && code === invited ? await playsElsewhere(code) : '';
+  if (request !== setup) return;
   if (role) {
-    busyMsg = '';
+    setup = null;
     invited = ''; D.optCode.value = ''; // typed again, the code joins (a friend who shares this browser)
     onlineErr(elsewhereText(code, role));
     renderOnlinePane();
     return;
   }
-  let seat = back;
-  if (!seat) { try { seat = await newSeat(); } catch (x) { seat = null; } }
-  busyMsg = '';
-  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  const seat = back || await newSeat().catch(() => null);
+  if (request !== setup) return;
+  setup = null;
   if (!seat || !seat.priv) { onlineErr('Couldn\'t join — reload the page and try again.'); renderOnlinePane(); return; }
+  G.settings.name = name;
   G.settings.flipped = false;
   startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
@@ -7100,6 +7096,7 @@ function refreshAll() {
 /* Create/Join: run now if a transport is up; while both are still connecting, say "Connecting…" and carry on as soon as
    one connects (or report it after 15 s). The current game is only left once online play can really start. */
 function whenOnline(fn) {
+  if (setup) return;
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
   const at = Date.now();
@@ -7159,7 +7156,7 @@ function openDialog(scrim, focusEl) {
 }
 function closeDialog(noRestore) {
   if (!openDlg) return;
-  if (openDlg === D.dlgMode) waitAct = null;
+  if (openDlg === D.dlgMode) waitAct = setup = null;
   openDlg.hidden = true;
   openDlg = null;
   confirmFn = null;
@@ -7218,7 +7215,7 @@ function replaceFromMenu(button, start, label, ask) {
 }
 function showPane(which) {
   panes = which;
-  if (which !== 'online') waitAct = null;
+  if (which !== 'online') waitAct = setup = null;
   for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle], ['story', SD.moStory, SD.paneStory]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
@@ -7267,7 +7264,7 @@ function renderOnlinePane() {
   setText(D.onDb, dbLine());
   setText(D.onDbErr, dbErrLine());
   // a live region: no ticking seconds here (the connection lines below count them)
-  setText(D.onWait, waitAct ? 'Connecting… your game starts as soon as the live room or saved games connect.' : busyMsg);
+  setText(D.onWait, waitAct ? 'Connecting… your game starts as soon as the live room or saved games connect.' : setup ? setup.msg : '');
   if (live) {
     const [msg, sub] = paneLive();
     setText(D.onCode, ON.code);
@@ -7296,6 +7293,11 @@ function openModeDialog() {
   openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : G.mode === 'story' ? SD.moStory : D.moOnline);
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
+function readGameOptions() {
+  const clock = radioVal('clock', 'off');
+  return { surge: D.optSurge.checked, shuffle: D.optShuffle.checked, draft: D.optDraft.checked, hill: D.optHill.checked,
+    check3: D.optCheck3.checked, atomic: D.optAtomic.checked, clock: CLOCKS[clock] ? clock : 'off' };
+}
 
 /* ================= theme ================= */
 // Dark by default, whatever the system's setting; the viewer's data-theme=light on <html> makes it light (SPEC §3). The theme
@@ -7516,20 +7518,12 @@ function bindEvents() {
   for (const [button, mode] of [[D.startBot, 'bot'], [D.startLocal, 'local']]) {
     button.addEventListener('click', () => replaceFromMenu(button, () => {
       // the choices take effect when the game starts: after the power draft, if it is on (cancelling it changes nothing)
-      const set = Object.assign({}, G.settings);
+      const set = Object.assign({}, G.settings, readGameOptions());
       if (mode === 'bot') {
         const diff = radioVal('diff', 'medium'), sc = radioVal('side', 'w');
         set.diff = DIFF[diff] ? diff : 'medium';
         set.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
       } else set.flipEach = D.optFlip.checked;
-      set.surge = D.optSurge.checked;
-      set.shuffle = D.optShuffle.checked;
-      const clock = radioVal('clock', 'off');
-      set.clock = CLOCKS[clock] ? clock : 'off';
-      set.draft = D.optDraft.checked;
-      set.hill = D.optHill.checked;
-      set.check3 = D.optCheck3.checked;
-      set.atomic = D.optAtomic.checked;
       set.flipped = false;
       closeDialog();
       const go = (picks) => {
@@ -7541,6 +7535,11 @@ function bindEvents() {
       if (set.draft) openDraft(mode, set.picks, go);
       else go(null);
     }));
+  }
+  if (relayHere()) {
+    D.optName.previousElementSibling.textContent = 'Nickname (optional)';
+    D.optName.setAttribute('aria-describedby', 'on-privacy');
+    $('on-privacy').hidden = false;
   }
   D.optName.addEventListener('change', () => { D.optName.value = cleanName(D.optName.value); });
   // codes: uppercase and no spaces as you type; letters a code never uses stay visible with a reason (never dropped silently)
@@ -7557,31 +7556,21 @@ function bindEvents() {
     D.onErr.textContent = codeProblem(v); // just under the field being typed in (and scrolling would move its caret)
   });
   D.optCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); D.onJoin.click(); } });
-  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => { answerUnder(D.onCreate); whenOnline(() => {
-    const set = G.settings;
-    set.name = cleanName(D.optName.value);
-    set.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
-    // the game options of the Create box (MODES.md F): the host's game carries them, and the friend takes them with it
-    set.surge = D.optSurge.checked;
-    set.shuffle = D.optShuffle.checked;
-    const clock = radioVal('clock', 'off');
-    set.clock = CLOCKS[clock] ? clock : 'off';
-    set.draft = D.optDraft.checked;
-    set.hill = D.optHill.checked;
-    set.check3 = D.optCheck3.checked;
-    set.atomic = D.optAtomic.checked;
-    createOnline(set.hostSide);
-  }); }));
+  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => {
+    answerUnder(D.onCreate);
+    const settings = readGameOptions();
+    settings.name = cleanName(D.optName.value);
+    settings.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
+    whenOnline(() => createOnline(settings));
+  }));
   D.onJoin.addEventListener('click', () => {
     const code = normCode(D.optCode.value);
     answerUnder(D.onJoin);
     if (D.optCode.value !== code) D.optCode.value = code;
     const bad = codeProblem(code);
     if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
-    replaceFromMenu(D.onJoin, () => whenOnline(() => {
-      G.settings.name = cleanName(D.optName.value);
-      joinOnline(code);
-    }));
+    const name = cleanName(D.optName.value);
+    replaceFromMenu(D.onJoin, () => whenOnline(() => joinOnline(code, name)));
   });
   D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
     leaveOnline();
@@ -7711,7 +7700,8 @@ function start(data) {
     if (!hot && !own) try { first = storyFirst(); } catch (x) { /* storage unavailable */ }
     const old = own || readSaved('localStorage');
     restore(hot ? data : first && old ? { settings: old.settings } : old); // (the tutorial after a friend's game: not back into it)
-    if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
+    // Resume a paused game or stop a waiting host's clock before rendering. This is a tab restore, not a new shared save.
+    if (syncClock(false) || !own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;
     render({});
