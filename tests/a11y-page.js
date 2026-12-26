@@ -320,6 +320,27 @@ const VISIBLE = 0.03; // at least 3% of a square's pixels change: a dot, ring or
     await ctx.close();
   });
 
+  await step('50-move warning counts individual turns, including a check, until a reset or draw', async () => {
+    const near = E.fromFEN('8/8/4k3/8/8/3K4/8/Q7 w - - 98 80', { w: 3, b: 3 });
+    const { ctx, page } = await newPage(browser, { tag: 'draw-warning', seed: saveData('local', [near]) });
+    check('two turns left', (await live(page)).includes('50-move draw in 2 turns'), await live(page));
+    await page.click('#sq-a1'); await page.click('#sq-a2');
+    const one = await live(page);
+    check('Qa2+ announces both check and the last turn', /check/i.test(one) && /50-move draw in 1 turn\b/.test(one), one);
+    await page.click('#sq-e6'); await page.click('#sq-e5');
+    const draw = await live(page);
+    check('Ke5 ends the countdown with the draw', /Draw by the 50-move rule/.test(draw) && !draw.includes('draw in'), draw);
+    await page.click('#btn-undo');
+    check('Undo restores the warning', (await live(page)).includes('50-move draw in 1 turn'), await live(page));
+    await seed(page, saveData('local', [Object.assign(E.newGame(), { half: 79 })]));
+    check('no early warning', !(await live(page)).includes('50-move draw in'));
+    await page.click('#sq-g1'); await page.click('#sq-f3');
+    check('the warning starts with 20 turns left', (await live(page)).includes('50-move draw in 20 turns'), await live(page));
+    await page.click('#sq-e7'); await page.click('#sq-e5');
+    check('a pawn move clears it', !(await live(page)).includes('50-move draw in'), await live(page));
+    await ctx.close();
+  });
+
   await step('50-move draw is announced (4.1.3)', async () => {
     const { ctx, page } = await newPage(browser, { tag: 'fifty', seed: saveData('local', [FIFTY]) });
     await kbSquare(page, 'e1'); await arrowTo(page, 'e1', 'd1'); await key(page, 'Enter');
