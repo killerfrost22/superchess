@@ -247,7 +247,7 @@ Functions on `api`:
   move's, which is the action; such a pass never claims a forced loss, since not every action was searched. With a single
   legal action, or none (`bestAction` returns `null`), nothing is searched, so they are all 0. After a `bestAction` with
   `near`, also `near`: `[{ a, score }]`, best first.
-- `bestAction(state, { depth, timeMs, noise, seed, near, nearMs })` → Action. Negamax + alpha-beta, iterative deepening
+- `bestAction(state, { depth, timeMs, noise, seed, near, nearMs, proveMs })` → Action. Negamax + alpha-beta, iterative deepening
   up to `depth` while under `timeMs` (no new iteration once the earlier ones show it couldn't finish in time; the step
   to an odd depth is assumed to grow twice as fast as the steps before it), quiescence on captures of every kind
   (normal, en passant, Leap, Cannon, Pierce, Step, Phase, Vault, Rampage; Leap and Rampage ones only in its first two
@@ -259,7 +259,10 @@ Functions on `api`:
   depth of the best's score, with the window open above the best score less `near`; those that score that much or more go
   in `searchInfo().near` with their scores. One that scores above the best is the best from then on (the action returned),
   and the list holds what is within `near` of it. These searches have a time budget of their own (`nearMs`, else
-  `timeMs`), and the actions left when it runs out aren't listed. No `near` list when a forced mate is in sight. Must never return an
+  `timeMs`), and the actions left when it runs out aren't listed. No `near` list when a forced mate is in sight. The search
+  plans every Revive with one piece, so a forced win or loss it finds may hang on which piece comes back: with `proveMs`,
+  `searchInfo().win` claims one that a Revive could change only once it is proved, in at most that many ms, for every piece the
+  Revive may bring back, and is 0 otherwise (the action stays the same). Must never return an
   illegal action; must return quickly on positions with a single legal action. Evaluation: material (P100 N320 B330
   R500 Q900), piece-square tables, power value (~20–30 cp per point, worth less near the cap), king safety basics, mate
   scores by distance.
@@ -421,8 +424,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   so they are on the first screen from 360×512 (a small phone with the browser's bars showing) and 320×568 up; the card
   says how much power you have while your meter is away. Selecting a piece never scrolls or moves the board: the second
   tap of a move must land where the player aimed.
-  On short landscape screens the panels and status sit beside the board, keeping all eight ranks and the turn visible.
-  There, in narrow columns (200% zoom), the panel wraps: the name stays whole and captures wrap to more rows, never shrinking.
+  On short landscape screens the panels and status sit beside the board, one above the other, keeping all eight ranks and the
+  turn visible however much a game has to show (a clock, three checks, a late game's captures). There a name stays whole and
+  captures wrap to more rows, never shrinking.
 - **Powers card**: when a piece of the side to move is selected, shows that piece's power: name, cost (as cyan pips), one-line rule,
   and a button "Use Charge (1)". Disabled with the reason when unaffordable or no legal targets. Pressing it switches the board
   into targeting mode with keyboard focus on the piece. Only distinct destination squares count and highlight in cyan, even
@@ -468,7 +472,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     give it away.
   - Solve gives at most two reasons, in this order: the end the action brings (checkmate, a stalemate win, "Your king
     reaches the hill, so this wins", "Your third check, so this wins", "Blows up the black king, so this wins", a draw) or
-    what the search proved (the only legal action, a forced win in so many turns, a loss it can only delay); what it
+    what the search proved (the only legal action, a forced win in so many turns, a loss it can only delay; the last two only if
+    they hold whichever captured piece a Revive brings back: §2 `proveMs`); what it
     takes, destroys or turns (for a normal capture in an Atomic game, what its blast takes of the other side's: "blows up
     the queen on d8 and the rook on e8", dearest first, two at most, then "and 2 more"); a promotion;
     getting out of check; keeping the other king off the hill ("keeps the black king off the hill": it could reach it on
@@ -566,9 +571,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   ends; a reload during the draft keeps the previous game. A drafted game is one that began with a draft, also when both
   sides kept the standard set, whose state has no `pw` (§2): the save marks it (`drafted`), and online the code's draft
   does; a game that began without one (the draft switch off, the match that ends the tutorial) never reads as drafted.
-  In a drafted game each panel says "Draft: Step, Vault" (or "Standard powers"); on phones up to 440px wide and wide
-  screens (≥ 960px) up to 1100px tall, where that line would push the board, a
-  selected piece's action or your own panel down, the idle Powers card says the other side's instead ("Black drafted Step
+  In a drafted game each panel says "Draft: Step, Vault" (or "Standard powers"); on phones up to 440px wide and
+  wider screens up to 1100px tall, where that line would push the board, a selected piece's action, the status line or your
+  own panel down, the idle Powers card says the other side's instead ("Black drafted Step
   and Vault.", "Medium bot kept the standard powers.").
   The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
   its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
@@ -914,7 +919,9 @@ neither, the online pane says why and how to get access.
   once, so they agree. A newer game arriving closes an open "New game?" or "Resign?" question (it was about the old game)
   and notes "A new game started — you play Black now". In a drafted code a finished game also offers **Re-draft**: a new
   draft at `g+1` instead (sides swapped the same way; "A new draft started — you play Black now").
-- **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written,
+- **Leave**: presence is cleared (`pc: null`, sent again until taken), the subscription closed, nothing more is written (but this
+  page's own last update, if the saved game hasn't been sent it yet because another save was under way, still goes out once
+  that one is through: a friend who comes back later must see that this player moved or resigned),
   and the seat is marked left in the ring. The warning says the seat can be taken back from this browser with the code,
   while the friend or the saved game still has the game.
 
@@ -932,7 +939,9 @@ neither, the online pane says why and how to get access.
   increment (in a new game, at most the start plus the increment), and keeps its own side's from its own clock: as it
   reads now, full in a new game, 0 when it takes a claim against itself. When the opponent's update replaces one of this
   page's own (a crossing), both are held to the clocks as they stood before this page's update (the save keeps them as
-  `clock.was`). Another tab of this seat, and a seat taken back with its opponent locked, take both from `clk`. A page
+  `clock.was`). Another tab of this seat, and a seat taken back with its opponent locked, take both from `clk`; but a seat taken
+  back to the very position it was left in (the same `g`, `s` and state) goes on from the clocks this browser kept with the
+  seat, the time away included, as after a reload: leaving and coming back never gives a turn's time back. A page
   seated fresh (a new guest, or a host coming back to a game it never saw a friend in) times its own side itself: the
   start, plus the increment if its own first action (which takes no time) is in the game; the opponent's side from
   `clk`, at most the start plus the increment.

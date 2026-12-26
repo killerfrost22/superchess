@@ -761,6 +761,26 @@ async function security() {
       E.encode(await last(A)) === E.encode(g2));
     await closeAll();
   });
+  await part('the clock of a seat taken back', async (L) => {
+    // 4c. Ada thinks for a minute, leaves and comes back with the code to the same position: her clock has run all the while
+    const { A, code, pub, say } = await withGil({ clock: '3+2' }, L, errs);
+    const exp = await mv(A, null, await last(A), 'e2', 'e4', L), e5 = E.apply(exp, act(exp, 'move', 'e7', 'e5'));
+    await say(await pub(e5, 2, { w: 182000, b: 182000 }));
+    check(L + ': her move, from 3:02', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 4000) &&
+      near((await clockOf(A, 'w')).secs, 182, 1.5), await clockOf(A, 'w'));
+    await A.clock.fastForward(60000);
+    await leaveAndBack(A, code);
+    check(L + ': back on her move, the minute still spent', await until(A, () => document.getElementById('st-msg').textContent === 'Your move', null, 5000) &&
+      near((await clockOf(A, 'w')).secs, 121, 4) && (await clockOf(A, 'w')).run, [await status(A), await clockOf(A, 'w')]);
+    // away for longer than she had left: her time has run out when she comes back, as after a reload
+    await openOnline(A);
+    await A.click('#on-leave');
+    if (await A.isVisible('#dlg-confirm')) await A.click('#dc-ok');
+    await A.clock.fastForward(130000);
+    await join(A, 'Ada', code);
+    check(L + ': back after her time ran out: Gil wins', await until(A, () => document.getElementById('st-msg').textContent === 'You ran out of time — Gil wins', null, 6000), await status(A));
+    await closeAll();
+  });
   await part('drafts only in drafted codes', async (L) => {
     // 6. a code made without the draft has no drafts; a drafted code starts with its draft
     const { A, code, pub, say } = await withGil({}, L, errs);
