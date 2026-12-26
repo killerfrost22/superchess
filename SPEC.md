@@ -480,6 +480,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     winning it (`desktop/steam/achievements.js`). A finished game that had one says so after its result ("Result 1–0 · with
     hints"); in the desktop version a win against the bot adds why no achievement comes ("Result 1–0 · with hints, so the
     win earns no achievement").
+- **How to play** beside the theme button (a question mark where space is tight) takes the player to the guide and
+  focuses its heading. The cards' **Back to board** buttons return to the current square without losing a selection.
 - Below the first screen: a finished "How the powers work" section — six cards, one per power, each with the piece sprite,
   cost pips, name and rule — then "Draft powers", the six draft powers' cards with a line on how the draft works, plus a
   short "Power meter", "Winning" and "Game modes" explainer (one item per mode; on wide screens it has a row of its own, its
