@@ -404,8 +404,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   "Switch to light theme", or in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar
   has a row of its own), buttons: How to play, New game, mode switcher, Flip, Undo (bot/local only, not in timed games),
   Resign. The mode button says **Play:** before the current game: "Play: Medium bot · Surge · Shuffle · Draft · Hill ·
-  3-check · Atomic · 5+3", "Play: Two players · 3+2" (options in that order, from the state's `opt`). Long names end
-  in an ellipsis where space is tight. The accessible name gives the full text followed by "Change game mode".
+  3-check · Atomic · 5+3", "Play: Two players · 3+2" (options in that order, from the state's `opt`; Draft for a drafted
+  game, §3 Power draft). Long names end in an ellipsis where space is tight. The accessible name gives the full text
+  followed by "Change game mode".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.
@@ -506,8 +507,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   short "Power meter", "Winning" and "Game modes" explainer (one item per mode; on wide screens it has a row of its own, its
   items in columns). Full width, as finished as the top. The meter explainer's capture sentence names the draft powers that
   capture (Step, Phase, Vault, Rampage) and those that take nothing (Sidestep, Blink).
-- Promotion: in-page picker (Q R B N sprites) anchored near the board. Canceling Charge dismisses its picker without spending
-  power or moving; no picker carries over to a new game.
+- Promotion: in-page picker (Q R B N sprites) on the board, next to the promotion square, which it follows while open as
+  the board turns or changes size; a size change (a window resized, a phone turned) keeps the focused choice. Canceling
+  Charge dismisses its picker without spending power or moving; no picker carries over to a new game.
+  A pawn turns into its new piece as it lands. Undo or another position cancels the change before it can replace a restored piece.
 - **Back** (the browser's button, Android's, or the swipe from the edge of an iPhone's screen) closes what lies over the
   board, as Esc does: a dialog, the promotion picker or the opening titles. With nothing over the board it leaves the page.
   As one of them comes up, the page adds one step to the tab's history (`pushState` with `{over: true}`), and takes it out
@@ -522,6 +525,8 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   2. **Two players, this device** — pass and play; option "Flip board each turn".
   3. **Online with a friend** — your name (saved), then Join a game (a friend's code), then Create a game (with the game
      options), which shows a 4-letter code to share. "Connecting…" and errors show under the button they answer.
+     Leaving the pane cancels a pending Create or Join, even if it is opened again before the answer arrives. The name
+     and game options take effect only when the new online game starts or the search for a code begins.
   4. **Tutorial** — "Learn the six powers." (see Tutorial below).
   5. **Puzzles** — "Find the win in 1, 2 or 3 moves." (see Puzzles below). It shares a row with Tutorial, so that the panes stay
      in view on a phone, where these two leave out their second lines.
@@ -551,21 +556,25 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   seconds"), except while it shows the other side's power.
 - **Power draft** (online, each player picks on their own screen and presses **Ready**: §4 Power draft): with the switch
   on, every new game opens the draft panel (a focus-trapped modal) before it starts: for each piece type a radio row of
-  its two powers (name, cost, rule; read as "Sidestep, costs 1, draft"), side by side or stacked on phones, with
-  "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
+  its two powers (name, cost as a number beside its diamonds, rule; read as "Sidestep, costs 1, draft"), side by side or
+  stacked on phones, with "Standard set" and "Random" buttons and the player's last picks preselected. Against the bot
   ("Choose your powers") the player picks and the bot drafts at random from a seed drawn per game (with Shuffle start the
   same seed places the back rank). On one device White picks ("White: choose your powers", "Then pass the device to Black,
   who picks next.", **Pass to Black**), then Black ("Both sides’ picks show once the game starts.", **Start game**). The
   second click of a double click on Pass to Black is ignored, so it can't start the game before Black picks.
   Cancel (or Esc) leaves the current game, mode and settings as they were; the dialog's choices apply only once the draft
-  ends; a reload during the draft keeps the previous game. In the game each panel says "Draft: Step, Vault" (or "Standard
-  powers"); on phones up to 440px wide and wide screens (≥ 960px) up to 1100px tall, where that line would push the board, a
+  ends; a reload during the draft keeps the previous game. A drafted game is one that began with a draft, also when both
+  sides kept the standard set, whose state has no `pw` (§2): the save marks it (`drafted`), and online the code's draft
+  does; a game that began without one (the draft switch off, the match that ends the tutorial) never reads as drafted.
+  In a drafted game each panel says "Draft: Step, Vault" (or "Standard powers"); on phones up to 440px wide and wide
+  screens (≥ 960px) up to 1100px tall, where that line would push the board, a
   selected piece's action or your own panel down, the idle Powers card says the other side's instead ("Black drafted Step
   and Vault.", "Medium bot kept the standard powers.").
   The Powers card and its list show the viewer's own set, and in a drafted game tapping an opponent's piece shows
   its power read-only ("Their power · Black knight on c6", "Only Black can use it.", no Use button; the square reads "c6,
-  black knight, its power shown"; tapping it again or Esc puts it away). Target squares say what a Vault jumps ("a3,
-  empty, Vault target, jumping over a2") and a Rampage's middle square ("…, Rampage target, by way of d4"), which the
+  black knight, its power shown"; tapping it again or Esc puts it away, and so does picking a piece of your own, by a tap,
+  a mouse press or a hint). Target squares say what a Vault jumps ("a3, empty, Vault target, jumping over a2") and a
+  Rampage's middle square ("…, Rampage target, by way of d4"), which the
   board also marks under the pointer or focus. Solve bends a Rampage's arrow at its middle square, like a Leap's, and its
   reasons name them ("jumps over a2 and takes the …", "takes the … by way of d4", "passes over pieces and takes the …").
 - **Puzzles** (MODES.md G), always with the standard powers and no other option. The pane shows "12 of 30 solved", then
@@ -588,10 +597,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     the game does.
   - The end: "Solved — checkmate" (or "Solved — Black has no legal action left") with "13 of 30 solved". A puzzle finished
     after Show solution reads "Done with the solution shown — …" and "Not ticked: retry it without the solution to tick
-    it"; it isn't ticked. Next puzzle goes to the next unsolved one.
-  - Fresh puzzle runs `makePuzzle` (8 s, win in 1 and win in 2 in turn) in a Worker of its own ("Looking for a win in 1 in
-    the bot’s games… this can take a few seconds."), adds the result to Your puzzles (the newest 20 are kept) and starts
-    it; when it gives up: "No puzzle turned up this time. Try again: each search plays new games."
+    it"; it isn't ticked. If an earlier solve without the solution ticked it, that tick stays and the line reads "Still
+    ticked: you solved it on your own before · 13 of 30 solved". Next puzzle goes to the next unsolved one.
+  - Fresh puzzle runs `makePuzzle` (8 s; a win in 2 when the newest of Your puzzles is a win in 1, else a win in 1, so they
+    come in turn) in a Worker of its own ("Looking for a win in 1 in the bot’s games… this can take a few seconds."), adds
+    the result to Your puzzles (the newest 20 are kept) and starts it; when it gives up: "No puzzle turned up this time.
+    Try again: each search plays new games."
   - Saves: `powerchess.v1` holds mode `'puzzle'` and `puzzle: { id, shown, done, data }` (`data`: the whole puzzle, only for
     a generated one); the moves left follow from the history, and a reload takes back a pending wrong move and plays a
     pending defence. The solved puzzles and generated ones are in localStorage `powerchess.puzzles` =
@@ -663,7 +674,9 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
     White moves first. Someone who was taken in on their first visit meets the Easy bot, anyone else the level they chose last.
   - Saves: `powerchess.v1` holds mode `'story'`, an empty history and `story: { i, kept, first, auto }` (the part, the save of the
     game to come back to, whether it started by itself, and Auto); a reload, or the next visit after closing the page halfway,
-    starts the part again. `settings.story` counts the parts seen (0 to 10). It earns no achievement in the desktop version.
+    starts the part again. `settings.story` counts the parts seen (0 to 10). When the player finishes parts out of order,
+    `settings.storyParts` lists their ids, so only those tiles are ticked and the pane offers the first unseen part.
+    A count on its own means the first that many parts, as in earlier saves. The tutorial earns no desktop achievement.
 - After that first visit the page opens on the board (the desktop version behind its opening titles, below), mid-use: a fresh game vs the Medium bot with you as White
   (or the saved game if there is one), ready to move.
 - Controls: 44px targets, visible focus, stable ids. A focused button that becomes disabled or hidden (Undo to the start,
@@ -697,9 +710,12 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
   moves keep their saved meters and history.
   The settings hold the game options: `surge`, `shuffle`, `draft`, `hill`, `check3`, `atomic` (booleans), `clock` (`'off'`, `'3+2'`, `'5+3'` or
   `'10+5'`) and `picks: { you, w, b }` (the last draft sets as 6-letter `A`/`B` strings: yours against the bot, and each
-  side's on one device), and `story`, the parts of the tutorial seen. A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
+  side's on one device), and `story`, the parts of the tutorial seen. A game against the bot or on one device that began
+  with a power draft saves `drafted: true` (§3 Power draft). A timed game also saves `clock: { w, b, at }`: each side's milliseconds left as of `at`, the
   moment the side to move's time began to run (its turn, or the end of a pause); on load the time since `at` comes off the
   side to move, so time passes while the page is closed and a clock already out ends the game on time when it opens.
+  An offline game saved during a pause adds `paused: true` to `clock`: on reload it starts counting again from the
+  time left at the pause. A reload updates the tab's own clock without replacing another tab's shared save.
   An online save also keeps its draft (`online.draft`, `pre`, `dr`, `oppDr`, `ready`, `oppReady`, §4 Power draft), and
   each seat in `powerchess.seats` its code's options (`o`) and `draft`.
 
@@ -1013,6 +1029,8 @@ ui.html: broker.hivemq.com and shiftr.io's public instance). Nothing connects un
   still take moves, say so instead of implying both players must wait for the live room.
 - The tab title reads "Your move · Super Chess" while it is this player's turn in an online game with a friend, and
   "Super Chess" otherwise.
+- On a relay page, before either player shares a name, the form asks for an optional nickname and explains that anyone
+  can see the nickname, code and moves through the public relays. A Claude room doesn't use those relays.
 - On a relay page the host's pane has **Copy link**, which copies the page's address with `?join=CODE`. A page opened with
   `?join=CODE` (and online play) opens the online pane with the code filled in, then drops `join` from the address; it
   does nothing if that tab already plays that game. If the tab has another online game, it leaves it first (asking "Leave

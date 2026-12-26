@@ -2,8 +2,8 @@
 
 What to do on the [Steamworks partner site](https://partner.steamgames.com/), in order, with the settings to enter. The
 builds and the upload are scripted; the partner site needs you. The Linux and Steam Deck settings come from Valve's
-documentation and from other Electron games on Steam. This build has not run on Windows, Linux or a Deck yet, and its
-Steam features have only been tested against a stand-in for Steam.
+documentation and from other Electron games on Steam. The unpacked game has run on Windows outside Steam. Linux and
+Steam Deck still need a first run, and Steam features have only been tested against a stand-in for Steam.
 
 ## 1. Create the app
 
@@ -145,6 +145,11 @@ default. The game reads Xbox controllers itself, and the template makes the othe
 Claim controller support on the store page once you have played and quit a game with a real controller.
 
 ## 7. Build and upload
+
+On Windows, install Playwright at the project root with `npm install`. In `desktop/`, run `npm ci`, then
+`npm run dist:win`, `npm run check-builds` and `npm test`. The last command
+plays both the development app and `dist/win-unpacked/Super Chess.exe` with separate test saves. This does not upload
+the game or test the Steam overlay.
 
 On a Mac, which can make all three builds:
 

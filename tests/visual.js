@@ -677,6 +677,42 @@ function reportContrast(label, rows) {
     await ctx.close();
   });
 
+  await step('Promotion picker follows its square as the board changes size', async () => {
+    const WIDE = { width: 1280, height: 800 }, PHONE = { width: 360, height: 740 };
+    for (const [from, to] of [[WIDE, PHONE], [PHONE, WIDE]]) {
+      const tag = from.width + '→' + to.width + ': ';
+      const { ctx, page } = await newPage(browser, { viewport: from, tag: 'promo-fit', seed: saveData('local', [PROMO]) });
+      await clickSq(page, 'h7'); await clickSq(page, 'h8'); // the edge file, where a stale place hangs off the board
+      await page.waitForSelector('#promo:not([hidden])');
+      await page.keyboard.press(TAB); await page.keyboard.press(TAB); // a keyboard player moves on to the bishop
+      check(tag + 'the bishop has the focus before the resize', await page.evaluate(() => document.activeElement.id === 'promo-B'));
+      await page.setViewportSize(to);
+      await page.waitForFunction((w) => innerWidth === w, to.width);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // a frame for the board's new size to be seen
+      const r = await page.evaluate(() => {
+        const b = document.getElementById('board').getBoundingClientRect(), t = document.getElementById('sq-h8').getBoundingClientRect();
+        const c = document.getElementById('promo-card').getBoundingClientRect();
+        const off = [...document.querySelectorAll('#promo-row button')].filter((x) => {
+          const q = x.getBoundingClientRect();
+          const inside = q.left >= b.left - 1 && q.right <= b.right + 1 && q.top >= b.top - 1 && q.bottom <= b.bottom + 1 && q.left >= 0 && q.right <= innerWidth;
+          return !inside || !x.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2));
+        }).map((x) => x.id);
+        return {
+          board: Math.round(b.width), off, focus: document.activeElement.id,
+          gap: Math.round(c.top >= t.bottom ? c.top - t.bottom : t.top - c.bottom), across: c.left < t.right && c.right > t.left
+        };
+      });
+      check(tag + 'every choice is on the board, on screen and under the pointer', r.off.length === 0, r);
+      check(tag + 'the picker still sits by h8: just below it, across its column', r.gap >= 0 && r.gap <= 12 && r.across, r);
+      check(tag + 'focus stays on the bishop', r.focus === 'promo-B', r);
+      await page.keyboard.press('Enter');
+      const played = await waitHist(page, 2, 3000);
+      const s = played ? await curState(page) : null;
+      check(tag + 'Enter promotes to the focused bishop on h8', !!s && s.b[sq('h8')] === 'B' && s.b[sq('h7')] === '.' && await page.isHidden('#promo'), s && s.b);
+      await ctx.close();
+    }
+  });
+
   await step('Mode dialog: focus trap, Esc, labels', async () => {
     const { ctx, page } = await newPage(browser, { viewport: { width: 390, height: 844 }, tag: 'dlg' });
     await page.focus('#btn-mode');
@@ -1479,6 +1515,24 @@ function reportContrast(label, rows) {
         const r2 = await page.evaluate(() => { const ol = document.getElementById('moves'), l = ol.lastElementChild.getBoundingClientRect(), o = ol.getBoundingClientRect(); return { shown: Math.round(Math.min(l.bottom, o.bottom) - Math.max(l.top, o.top)), rowH: Math.round(l.height) }; });
         check(lbl + ': log scrolls inside itself', r.scrolls, r);
         check(lbl + ': newest row visible inside the log', r2.shown >= 0.75 * r2.rowH, r2);
+      }
+      if (plies === 64) {
+        const scroll = (end) => page.locator('#moves').evaluate((ol, end) => new Promise((resolve) => {
+          ol.addEventListener('scroll', () => resolve(ol.scrollTop), { once: true });
+          ol.scrollTop = end ? ol.scrollHeight : Math.round(ol.scrollHeight / 4);
+        }), end);
+        const reading = await scroll(false);
+        await clickSq(page, 'e2'); await clickSq(page, 'e4');
+        const log = page.locator('#moves');
+        const at = await log.evaluate((ol) => ol.scrollTop);
+        check(lbl + ': a new move keeps the earlier row being read', at === reading && reading > 0 && (await log.locator('li').last().textContent()).includes('e4'), [reading, at]);
+        await clickSq(page, 'e7'); await clickSq(page, 'e5');
+        await scroll(true);
+        await clickSq(page, 'g1'); await clickSq(page, 'f3');
+        check(lbl + ': scrolling to the bottom follows the newest move again', await log.evaluate((ol) =>
+          ol.scrollHeight - ol.scrollTop - ol.clientHeight < 2 && ol.lastElementChild.textContent.includes('Nf3')));
+        await page.click('#btn-undo'); await clickSq(page, 'b1'); await clickSq(page, 'c3');
+        check(lbl + ': a different move after Undo replaces the original notation', (await log.locator('li').last().textContent()).includes('Nc3'));
       }
       await ctx.close();
     }

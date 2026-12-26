@@ -548,6 +548,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .dd-nm{font-weight:700;font-size:17px}
 .dd-kind{font-size:14px;color:var(--ink-2)}
 .dd-tx{font-size:14px;line-height:1.35;color:var(--ink-2)}
+.dd-top .pips{font-size:15px;font-weight:700;line-height:1;color:var(--ink)}
 .dd-opt input:checked+.dd-card{border-color:var(--crimson-ink);background:light-dark(#fbf0ee,#2b1319);box-shadow:inset 0 0 0 1px var(--crimson-ink)}
 .dd-opt input:checked+.dd-card::before{background:var(--crimson-ink);box-shadow:inset 0 0 0 2px var(--crimson-ink),inset 0 0 0 5px var(--card)}
 .dd-opt input:focus-visible+.dd-card{outline:3px solid var(--focus);outline-offset:2px}
@@ -624,7 +625,7 @@ fieldset.seg .sw-d{margin-top:6px}
 .sy-text{grid-area:say;align-self:end;width:min(100%,41rem);padding:2px 10px 6px;box-sizing:border-box;text-align:center;text-wrap:balance;font:500 18px/1.34 var(--sans);color:#fdf1e0;text-shadow:0 1px 2px #000,0 0 12px rgb(0 0 0 / .85)}
 /* the words come one after the other; a tap shows them all at once */
 .sy-text .w{animation:syWord .3s ease-out calc(var(--i) * 38ms + .1s) both}
-.sy-text.told .w{animation:none}
+.sy-text.told .w,.play.sy.hush .sy-text .w{animation:none}
 @keyframes syWord{from{opacity:0}}
 .play.sy.hush :is(.sy-text,.st-text),.play.sy.card :is(.sy-top h2,.panel,.sy-bar){visibility:hidden}
 .play.sy .status{display:contents}
@@ -635,7 +636,7 @@ fieldset.seg .sw-d{margin-top:6px}
 #sy-next{flex:1}
 .play.sy #sy-auto[aria-pressed=true]{background:#ecd394;border-color:#ecd394;color:#2a0b10;font-weight:700}
 /* the Powers card is there only for the player's own power, over the words; Use has the next step's brass ring as the squares do */
-.play.sy .powers{grid-area:say;width:min(100%,30rem);margin:0;display:none}
+.play.sy .powers{grid-area:say;justify-self:center;width:min(100%,30rem);margin:0;display:none}
 .play.sy.pick:not(.plain) .powers{display:block;padding-top:12px}
 .play.sy #pp-rule{display:none} /* the rules are away with the rest of the page */
 @media (min-aspect-ratio:1/2){.play.sy .pp-text{display:none}} /* only a tall phone has room for what the power does; the lesson after it says so too */
@@ -1073,7 +1074,7 @@ fieldset.seg .sw-d{margin-top:6px}
         <h2 id="sy-title"><span class="sy-k" id="sy-k"></span><span id="sy-name"></span></h2>
         <button class="btn" id="sy-skip" type="button" title="Skip the tutorial">Skip</button>
       </div>
-      <div class="sy-text" id="sy-text"><p id="sy-say" aria-live="polite"></p></div>
+      <div class="sy-text" id="sy-text"><p id="sy-say" aria-live="polite" aria-atomic="true"></p></div>
       <div class="sy-end it-title on" id="sy-end" hidden>
         <div class="it-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#i-crest"/></svg></div>
         <h2 class="it-game" id="se-name"></h2>
@@ -1231,7 +1232,7 @@ fieldset.seg .sw-d{margin-top:6px}
             <li><b>King of the hill:</b> a king that reaches a centre square (d4, e4, d5 or e5, framed in brass on the board) wins at once. It must get there by a legal action, a step or a Blink, so never into check. A lone king can still win this way, so there is no draw for want of material, and running out of time loses even against a lone king.</li>
             <li><b>Three-check:</b> give check three times to win. Any action that leaves the other king in check counts, a power's too, and the crosses in each panel show the checks that side has given. Checkmate and stalemate still win, and only bare kings are a draw for want of material: a lone bishop or knight can still give checks.</li>
             <li><b>Atomic:</b> a capture by a normal move explodes. The captured piece, the piece that took it and every piece but a pawn on the eight squares around are blown off the board, kings too. Blow up the other king to win; never your own, and a king never captures. Powers capture as usual, without a blast. While the two kings stand side by side, neither is in check. Point at a capture, or on a touchscreen press and hold it, to see what its blast would take.</li>
-            <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose, unless your opponent has only its king: then it is a draw. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
+            <li><b>Clocks:</b> 3+2, 5+3 or 10+5 means minutes for each side plus seconds added after every action. Only the side to move's clock runs, the bot's thinking included. Run out of time and you lose. Against a lone king it is a draw, except in King of the hill, where a lone king can still win. A timed game has no Undo, and the clock stops while a dialog is open, except online.</li>
             <li><b>Puzzles:</b> a mode of its own in the menu, always with the standard powers. Win in 1, 2 or 3 moves, with a power somewhere in each solution: only a winning move counts, a wrong one is taken back, and the other side defends as well as it can. Hint names the piece to use, Show solution sets the move up, and Fresh puzzle finds a new one in the bot's own games.</li>
           </ul>
         </article>
@@ -1317,13 +1318,14 @@ fieldset.seg .sw-d{margin-top:6px}
     </div>
     <div class="pane" id="pane-local" hidden>
       <label class="check"><input type="checkbox" id="opt-flip"><span>Flip board each turn</span></label>
-      <p class="note">Hand the device over after each turn. Undo takes back one action.</p>
+      <p class="note">Hand the device over after each turn. Undo takes back one action when the clock is off.</p>
       <div class="dlg-actions"><button class="btn primary" id="start-local" type="button">Start game</button></div>
     </div>
     <div class="pane" id="pane-online" hidden>
       <p class="note warn" id="on-unavail" hidden>Online play works on the published page.</p>
       <div id="on-form" class="pane" style="border:0;padding:0">
         <label class="field"><span>Your name</span><input id="opt-name" type="text" maxlength="24" autocomplete="nickname" placeholder="For example, Ada"></label>
+        <p class="note" id="on-privacy" hidden>Anyone can see your nickname, game code and moves on the public relays. You can leave the nickname blank.</p>
         <div class="on-grid">
           <div class="on-box">
             <h3>Join a game</h3>
@@ -1442,6 +1444,7 @@ const PIECES = 'PNBRQK';
 // the power of a piece type for a side in this game (a drafted set, or the standard one)
 const powerOf = (s, side, P) => E.powersOf(s, side)[P];
 const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const colorsMq = window.matchMedia ? window.matchMedia('(forced-colors: active)') : null;
 const motion = () => !(mq && mq.matches);
 /* where there is likely no keyboard, the page names no key: a touchscreen, or the desktop version (on a Steam Deck the player
    holds a controller) */
@@ -1487,8 +1490,9 @@ const D = {};
 
 /* ================= state ================= */
 /* hinted: a hint has shown its answer in this game (askHint); its result says so, and the desktop version gives it no
-   achievement for a win. clock: the clocks of a timed game (see makeClock), else null */
-let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false, clock: null };
+   achievement for a win. clock: the clocks of a timed game (see makeClock), else null. drafted: the game against the bot or on
+   one device began with a power draft, also one where both sides kept the standard set, which leaves no opt.pw (draftedGame) */
+let G = { mode: 'bot', settings: Object.assign({}, DEFAULTS), history: [], hinted: false, clock: null, drafted: false };
 let S = [];
 let ON = freshOnline();
 /* tip: the hint about the position on the board (askHint): the engine's action `a` once found, whether it is `solved` (shown
@@ -1498,9 +1502,9 @@ const bgCells = [];
 const hitCells = [];
 const moveMap = new Map();
 const pieceEls = new Map();
-const notes = new Map();
+const notes = new WeakMap();
 let stCache = { key: '', val: null };
-let logKey = '';
+let logPosition = null;
 /* online transports (SPEC §4 + ONLINE-FIX.md): the live room (presence) and the saved game doc (db). Each is asked for once
    per page load: 'idle' -> 'connecting' -> 'ready' | 'unavailable' (claude.use resolved null, rejected or threw). The live
    room is asked for again when its stream fails for a passing reason (see watchPeers). */
@@ -1533,7 +1537,7 @@ let docSub = null;    // the one live subscription to games/<CODE>
 let docInfo = freshDocInfo();
 let docSaved = '';    // code whose doc this page has written successfully
 let waitAct = null;   // Create/Join pressed while both transports were still connecting
-let busyMsg = '';
+let setup = null;     // one Create or Join in progress; leaving the pane invalidates it, even if the player comes right back
 let tickTimer = 0;
 let connTimer = 0;
 let discSince = 0;
@@ -1587,11 +1591,16 @@ function legalActions() {
    unless the save has them (`clock`). A flash belongs to the old game too: a new one starts from the same position, where
    the flash would show again (see renderStatus). */
 function setHistory(states, hinted, clock) {
+  // The controller's menu and an invite link can replace the tutorial without going through Skip.
+  if (TL && G.mode !== 'story') storyStop();
   closePromo(true); // a pending choice belongs to the previous game, never a new one or a rematch
   clearTimeout(ui.pzTimer); ui.pzWrong = false; // so does a puzzle's or the tutorial's wrong action waiting to be taken back
   S = states;
+  logAtEnd = true;
+  logPosition = null;
   G.history = S.map((s) => E.encode(s));
   G.hinted = !!hinted;
+  G.drafted = false; // startGame and restore mark offline games that began with a draft
   G.clock = makeClock(clock);
   ui.note = '';
   ui.flash = '';
@@ -1639,14 +1648,15 @@ function safeDecode(str) {
 function snapshotData() {
   const c = G.clock;
   const d = {
-    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted,
+    v: 2, mode: G.mode, settings: Object.assign({}, G.settings), history: G.history.slice(-500), hinted: G.hinted, drafted: G.drafted,
     clock: c ? Object.assign({ w: Math.round(c.w), b: Math.round(c.b), at: c.at }, c.was ? { was: c.was } : {}) : null,
     online: G.mode === 'online' ? { code: ON.code, role: ON.role, side: ON.side, g: ON.g, s: ON.s, oppName: ON.oppName, oppSeen: ON.oppSeen,
       key: ON.key, priv: ON.priv, opp: ON.opp, draft: ON.draft, draftKnown: ON.draftKnown, pre: ON.pre, dr: ON.dr, oppDr: ON.oppDr,
       ready: ON.ready, oppReady: ON.oppReady, play: ON.play, ringO: ON.ringO, myLast: ON.myLast } : null
   };
-  // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
+  if (c && !c.run && G.mode !== 'online' && !st().over) d.clock.paused = true;
   if (inStory()) Object.assign(d, { history: [], story: { i: TL.i, kept: TL.kept, first: TL.first, auto: TL.auto } }); // the part, and the game to come back to
+  // a puzzle: which one, and whether its solution was shown or its end counted (a generated puzzle travels whole)
   if (G.mode === 'puzzle' && PZ) d.puzzle = { id: PZ.p.id, shown: PZ.shown, done: PZ.done, data: PZ.p.id.startsWith('u-') ? PZ.p : null };
   return d;
 }
@@ -1680,7 +1690,10 @@ function cleanSettings(x) {
   o.hill = x.hill === true;
   o.check3 = x.check3 === true;
   o.atomic = x.atomic === true;
-  o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
+  if (Array.isArray(x.storyParts)) {
+    o.storyParts = STORY.filter((p) => x.storyParts.includes(p.id)).map((p) => p.id);
+    o.story = o.storyParts.length;
+  } else o.story = isInt(x.story) ? Math.max(0, Math.min(STORY.length, x.story)) : 0;
   const pk = x.picks && typeof x.picks === 'object' ? x.picks : {}, ok = (v) => typeof v === 'string' && /^[AB]{6}$/.test(v);
   o.picks = { you: ok(pk.you) ? pk.you : STD_PICKS, w: ok(pk.w) ? pk.w : STD_PICKS, b: ok(pk.b) ? pk.b : STD_PICKS };
   return o;
@@ -1719,7 +1732,7 @@ function restore(d) {
           // who the opponent is survives a reload (a seated guest has always seen its host; an older save without the flag:
           // two actions in, both sides have played)
           ON.oppName = cleanName(o.oppName);
-          ON.oppSeen = o.oppSeen === true || (ON.role === 'guest' && !!ON.side) || ON.g > 1 || ON.s >= 2;
+          ON.oppSeen = (ON.role === 'guest' && !!ON.side) || (typeof o.oppSeen === 'boolean' ? o.oppSeen : ON.g > 1 || ON.s >= 2);
           // the seat's keys (a seat saved by an older page has none: it gets new ones, see ensureSeatKey)
           ON.priv = isKey(o.key) ? cleanJwk(o.priv) : null;
           ON.key = ON.priv ? o.key : '';
@@ -1744,7 +1757,8 @@ function restore(d) {
         }
       } else {
         G.mode = mode;
-        setHistory(states, d.hinted === true, d.clock); // older saves have no mark: no hint
+        setHistory(states, d.hinted === true, d.clock);
+        G.drafted = d.drafted === true;
         return;
       }
     }
@@ -2017,7 +2031,8 @@ function syncPieces(s, a) {
     if (!e) { const n = makePiece(want); D.pieces.appendChild(n); pieceEls.set(sq, n); created.push(n); continue; }
     if (e._p !== want) {
       e._p = want;
-      if (anim && movers.has(e)) setTimeout(() => setArt(e, want), 170);
+      // a promoting pawn takes its new piece's art as it lands, unless its square changed again first (Undo, a new position)
+      if (anim && movers.has(e)) setTimeout(() => { if (e._p === want) setArt(e, want); }, 170);
       else if (anim && a.t === 'convert' && sq === a.target && e._sq === sq && e._o === ui.orient) crossFade(e, sq, want);
       else setArt(e, want);
     }
@@ -2692,15 +2707,18 @@ function fillPanel(R, P, side, s) {
   capsHtml(R.caps, side, s);
   fillPicks(R.picks, side, s);
 }
+/* a drafted game (MODES.md D): opt.pw holds only the draft powers a side took, so a draft where both sides kept the standard
+   set leaves the state as a standard game's; the game's own mark says so then: G.drafted against the bot and on one device,
+   and online the code's draft mark once its draft has made the game (the header says Draft from the draft on) */
+const draftedGame = (s) => !!(s.opt && s.opt.pw) || (G.mode === 'online' ? ON.draft && !ON.pre : G.drafted);
 /* the draft powers a side took in a drafted game (opt.pw), by name */
 const draftNames = (s, side) => PIECES.split('').map((P) => powerOf(s, side, P)).filter((p) => p.std === false).map((p) => p.name);
 const andList = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 /* a drafted game: the draft powers each side took, in its panel ("Draft: Step, Vault"), for everyone to see (where the panels
    have no room for the line, on phones and most desktop windows, the Powers card says the other side's instead: renderCard) */
 function fillPicks(el, side, s) {
-  const pw = s.opt && s.opt.pw;
-  el.hidden = !pw;
-  if (!pw) return;
+  el.hidden = !draftedGame(s);
+  if (el.hidden) return;
   const mine = draftNames(s, side);
   setText(el, mine.length ? 'Draft: ' + mine.join(', ') : 'Standard powers');
 }
@@ -2997,7 +3015,7 @@ function renderCard() {
       li.querySelector('use').setAttribute('href', sprite(me, POWT[power].piece));
     }
     // a drafted game: the other side's draft powers, where the panels have no room to show them (CSS)
-    const foe = other(me), theirs = s.opt && s.opt.pw ? draftNames(s, foe) : null;
+    const foe = other(me), theirs = draftedGame(s) ? draftNames(s, foe) : null;
     D.pcDrafts.hidden = !theirs;
     if (theirs) setText(D.pcDrafts, sideName(foe) + (theirs.length ? ' drafted ' + andList(theirs) : ' kept the standard powers') + '.');
     return;
@@ -3045,7 +3063,7 @@ function peekSq() {
   const k = ui.peek;
   if (!k || k.key !== curKey() || !canAct()) return -1;
   const s = cur(), q = s.b[k.sq];
-  return s.opt && s.opt.pw && q && q !== '.' && colorOf(q) !== s.turn ? k.sq : -1;
+  return draftedGame(s) && q && q !== '.' && colorOf(q) !== s.turn ? k.sq : -1;
 }
 function fillPeek(s, sq) {
   const q = s.b[sq], side = colorOf(q), P = U(q), pow = powerOf(s, side, P);
@@ -3084,16 +3102,15 @@ function legacyText(a) {
   const L = a && LEGACY_POWER[a.t];
   return L && isSq(a.from) && isSq(a.target) ? L[0] + ' ' + L[1] + E.name(a.from) + L[2] + E.name(a.target) : '?';
 }
-/* notation of the action that produced S[i] (cached per pair of encoded states) */
+/* Each immutable position in the history belongs to one move. Undo and a new game release its cached notation too. */
 function moveText(i) {
   const b4 = S[i - 1], s = S[i];
   if (!b4 || !s || !s.last) return '';
-  const k = G.history[i - 1] + '>' + G.history[i];
-  let txt = notes.get(k);
+  let txt = notes.get(s);
   if (txt === undefined) {
     try { txt = String(E.notation(b4, s.last)); } catch (x) { txt = ''; }
     if (!txt || txt === 'undefined') txt = legacyText(s.last);
-    notes.set(k, txt);
+    notes.set(s, txt);
   }
   return txt;
 }
@@ -3108,8 +3125,9 @@ function oppMoveText(oppSide) {
 let logAtEnd = true, logTop = 0;
 function fitLog() {
   const ol = D.moves;
-  if (ol.scrollHeight > ol.clientHeight) ol.tabIndex = 0; else ol.removeAttribute('tabindex');
-  if (logAtEnd) ol.scrollTop = ol.scrollHeight;
+  if (ol.scrollHeight > ol.clientHeight) ol.tabIndex = 0;
+  else { ol.removeAttribute('tabindex'); logAtEnd = true; }
+  ol.scrollTop = logAtEnd ? ol.scrollHeight : logTop;
   logTop = ol.scrollTop;
 }
 /* only a scroll upwards leaves the end: a list that has just shrunk is short of it too, until fitLog follows */
@@ -3119,9 +3137,8 @@ function logScrolled() {
   logTop = ol.scrollTop;
 }
 function renderLog() {
-  const key = G.history.length + '|' + curKey();
-  if (key === logKey) return;
-  logKey = key;
+  if (cur() === logPosition) return;
+  logPosition = cur();
   const rows = [];
   for (let i = 1; i < S.length; i++) {
     const b4 = S[i - 1], s = S[i];
@@ -3159,26 +3176,23 @@ function renderLog() {
   D.logEmpty.textContent = G.mode === 'online' && S[0] && S[0].ply > 0 ? 'Earlier moves aren\'t shown here.'
     : S[0] && S[0].ply === 0 && S[0].turn === 'w' ? 'No moves yet. White starts.' : 'No moves yet.';
   D.logMeta.textContent = rows.length ? 'Move ' + (t.over ? rows[rows.length - 1].n : Math.floor(cur().ply / 2) + 1) : '';
-  logAtEnd = true;
   fitLog();
 }
-/* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H) */
-function optSummary(opt) {
-  if (!opt) return '';
-  const c = opt.clock;
-  return (opt.surge ? ' · Surge' : '') + (opt.shuffle ? ' · Shuffle' : '') + (opt.pw ? ' · Draft' : '') + (opt.hill ? ' · Hill' : '') +
-    (opt.check3 ? ' · 3-check' : '') + (opt.atomic ? ' · Atomic' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
+/* the current game's options in short: "Surge · Shuffle · 5+3" (MODES.md H); draft: the game is drafted (draftedGame) */
+function optSummary(opt, draft) {
+  const o = opt || {}, c = o.clock;
+  return (o.surge ? ' · Surge' : '') + (o.shuffle ? ' · Shuffle' : '') + (draft ? ' · Draft' : '') + (o.hill ? ' · Hill' : '') +
+    (o.check3 ? ' · 3-check' : '') + (o.atomic ? ' · Atomic' : '') + (c ? ' · ' + (c.base / 60) + '+' + c.inc : '');
 }
 function renderHeader() {
-  const t = st();
-  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-cpu'); }
-  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(cur().opt); D.modeIc.setAttribute('href', '#i-people'); }
+  const t = st(), s = cur();
+  if (G.mode === 'bot') { D.modeLabel.textContent = DIFF[G.settings.diff] + ' bot' + optSummary(s.opt, draftedGame(s)); D.modeIc.setAttribute('href', '#i-cpu'); }
+  else if (G.mode === 'local') { D.modeLabel.textContent = 'Two players' + optSummary(s.opt, draftedGame(s)); D.modeIc.setAttribute('href', '#i-people'); }
   else if (G.mode === 'puzzle' && PZ) { D.modeLabel.textContent = pzName(PZ.p); D.modeIc.setAttribute('href', '#i-puzzle'); }
   else if (inStory()) { D.modeLabel.textContent = 'Tutorial · ' + (TL.i + 1) + ' of ' + STORY.length; D.modeIc.setAttribute('href', '#i-book'); }
   else {
     // a drafted code says so from its first draft on, also when both players keep the standard powers
-    const o = cur().opt, opt = ON.draft && !(o && o.pw) ? Object.assign({}, o, { pw: {} }) : o;
-    D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(opt) : 'Online';
+    D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(s.opt, ON.draft || draftedGame(s)) : 'Online';
     D.modeIc.setAttribute('href', '#i-globe');
   }
   D.btnMode.setAttribute('aria-label', 'Play: ' + D.modeLabel.textContent + '. Change game mode');
@@ -3198,6 +3212,7 @@ function render(o) {
   o = o || {};
   const had = document.activeElement;
   if (!o.keepOrient) ui.orient = wantOrient();
+  if (ui.sel >= 0) ui.peek = null; // a piece picked any way (a mouse press, a hint) puts away the other side's power for good
   syncClock();
   renderBoard(o);
   renderPanels();
@@ -3288,7 +3303,7 @@ function onSquare(sq) {
   }
   ui.sel = own && sq !== ui.sel ? sq : -1;
   // in a drafted game, the other side's piece shows its power (read-only); tapping it again puts it away
-  ui.peek = !own && p !== '.' && s.opt && s.opt.pw && peekSq() !== sq ? { sq, key: curKey() } : null;
+  ui.peek = !own && p !== '.' && draftedGame(s) && peekSq() !== sq ? { sq, key: curKey() } : null;
   render({ keepOrient: true });
 }
 function startTargeting() {
@@ -3340,13 +3355,16 @@ function openPromo(acts) {
   D.promo.hidden = false;
   clockPause();
   placePromo();
+  promoFit.observe(D.board);
   // Solve's promotion: its piece is the one to pick
   const pick = tipSet() && ui.tip.a.to === acts[0].to && ui.tip.a.promo;
   const first = D.promoRow.querySelector(pick ? '#promo-' + pick : 'button');
   if (first) first.focus();
   syncBack();
 }
-/* the open picker sits by its square, wherever the board's orientation puts that square */
+/* the open picker sits by its square, wherever the board's orientation puts that square, and follows it as the board changes
+   size (a window resized, a phone turned); watched only while it is open */
+const promoFit = new ResizeObserver(() => { if (ui.promo) placePromo(); });
 function placePromo() {
   const bw = D.board.clientWidth, sqw = bw / 8;
   const d = sqToDisp(ui.promo[0].to);
@@ -3360,6 +3378,7 @@ function placePromo() {
 function closePromo(silent) {
   if (!ui.promo) return;
   ui.promo = null;
+  promoFit.disconnect();
   D.promo.hidden = true;
   D.promoRow.replaceChildren();
   clockPause();
@@ -3406,12 +3425,11 @@ function gameOpts(fromSettings) {
   if (CLOCKS[set.clock]) o.clock = Object.assign({}, CLOCKS[set.clock]);
   return o;
 }
-/* New game and Play again (and the mode dialog's settings): with the power draft on, the draft panel comes first and the
-   current game stays as it is until the draft is done */
-function newGame(fromSettings) {
+/* New game and Play again repeat the current game's options, not the dialog's last draft switch. */
+function newGame() {
   if (G.mode === 'online') { cancelBot(); rematch(); return; }
-  const o = gameOpts(fromSettings === true);
-  if (G.settings.draft) openDraft(G.mode, G.settings.picks, (picks) => startGame(o, picks));
+  const o = gameOpts();
+  if (draftedGame(cur())) openDraft(G.mode, G.settings.picks, (picks) => startGame(o, picks));
   else startGame(o, null);
 }
 /* o: the options; picks: the draft's ({you} against the bot, {w, b} on one device), or null */
@@ -3423,6 +3441,7 @@ function startGame(o, picks) {
     o = Object.assign({}, o, draftOpts(picks));
   }
   setHistory([E.newGame(o)]);
+  G.drafted = !!picks;
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   save();
   render({});
@@ -3467,6 +3486,7 @@ function buildDraft() {
       const nm = document.createElement('span'); nm.className = 'dd-nm'; nm.textContent = p.name;
       const kind = document.createElement('span'); kind.className = 'dd-kind'; kind.textContent = k === 'A' ? 'Standard' : 'Draft';
       const pips = document.createElement('span'); pips.className = 'pips'; setPips(pips, p.cost);
+      pips.prepend(String(p.cost)); // the number reads where the diamonds don't: forced colours, Revive's ten
       pips.setAttribute('aria-hidden', 'true');
       top.append(nm, kind, pips);
       const tx = document.createElement('span'); tx.className = 'dd-tx'; tx.id = 'dr-' + p.t + '-tx'; tx.textContent = p.text;
@@ -3590,7 +3610,8 @@ function makeClock(saved) {
   const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 864e5;
   if (saved && typeof saved === 'object' && ok(saved.w) && ok(saved.b) && typeof saved.at === 'number' && Number.isFinite(saved.at) && saved.at > 0) {
     const was = saved.was && typeof saved.was === 'object' && ok(saved.was.w) && ok(saved.was.b) ? { w: saved.was.w, b: saved.was.b } : null;
-    return Object.assign({ w: saved.w, b: saved.b, at: Math.min(saved.at, now), run: !st().over }, was ? { was } : {});
+    const run = !st().over && (G.mode === 'online' || saved.paused !== true);
+    return Object.assign({ w: saved.w, b: saved.b, at: Math.min(saved.at, now), run }, was ? { was } : {});
   }
   return { w: c.base * 1000, b: c.base * 1000, at: now, run: false };
 }
@@ -3600,7 +3621,7 @@ function clockLeft(side) {
   return c.run && side === cur().turn ? Math.max(0, c[side] - (Date.now() - c.at)) : c[side];
 }
 /* start or stop the side to move's clock as the page changes (a dialog opens or closes, the game ends) */
-function syncClock() {
+function syncClock(persist = true) {
   const c = G.clock;
   if (!c) return;
   const want = !st().over && (G.mode === 'online' ? !!ON.side && ON.oppSeen && cur().ply > 0 : !openDlg && !ui.promo && !intro.on);
@@ -3610,7 +3631,8 @@ function syncClock() {
   if (c.run && G.mode !== 'online') c[t] = Math.max(0, c[t] - (now - c.at));
   c.at = now;
   c.run = want;
-  save();
+  if (persist) save();
+  return true;
 }
 /* the side that just acted: its time is spent up to now, then it gets the increment, and the other side's time runs */
 function clockAfter(mover, inc) {
@@ -3653,7 +3675,7 @@ function renderClocks() {
   if (!c) return;
   const s = cur(), over = st().over;
   for (const [R, P] of [[PB, D.panelBottom], [PT, D.panelTop]]) {
-    const side = P.dataset.side, ms = clockLeft(side), running = !over && side === s.turn && (c.run || G.mode !== 'online');
+    const side = P.dataset.side, ms = clockLeft(side), running = !over && side === s.turn && c.run;
     setText(R.clockTime, clockText(ms));
     setText(R.clockSay, CNAME[side] + '’s clock: ' + clockWords(ms) + (running ? ', running' : ''));
     R.clock.classList.toggle('run', running);
@@ -3728,7 +3750,8 @@ function getWorker(m) {
       ' o === "puzzle" ? E.makePuzzle(d.opts) : E.bestAction(E.decode(d.st), d.opts); } catch (x) { err = String((x && x.message) || x); }' +
       ' self.postMessage({ id: d.id, a: a, info: !d.op && a ? E.searchInfo() : null, err: err }); };';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-    const w = new Worker(url);
+    let w;
+    try { w = new Worker(url); } finally { URL.revokeObjectURL(url); }
     w.onmessage = (e) => { const d = e.data || {}; const cb = m.pending.get(d.id); if (cb) { m.pending.delete(d.id); cb(d); } };
     w.onerror = (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();
@@ -4266,8 +4289,10 @@ function puzzleInfo(out, s, t) {
   if (t.over) {
     out.icon = me;
     out.msg = (PZ.shown ? 'Done with the solution shown — ' : 'Solved — ') + (t.reason === 'checkmate' ? 'checkmate' : CNAME[them] + ' has no legal action left');
-    const store = pzStore(), solved = PUZZLES.filter((q) => store.solved.includes(q.id)).length;
-    out.sub = (PZ.shown ? 'Not ticked: retry it without the solution to tick it · ' : p.id.startsWith('u-') ? '' : solved + ' of ' + PUZZLES.length + ' solved · ') + p.title;
+    // after Show solution the tick is the one an earlier solve without it earned, if any: kept, and said so
+    const store = pzStore(), count = p.id.startsWith('u-') ? '' : PUZZLES.filter((q) => store.solved.includes(q.id)).length + ' of ' + PUZZLES.length + ' solved · ';
+    out.sub = (!PZ.shown ? count : store.solved.includes(p.id) ? 'Still ticked: you solved it on your own before · ' + count
+      : 'Not ticked: retry it without the solution to tick it · ') + p.title;
     return;
   }
   if (s.turn !== me) { out.msg = CNAME[them] + ' is replying…'; out.sub = p.title; return; }
@@ -4330,10 +4355,12 @@ function renderPuzzlePane() {
   setText(PD.pzGen, pzGen.msg);
   if (had && had.startsWith('pz-t-') && $(had)) $(had).focus();
 }
-/* Fresh puzzle: a new win in 1 or 2 (in turn) from the bot's own games, kept under "Your puzzles", then started */
+/* Fresh puzzle: a new win in 1 or 2 from the bot's own games, kept under "Your puzzles", then started. They come in turn:
+   a win in 2 after a win in 1 (the newest of Your puzzles, the last one kept), else a win in 1 */
 function pzFresh() {
   if (pzGen.busy) return;
-  const n = (pzStore().mine.length % 2) + 1, seed = Math.floor(Math.random() * 4294967296);
+  const mine = pzStore().mine, last = mine[mine.length - 1];
+  const n = last && last.n === 1 ? 2 : 1, seed = Math.floor(Math.random() * 4294967296);
   pzGen = { busy: true, msg: 'Looking for a win in ' + n + ' in the bot’s games… this can take a few seconds.' };
   renderPuzzlePane();
   askWorker(genMind, { op: 'puzzle', opts: { seed, timeMs: 8000, n } }, () => E.makePuzzle({ seed, timeMs: 8000, n }), 16000).then((r) => {
@@ -4463,6 +4490,18 @@ const SD = {};
 const inStory = () => G.mode === 'story' && !!TL;
 const storyPart = () => STORY[TL.i];
 const storyBeat = () => storyPart().beats[TL.at];
+/* A count is enough for a story played in order. Only a jump past an unseen part needs the individual ids. */
+const storySeen = (i) => G.settings.storyParts ? G.settings.storyParts.includes(STORY[i].id) : i < G.settings.story;
+const storyResume = () => STORY.findIndex((_, i) => !storySeen(i));
+function storyMark() {
+  if (storySeen(TL.i)) return;
+  const s = G.settings;
+  if (s.storyParts || TL.i !== s.story) {
+    const parts = s.storyParts || STORY.slice(0, s.story).map((p) => p.id);
+    s.storyParts = parts.concat(storyPart().id);
+  }
+  s.story++;
+}
 const storyShows = () => inStory() && TL.show;
 /* the player's own action is waited for */
 const storyYours = () => inStory() && !!storyBeat().want && !TL.show && !ui.pzWrong;
@@ -4504,9 +4543,13 @@ function saveGoing(k) {
    the tutorial would start at every visit, so it doesn't. (intro=off, the desktop version's --no-intro, opens on the
    board.) */
 function storyDue() {
-  const q = new URLSearchParams(location.search), L = window.localStorage, mark = L.getItem(STORY_KEY), old = readSaved('localStorage');
+  const q = new URLSearchParams(location.search);
   if (q.get('intro') === 'off' || q.has('join')) return false;
-  if (mark === 'next') return !(old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)));
+  const L = window.localStorage, mark = L.getItem(STORY_KEY);
+  if (mark === 'next') {
+    const old = readSaved('localStorage');
+    return !(old && (old.mode === 'story' || cleanSettings(old.settings).story > 0 || saveGoing(old)));
+  }
   return mark === null && L.getItem(KEY) === null;
 }
 function storyFirst() {
@@ -4546,9 +4589,10 @@ function storyStart(i, kept, first) {
   storyTurn();
 }
 const storyRetry = () => { storyStart(TL.i, TL.kept, TL.first); storyAim(); };
-function storyStop() {
-  if (TL) { clearTimeout(TL.timer); TL.timer = 0; }
-  filmDrop();
+function storyStop(fade) {
+  if (TL) clearTimeout(TL.timer);
+  TL = null;
+  filmDrop(fade);
 }
 /* a beat begins: the board's Tab stop is the piece it is about, else the player's king; an action the page makes stands on the
    board, ready, where there is no motion to show it by */
@@ -4558,7 +4602,7 @@ function storyEnter() {
   ui.focus = w ? E.sq(w.from) : cur().b.indexOf('k');
   Object.assign(TL, { show: !!w && !!b.show, pose: 0, asked: false });
   if (TL.show && !filmable()) storyPose(2);
-  if (b.title) G.settings.story = STORY.length;
+  if (b.title) storyMark();
 }
 /* the page's own hand on the board: the piece picked (1), then its power aimed (2) */
 function storyPose(n) {
@@ -4597,8 +4641,8 @@ function storyTurn() {
     }, ms);
   };
   if (ui.pzWrong) wait(1100, storyDo);
-  else if (b.play && !b.say) wait(motion() ? 1000 : 500, storyDo);
-  else if (TL.asked) wait(TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300, storyDo);
+  else if (b.play && !b.say) wait(filmable() ? 1000 : 500, storyDo);
+  else if (TL.asked) { if (filmable()) wait(TL.pose === 1 && b.want.t !== 'move' ? 1000 : 1300, storyDo); }
   else if (TL.auto && !b.title && !storyYours()) wait(readMs(b), storyGo);
 }
 function storyDo() {
@@ -4626,9 +4670,9 @@ function storyGo() {
   storyStop1();
   if (storyYours()) {
     Object.assign(TL, { show: true, asked: true, nudge: '' });
-    storyPose(motion() ? 1 : 2);
+    storyPose(filmable() ? 1 : 2);
     render({ keepOrient: true });
-    if (motion()) storyTurn();
+    storyTurn();
   } else if (b.play || TL.show) {
     if (TL.pose) storyPose(2); // a second press: at once
     storyDo();
@@ -4654,7 +4698,7 @@ function storyNext() {
     return;
   }
   const i = TL.i + 1;
-  G.settings.story = Math.max(G.settings.story, i);
+  storyMark();
   if (i < STORY.length) { storyStart(i, TL.kept, TL.first); storyAim(); }
   else storyEnd();
 }
@@ -4662,22 +4706,23 @@ function storyNext() {
 function storyEnd() { if (keptGoing()) storyLeave(); else storyMatch(); }
 /* the focus follows whose turn it is: to the piece where the player acts, else it stays on the button (`all`: goes there) */
 function storyAim(all) {
-  const at = document.activeElement, on = at === SD.syNext || at === document.body;
-  if (!inStory()) return;
+  if (!inStory() || openDlg || intro.on) return;
+  const at = document.activeElement;
   if (storyBeat().title) {
-    if (!film.busy) setTimeout(() => { if (inStory() && !SD.syEnd.hidden) SD.syPlay.focus({ preventScroll: true }); }, motion() ? 1200 : 0);
+    if (!film.busy && !TL.timer) TL.timer = setTimeout(() => {
+      TL.timer = 0;
+      if (!openDlg && !intro.on) SD.syPlay.focus({ preventScroll: true });
+    }, filmable() ? 1200 : 0);
     return;
   }
-  if (storyYours() && !D.hit.inert) { if (all || (on && at !== document.body)) focusSquare(ui.focus); }
+  if (storyYours() && !D.hit.inert) { if (all || at === SD.syNext) focusSquare(ui.focus); }
   else if (all || D.hit.contains(at)) SD.syNext.focus({ preventScroll: true });
 }
 /* The real match: the standard game against the bot, as Black, as in the tutorial. A player new to the game meets the Easy bot,
    anyone else the level they chose last. */
 function storyMatch() {
   const first = TL.first;
-  filmFade();
-  storyStop();
-  TL = null;
+  storyStop(true);
   G.mode = 'bot';
   Object.assign(G.settings, { sideChoice: 'b', flipped: false }, first ? { diff: 'easy' } : {});
   ui.focus = 52;
@@ -4687,15 +4732,13 @@ function storyMatch() {
 /* Skip: back to the game the tutorial was opened over, or a new one against the bot */
 function storyLeave() {
   if (!inStory()) return;
-  const k = TL.kept, seen = G.settings.story, set = G.settings;
-  filmFade();
-  storyStop();
-  TL = null;
-  ui.pzWrong = false;
+  const k = TL.kept, set = G.settings;
+  storyStop(true);
   G.mode = 'bot';
   if (k && k.clock) k.clock.at = Date.now();
   restore(k || { settings: set });
-  G.settings.story = seen;
+  G.settings.story = set.story;
+  G.settings.storyParts = set.storyParts;
   ui.sel = -1; ui.tgt = null; ui.lastPw = { w: -1, b: -1 };
   ui.focus = wantOrient() === 'w' ? 12 : 52;
   save();
@@ -4798,15 +4841,17 @@ function renderStory() {
 }
 /* the story's words: where motion is on they come one after the other, once what is playing is over */
 function storyTell(x, hush) {
-  const e = SD.sySay, was = e.dataset.hush === '1', news = e.textContent !== x;
+  const e = SD.sySay, was = e.dataset.hush === '1', news = e.textContent !== x, animate = filmable();
   e.dataset.hush = hush ? '1' : '';
-  if (news) {
+  // Publish a new line to the live region only when it becomes visible, never behind the action it explains.
+  if (hush) { film.told = 0; return; }
+  if (news || (!animate && e.childElementCount)) {
     SD.syText.classList.remove('told');
-    if (motion()) {
+    if (animate) {
       e.replaceChildren(...(x.match(/\S+\s*/g) || []).map((w, i) => { const t = document.createElement('span'); t.className = 'w'; t.style.setProperty('--i', i); t.textContent = w; return t; }));
     } else e.textContent = x;
   }
-  if (!motion() || hush) film.told = 0;
+  if (!animate) film.told = 0;
   else if (news || was) film.told = performance.now() + e.children.length * 38 + 350;
 }
 /* what each power costs, over the board: the six standard powers, the cheapest first, each with the part of the power meter it
@@ -4830,10 +4875,10 @@ function buildStoryCosts() {
 }
 /* the mode dialog's Tutorial pane: where to start, and a tile per part */
 function renderStoryPane() {
-  const seen = G.settings.story;
-  setText(SD.syStart, seen === 0 ? 'Start the tutorial' : seen < STORY.length ? 'Go on with part ' + (seen + 1) : 'Play it again');
+  const next = storyResume();
+  setText(SD.syStart, next === 0 ? 'Start the tutorial' : next < 0 ? 'Play it again' : 'Go on with part ' + (next + 1));
   SD.syParts.replaceChildren(...STORY.map((p, i) => {
-    const b = document.createElement('button'), done = i < seen;
+    const b = document.createElement('button'), done = storySeen(i);
     b.type = 'button'; b.className = 'pz-tile' + (done ? ' done' : ''); b.id = 'sy-p-' + p.id;
     for (const [cls, text] of [['tn', String(i + 1)], ['tt', p.name]]) { const e = document.createElement('span'); e.className = cls; e.textContent = text; b.appendChild(e); }
     if (done) b.appendChild(svgUse('#i-tick', 'tk'));
@@ -4847,10 +4892,13 @@ function bindStory() {
   buildStoryCosts();
   SD.btnLearn.addEventListener('click', () => storyOpen(0));
   SD.btnLearnGuide.addEventListener('click', () => storyOpen(0));
-  SD.syStart.addEventListener('click', () => storyOpen(G.settings.story < STORY.length ? G.settings.story : 0));
+  SD.syStart.addEventListener('click', () => storyOpen(Math.max(0, storyResume())));
   SD.moStory.addEventListener('click', () => showPane('story'));
-  // the second click of a double click (detail 2) would go past words nobody has read: with motion it only brings them all
-  SD.syNext.addEventListener('click', (e) => { if (storyYours()) storyGo(); else if (motion() || e.detail < 2) storyTap(); });
+  // A double click on Next must not also press Show me when the player's turn begins.
+  SD.syNext.addEventListener('click', (e) => {
+    if (e.detail >= 2) return;
+    if (storyYours()) storyGo(); else storyTap();
+  });
   SD.syAgain.addEventListener('click', storyRetry);
   SD.syAuto.addEventListener('click', () => {
     TL.auto = !TL.auto;
@@ -4864,9 +4912,10 @@ function bindStory() {
   // A tap anywhere goes on, but on a control, and on anything where the move is the player's. Whose turn it is counts from
   // before the tap: the player's own last tap on the board mustn't end what it sets off.
   let mine = false;
-  const free = (e) => inStory() && !openDlg && !intro.on && !ui.promo && !e.target.closest('button:not(.sq),a,input,.powers,.scrim');
+  const free = (e) => inStory() && !openDlg && !intro.on && !ui.promo &&
+    (e.key === 'ArrowRight' || !e.target.closest('button:not(.sq),a,input,.powers,.scrim'));
   document.addEventListener('click', () => { mine = !inStory() || (storyYours() && !film.busy) || ui.pzWrong; }, true);
-  document.addEventListener('click', (e) => { if (!mine && free(e) && (motion() || e.detail < 2)) storyTap(); });
+  document.addEventListener('click', (e) => { if (!mine && free(e) && e.detail < 2) storyTap(); });
   document.addEventListener('keydown', (e) => {
     if (![' ', 'Enter', 'ArrowRight'].includes(e.key) || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !free(e) || (storyYours() && !film.busy)) return;
     if (e.defaultPrevented) return;
@@ -4886,7 +4935,7 @@ function bindStory() {
    film: el: the stage (null: none), els: its pieces by square, stands: all that stands on the board, path: the camera's way,
    busy: what plays right now, which a tap ends at once ({ timer, done, hush: the words wait for it }), told: when the words
    have all come. */
-const film = { el: null, els: new Map(), stands: new Set(), moves: [], jobs: [], extra: [], path: null, light: '', busy: null, told: 0, mid: 0, raf: 0, still: 0 };
+let film = { el: null, busy: null, told: 0 };
 const FK = 1.5; // the stage's board is drawn this much larger than the real one, so that it is sharp from close by
 const FLAT = [4, 4, 1, 0, 0, 0]; // the shot that matches the real board: the middle, whole, not tipped back
 const FOOT = .834; // where a piece stands in its square, as the sprites draw it
@@ -4900,7 +4949,7 @@ function bezAt(e, x) {
   for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (f(a, c, m) < x) lo = m; else hi = m; }
   return f(b, d, (lo + hi) / 2);
 }
-const filmable = () => motion() && !!D.play.animate && !matchMedia('(forced-colors:active)').matches;
+const filmable = () => motion() && !!D.play.animate && !colorsMq?.matches;
 const box = (c, up) => { const e = document.createElement('div'); e.className = c; if (up) up.appendChild(e); return e; };
 const cellOf = (sq) => { const d = sqToDisp(sq); return [d & 7, d >> 3]; };
 /* a shot is [x, y (in squares, from the board's top left corner), zoom, tilt, turn, how far under the board's own middle it is
@@ -4916,9 +4965,10 @@ function filmMeasure() {
   Object.assign(film, { w: r.width, u: r.width * FK / 8, x: r.left + r.width / 2, y: r.top + r.height / 2, mid: ((r.top + low) / 2 - r.top - r.height / 2) / r.width });
 }
 /* the stage with the pieces of `s`, seen as shot `v` */
-function filmOpen(s, v) {
+function filmOpen(s, v, center) {
   filmDrop();
   filmMeasure();
+  if (center) film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // the title spans both columns on a sideways phone
   const el = box('film'), shake = box('fl-shake', el), { w, u } = film, oy = film.y + film.mid * w;
   el.setAttribute('aria-hidden', 'true');
   const side = box('fl-side', shake), cam = box('fl-cam', shake);
@@ -4941,20 +4991,15 @@ function filmOpen(s, v) {
   }
   D.play.prepend(el);
   filmSet(s);
-  filmFrame(performance.now());
 }
-function filmDrop() {
-  if (film.busy) { clearTimeout(film.busy.timer); film.busy = null; }
-  cancelAnimationFrame(film.raf);
-  if (film.el) film.el.remove();
-  film.el = null;
-}
-/* fades out over the page */
-function filmFade() {
+function filmDrop(fade) {
   const el = film.el;
-  film.el = null;
-  filmDrop();
   if (!el) return;
+  if (film.busy) clearTimeout(film.busy.timer);
+  if (film.raf) cancelAnimationFrame(film.raf);
+  // Release the whole stage, including pieces and animations. The words belong to the page, not the stage.
+  film = { el: null, busy: null, told: film.told };
+  if (!fade) { el.remove(); return; }
   el.classList.add('out');
   setTimeout(() => el.remove(), 480);
 }
@@ -4972,13 +5017,12 @@ function filmSet(s) {
   }
   for (const j of film.jobs) j.cancel();
   film.jobs = [];
-  film.still = 0;
+  filmFrame(performance.now());
 }
 /* something that stands on the board and faces the camera: a piece, or a holder for a pillar of light, motes or splinters */
 function filmStand(cls) {
   const e = box(cls, film.pcs), o = { e, tip: box('fl-tip', e), x: 0, y: 0, z: null };
   film.stands.add(o);
-  film.still = 0;
   return o;
 }
 function filmPiece(p) {
@@ -5014,7 +5058,14 @@ function camGo(segs, drift) {
   for (const [ms, v, e] of segs) { const last = kf[kf.length - 1]; last[2] = e; kf.push([last[0] + ms, v]); }
   if (drift) { const last = kf[kf.length - 1]; kf.push([last[0] + 16000, driftOf(last[1])]); }
   film.path = { t: performance.now(), from: kf[0][1], segs: kf };
-  film.still = 0;
+  filmWake();
+}
+function filmWake() {
+  if (!film.raf) film.raf = requestAnimationFrame(filmTick);
+}
+function filmTick(now) {
+  film.raf = 0;
+  filmFrame(now);
 }
 /* the camera's eye in shot `v`: where a point of the board is seen (x, y), at what size, and how near (in squares) */
 function lens(v) {
@@ -5027,8 +5078,6 @@ function lens(v) {
 /* One picture: the board's plane as the camera sees it, then all that stands on it, each at its place and size on the screen,
    nearer ones in front. Nothing is written while the camera and the pieces stand still. */
 function filmFrame(now) {
-  if (!film.el) return;
-  film.raf = requestAnimationFrame(filmFrame);
   now = Math.max(now, performance.now() - 40);
   const { path, u } = film, end = path.segs.length ? path.segs[path.segs.length - 1][0] : 0;
   let on = now - path.t < end;
@@ -5038,8 +5087,7 @@ function filmFrame(now) {
     filmPut(m.o, ...wayAt(m.kf, now - m.t));
     on = true;
   }
-  if (!on && film.still > 1) return;
-  film.still = on ? 0 : film.still + 1;
+  if (on) filmWake();
   const v = camNow(now), see = lens(v);
   const css = 'translate(' + film.x.toFixed(2) + 'px,' + (film.y + v[5] * film.w).toFixed(2) + 'px) rotateX(' + v[3].toFixed(3) + 'deg) rotateZ(' + v[4].toFixed(3) + 'deg) scale(' + (v[2] / FK).toFixed(5) + ') translate(' + (-v[0] * u).toFixed(2) + 'px,' + (-v[1] * u).toFixed(2) + 'px)';
   film.cam.style.transform = css;
@@ -5101,7 +5149,7 @@ function filmPlay(todo, len) {
     if (f[f.length - 1][0] < len) f.push([len, f[f.length - 1][1]]);
     film.jobs.push(e.animate(f.map(([ms, v, z]) => Object.assign({}, v, { offset: Math.min(1, ms / len), easing: bezCss(z) })), { duration: len, fill: 'both' }));
   }
-  film.still = 0;
+  filmWake();
 }
 /* a piece's own pose, facing the camera: lifted off its square (in squares), leaning (degrees) */
 const pose = (h, r, o) => ({ transform: 'translateY(' + f1(-h * 100) + '%) rotate(' + f1(r || 0) + 'deg)', opacity: o === undefined ? 1 : o });
@@ -5290,8 +5338,9 @@ function filmAct(s, a, next, b, done) {
   filmPlay(todo, len);
   if (F.cam) camGo([[Math.max(500, hit * .92), shotOf(F.cam), 'io']], true);
   else camGo([[Math.max(700, hit), shotAt(...p2, 1.9, 60, 10), 'io']], true);
-  if (F.light) setTimeout((el) => { if (film.el === el) filmLight(F.light); }, hit, film.el);
+  const light = F.light && setTimeout((el) => { if (film.el === el) filmLight(F.light); }, hit, film.el);
   filmRun(len, true, () => {
+    clearTimeout(light);
     for (const o of film.els.values()) o.dark.style.opacity = '';
     filmSet(next);
     filmLight(F.light);
@@ -5366,9 +5415,8 @@ function titleShot() {
 function filmTitle() {
   renderStory(); // (the name and the words are there, so that the board can stand between them)
   filmMeasure();
-  film.x = D.play.getBoundingClientRect().left + D.play.clientWidth / 2; // under the name, on a sideways phone too
   const s = E.newGame(), todo = [], v = shotOf(['e7', 1.75, 70, 16]);
-  filmOpen(s, v);
+  filmOpen(s, v, true);
   filmLight('gold');
   for (const [q, o] of film.els) {
     const [x, y] = cellOf(q), t = 350 + Math.hypot(x - 3, y - 7) * 190;
@@ -5422,7 +5470,7 @@ function filmBeat(fresh) {
   filmLight(b.light);
   if (flat) {
     camGo([...(fresh ? [[1500, v, 'out']] : []), [1500, FLAT, 'io']]);
-    filmRun(fresh ? 3000 : 1500, false, () => { filmFade(); filmOn(); });
+    filmRun(fresh ? 3000 : 1500, false, () => { filmDrop(true); filmOn(); });
   } else if (b.jolt) {
     // the shock: the camera is thrown at the king
     camGo([[260, v, 'in']], true);
@@ -5446,16 +5494,16 @@ function filmTake(s, a, b) {
   if (!film.el) { filmOpen(s, FLAT); filmLight(b.light || 'magic'); }
   filmAct(s, a, cur(), b, () => {
     if (!inStory()) return;
-    const x = storyBeat();
-    if (x.play && !x.say && !openDlg) { storyDo(); return; }
+    // White's reply goes through storyTurn too: it waits a second, and never starts behind a dialog or in a hidden tab.
     filmBeat();
     filmOn();
   });
 }
 window.addEventListener('resize', () => {
-  if (!film.el || !inStory()) return;
+  const stage = film.el;
+  if (!stage) return;
   filmEnd();
-  if (!film.el || !inStory()) return;
+  if (film.el !== stage) return; // the card opened the war, the last Cannon opened the title, or the board took over
   if (storyBeat().title) { filmTitle(); return; }
   const v = camNow(), light = film.light;
   filmOpen(cur(), v);
@@ -5556,7 +5604,7 @@ function cleanJwk(j) {
   const o = { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d };
   return o.kty === 'EC' && o.crv === 'P-256' && [o.x, o.y, o.d].every((v) => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v)) ? o : null;
 }
-function newSeat() {
+async function newSeat() {
   return crypto.subtle.generateKey(CURVE, true, ['sign', 'verify'])
     .then((kp) => Promise.all([crypto.subtle.exportKey('raw', kp.publicKey), crypto.subtle.exportKey('jwk', kp.privateKey)]))
     .then(([raw, jwk]) => ({ key: b64u(raw), priv: cleanJwk(jwk), opp: '' }));
@@ -6824,14 +6872,12 @@ function onDocSnap(sub, snap) {
 let tieDone = ''; // the last same-g saved game this page wrote over (see onDocSnap)
 /* move this host's game to a fresh code (the old one belongs to another game); the board is kept */
 async function recode() {
-  const old = ON.code;
-  let code = '';
-  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
+  const old = ON.code, { code, checked } = await freshCode();
   if (G.mode !== 'online' || ON.code !== old || ON.role !== 'host') return;
   unwatchDoc();
   ON.code = code;
   ON.mismatch = false; ON.vDoc = false;
-  ON.unchecked = !codeChecked;
+  ON.unchecked = !checked;
   docSaved = '';
   // an untouched game starts again as the new code starts it (see startOf), so the friend's page can check it
   if (S.length === 1 && ON.s === 0) setHistory([ON.pre ? draftOf(ON.g) : startOf(ON.g, other(ON.side))]);
@@ -6924,25 +6970,20 @@ function codeInRoom(code) {
   }
   return false;
 }
-/* codeChecked: the last freshCode() read the saved game and found none (otherwise the code is checked once saved games
-   answer, before anything is saved: see ON.unchecked) */
-let codeChecked = false;
-async function freshCode() {
-  codeChecked = false;
-  let code = genCode();
-  // never a code someone in the live room is using (any role, any version)
-  for (let i = 0; i < 20 && codeInRoom(code); i++) code = genCode();
-  if (!dbUp()) return code;
-  for (let i = 0; i < 5; i++) {
-    let snap = null;
-    try { snap = await timeLimit(Promise.resolve(docRef(code).get()), 10000); } catch (x) { return code; }
-    let exists = false;
-    try { exists = typeof snap.exists === 'function' ? snap.exists() === true : !!snap && snap.exists === true; } catch (x) { exists = false; }
-    if (!exists) { codeChecked = true; return code; }
-    code = genCode();
+/* Keep the check with its code: an earlier, cancelled lookup can finish while a new Create is in progress.
+   An unchecked code is checked when saved games answer, before anything is saved (ON.unchecked). */
+async function freshCode(request) {
+  for (let i = 0; ; i++) {
+    let code = genCode();
     for (let j = 0; j < 20 && codeInRoom(code); j++) code = genCode();
+    if (!dbUp() || i === 5) return { code, checked: false };
+    try {
+      const snap = await timeLimit(Promise.resolve(docRef(code).get()), 10000);
+      if (request && request !== setup) return null;
+      const exists = typeof snap.exists === 'function' ? snap.exists() : snap.exists;
+      if (!exists) return { code, checked: true };
+    } catch (x) { return { code, checked: false }; }
   }
-  return code;
 }
 
 /* ---- what the panes and the status say ---- */
@@ -7107,48 +7148,47 @@ function startOnline(role, code, side, unchecked, seat, opts, draft) {
   if (!ON.side) armJoinTimer();
   renderOnlinePane();
 }
-async function createOnline(hs) {
-  if (busyMsg) return;
-  busyMsg = 'Setting up your game…';
+async function createOnline(settings) {
+  const request = setup = { msg: 'Setting up your game…' };
   renderOnlinePane();
   // saved games still connecting (it usually answers within moments of the room): give it up to 3 s, so the code can be
   // checked against existing saved games and the game saved from the start
-  while (dbState === 'connecting' && Date.now() - dbSince < 3000) await new Promise((r) => setTimeout(r, 100));
+  while (request === setup && dbState === 'connecting' && Date.now() - dbSince < 3000) await new Promise((r) => setTimeout(r, 100));
   // the live room's first list of peers (moments after it connects), so the code is checked against the games open there
   const t0 = Date.now();
-  while (roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
-  let code = '';
-  try { code = await freshCode(); } catch (x) { code = genCode(); codeChecked = false; }
-  let seat = null;
-  try { seat = await newSeat(); } catch (x) { seat = null; }
-  busyMsg = '';
-  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  while (request === setup && roomUp() && !peersSeen && Date.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
+  if (request !== setup) return;
+  const pick = await freshCode(request);
+  if (request !== setup) return;
+  const seat = await newSeat().catch(() => null);
+  if (request !== setup) return;
+  setup = null;
   if (!seat || !seat.priv) { onlineErr('Couldn\'t set up your game — reload the page and try again.'); renderOnlinePane(); return; }
-  G.settings.flipped = false;
-  // saved games couldn't check the code: check it when they answer, before saving anything (see onDocSnap)
-  startOnline('host', code, hs, !codeChecked && dbState !== 'unavailable', seat, gameOpts(true), G.settings.draft);
+  Object.assign(G.settings, settings, { flipped: false });
+  startOnline('host', pick.code, settings.hostSide, !pick.checked && dbState !== 'unavailable', seat, gameOpts(true), settings.draft);
   D.onDone.focus();
 }
 /* Join: this browser's own seat for the code if it has one (coming back to the game), otherwise a new guest seat */
-async function joinOnline(code) {
-  if (busyMsg) return;
-  busyMsg = 'Joining game ' + code + '…';
+async function joinOnline(code, name) {
+  const request = setup = { msg: 'Joining game ' + code + '…' };
   renderOnlinePane();
   const back = await ringSeat(code);
+  if (request !== setup) return;
   // a code from an invite link: a tab of this browser may have taken that game up again since the link opened (the host's)
   const role = !back && code === invited ? await playsElsewhere(code) : '';
+  if (request !== setup) return;
   if (role) {
-    busyMsg = '';
+    setup = null;
     invited = ''; D.optCode.value = ''; // typed again, the code joins (a friend who shares this browser)
     onlineErr(elsewhereText(code, role));
     renderOnlinePane();
     return;
   }
-  let seat = back;
-  if (!seat) { try { seat = await newSeat(); } catch (x) { seat = null; } }
-  busyMsg = '';
-  if (openDlg !== D.dlgMode || panes !== 'online' || (G.mode === 'online' && ON.code)) { renderOnlinePane(); return; }
+  const seat = back || await newSeat().catch(() => null);
+  if (request !== setup) return;
+  setup = null;
   if (!seat || !seat.priv) { onlineErr('Couldn\'t join — reload the page and try again.'); renderOnlinePane(); return; }
+  G.settings.name = name;
   G.settings.flipped = false;
   startOnline(back ? back.role : 'guest', code, '', false, seat);
   D.onDone.focus();
@@ -7244,6 +7284,7 @@ function refreshAll() {
 /* Create/Join: run now if a transport is up; while both are still connecting, say "Connecting…" and carry on as soon as
    one connects (or report it after 15 s). The current game is only left once online play can really start. */
 function whenOnline(fn) {
+  if (setup) return;
   D.onErr.textContent = '';
   if (!hasPlatform() || noneHere()) { renderOnlinePane(); return; }
   const at = Date.now();
@@ -7303,12 +7344,13 @@ function openDialog(scrim, focusEl) {
 }
 function closeDialog(noRestore) {
   if (!openDlg) return;
-  if (openDlg === D.dlgMode) waitAct = null;
+  if (openDlg === D.dlgMode) waitAct = setup = null;
   openDlg.hidden = true;
   openDlg = null;
   confirmFn = null;
   clockPause();
-  if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
+  if (!noRestore && inStory() && !SD.syEnd.hidden) SD.syPlay.focus({ preventScroll: true });
+  else if (!noRestore && dlgReturn && dlgReturn.focus && document.contains(dlgReturn)) dlgReturn.focus();
   dlgReturn = null;
   queueMicrotask(syncBack); // not at once: another may open next (a question first), and then takes this one's step over
 }
@@ -7362,7 +7404,7 @@ function replaceFromMenu(button, start, label, ask) {
 }
 function showPane(which) {
   panes = which;
-  if (which !== 'online') waitAct = null;
+  if (which !== 'online') waitAct = setup = null;
   for (const [k, btn, pane] of [['bot', D.moBot, D.paneBot], ['local', D.moLocal, D.paneLocal], ['online', D.moOnline, D.paneOnline], ['puzzle', PD.moPuzzle, PD.panePuzzle], ['story', SD.moStory, SD.paneStory]]) {
     btn.setAttribute('aria-pressed', String(k === which));
     pane.hidden = k !== which;
@@ -7411,7 +7453,7 @@ function renderOnlinePane() {
   setText(D.onDb, dbLine());
   setText(D.onDbErr, dbErrLine());
   // a live region: no ticking seconds here (the connection lines below count them)
-  setText(D.onWait, waitAct ? 'Connecting… your game starts as soon as the live room or saved games connect.' : busyMsg);
+  setText(D.onWait, waitAct ? 'Connecting… your game starts as soon as the live room or saved games connect.' : setup ? setup.msg : '');
   if (live) {
     const [msg, sub] = paneLive();
     setText(D.onCode, ON.code);
@@ -7440,6 +7482,11 @@ function openModeDialog() {
   openDialog(D.dlgMode, G.mode === 'bot' ? D.moBot : G.mode === 'local' ? D.moLocal : G.mode === 'puzzle' ? PD.moPuzzle : G.mode === 'story' ? SD.moStory : D.moOnline);
 }
 function radioVal(name, fallback) { const r = document.querySelector('input[name=' + name + ']:checked'); return r ? r.value : fallback; }
+function readGameOptions() {
+  const clock = radioVal('clock', 'off');
+  return { surge: D.optSurge.checked, shuffle: D.optShuffle.checked, draft: D.optDraft.checked, hill: D.optHill.checked,
+    check3: D.optCheck3.checked, atomic: D.optAtomic.checked, clock: CLOCKS[clock] ? clock : 'off' };
+}
 
 /* ================= theme ================= */
 // Dark by default, whatever the system's setting; the viewer's data-theme=light on <html> makes it light (SPEC §3). The theme
@@ -7660,20 +7707,12 @@ function bindEvents() {
   for (const [button, mode] of [[D.startBot, 'bot'], [D.startLocal, 'local']]) {
     button.addEventListener('click', () => replaceFromMenu(button, () => {
       // the choices take effect when the game starts: after the power draft, if it is on (cancelling it changes nothing)
-      const set = Object.assign({}, G.settings);
+      const set = Object.assign({}, G.settings, readGameOptions());
       if (mode === 'bot') {
         const diff = radioVal('diff', 'medium'), sc = radioVal('side', 'w');
         set.diff = DIFF[diff] ? diff : 'medium';
         set.sideChoice = ['w', 'b', 'r'].includes(sc) ? sc : 'w';
       } else set.flipEach = D.optFlip.checked;
-      set.surge = D.optSurge.checked;
-      set.shuffle = D.optShuffle.checked;
-      const clock = radioVal('clock', 'off');
-      set.clock = CLOCKS[clock] ? clock : 'off';
-      set.draft = D.optDraft.checked;
-      set.hill = D.optHill.checked;
-      set.check3 = D.optCheck3.checked;
-      set.atomic = D.optAtomic.checked;
       set.flipped = false;
       closeDialog();
       const go = (picks) => {
@@ -7685,6 +7724,11 @@ function bindEvents() {
       if (set.draft) openDraft(mode, set.picks, go);
       else go(null);
     }));
+  }
+  if (relayHere()) {
+    D.optName.previousElementSibling.textContent = 'Nickname (optional)';
+    D.optName.setAttribute('aria-describedby', 'on-privacy');
+    $('on-privacy').hidden = false;
   }
   D.optName.addEventListener('change', () => { D.optName.value = cleanName(D.optName.value); });
   // codes: uppercase and no spaces as you type; letters a code never uses stay visible with a reason (never dropped silently)
@@ -7701,31 +7745,21 @@ function bindEvents() {
     D.onErr.textContent = codeProblem(v); // just under the field being typed in (and scrolling would move its caret)
   });
   D.optCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); D.onJoin.click(); } });
-  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => { answerUnder(D.onCreate); whenOnline(() => {
-    const set = G.settings;
-    set.name = cleanName(D.optName.value);
-    set.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
-    // the game options of the Create box (MODES.md F): the host's game carries them, and the friend takes them with it
-    set.surge = D.optSurge.checked;
-    set.shuffle = D.optShuffle.checked;
-    const clock = radioVal('clock', 'off');
-    set.clock = CLOCKS[clock] ? clock : 'off';
-    set.draft = D.optDraft.checked;
-    set.hill = D.optHill.checked;
-    set.check3 = D.optCheck3.checked;
-    set.atomic = D.optAtomic.checked;
-    createOnline(set.hostSide);
-  }); }));
+  D.onCreate.addEventListener('click', () => replaceFromMenu(D.onCreate, () => {
+    answerUnder(D.onCreate);
+    const settings = readGameOptions();
+    settings.name = cleanName(D.optName.value);
+    settings.hostSide = radioVal('hostside', 'w') === 'b' ? 'b' : 'w';
+    whenOnline(() => createOnline(settings));
+  }));
   D.onJoin.addEventListener('click', () => {
     const code = normCode(D.optCode.value);
     answerUnder(D.onJoin);
     if (D.optCode.value !== code) D.optCode.value = code;
     const bad = codeProblem(code);
     if (bad || code.length !== 4) { D.onErr.textContent = bad || 'Enter the 4-letter code your friend sees.'; D.optCode.focus(); return; }
-    replaceFromMenu(D.onJoin, () => whenOnline(() => {
-      G.settings.name = cleanName(D.optName.value);
-      joinOnline(code);
-    }));
+    const name = cleanName(D.optName.value);
+    replaceFromMenu(D.onJoin, () => whenOnline(() => joinOnline(code, name)));
   });
   D.onLeave.addEventListener('click', () => replaceFromMenu(D.onLeave, () => {
     leaveOnline();
@@ -7766,7 +7800,17 @@ function bindEvents() {
       else if (ui.tip) { e.preventDefault(); dropTip(); render({ keepOrient: true }); }
     }
   });
-  if (mq && mq.addEventListener) mq.addEventListener('change', () => render({ keepOrient: true }));
+  const motionChanged = () => {
+    if (inStory() && !filmable()) {
+      // The move is already on the board. Drop only the decoration, keeping the beat and any pending reply.
+      filmDrop();
+      if (TL.asked) storyStop1();
+      if (TL.show) storyPose(2);
+    }
+    render({ keepOrient: true });
+    if (inStory()) { storyAim(); storyTurn(); }
+  };
+  for (const media of [mq, colorsMq]) media?.addEventListener?.('change', motionChanged);
   D.btnTheme.addEventListener('click', toggleTheme);
   // the viewer may switch theme at any time: keep the button's label and icon in step
   new MutationObserver(renderTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -7850,14 +7894,15 @@ function start(data) {
   try {
     // A fresh tab takes the last shared save. Pin it locally even before this tab's first move;
     // just reloading another tab must never replace the shared save.
-    const hot = data && Array.isArray(data.history) && data.history.length;
+    const hot = data && Array.isArray(data.history) && (data.history.length || data.mode === 'story');
     const own = !hot && readSaved('sessionStorage');
     if (!hot && !own) try { first = storyFirst(); } catch (x) { /* storage unavailable */ }
     const old = own || readSaved('localStorage');
     restore(hot ? data : first && old ? { settings: old.settings } : old); // (the tutorial after a friend's game: not back into it)
-    if (!own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
+    // Resume a paused game or stop a waiting host's clock before rendering. This is a tab restore, not a new shared save.
+    if (syncClock(false) || !own) writeSaved('sessionStorage', JSON.stringify(snapshotData()));
     ui.orient = wantOrient();
-    ui.focus = ui.orient === 'w' ? 12 : 52;
+    if (!inStory()) ui.focus = ui.orient === 'w' ? 12 : 52;
     render({});
   } catch (x) {
     // a saved game this version cannot show (e.g. from an older page): start a fresh one, keep the settings
@@ -7867,7 +7912,7 @@ function start(data) {
     ui.sel = -1; ui.tgt = null; ui.aim = -1;
     ui.orient = wantOrient();
     ui.focus = ui.orient === 'w' ? 12 : 52;
-    stCache = { key: '', val: null }; logKey = '';
+    stCache = { key: '', val: null };
     render({});
     save();
   }

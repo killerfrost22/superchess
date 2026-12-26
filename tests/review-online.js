@@ -1709,8 +1709,57 @@ async function emojiName() {
   await closeAll();
 }
 
+/* Closing Online invalidates its particular setup, not just the view that happened to start it. Hold a real lookup
+   or key request until the player is back in the same pane. */
+async function cancelSetup() {
+  for (const how of ['Create', 'Join']) {
+    const errs = [], { page: p } = await friend('cancel', { room: true, db: true }, errs);
+    await p.click('#btn-mode'); await p.click('#mo-local'); await p.click('#start-local');
+    await openOnline(p);
+    await until(p, () => !/connecting/.test(document.getElementById('on-conn').textContent));
+    check(how + ': Claude rooms do not show the public relay warning', await p.isHidden('#on-privacy') && await p.getByLabel('Your name').isVisible());
+    await p.evaluate((create) => {
+      const hold = (result) => new Promise((resolve) => { window.releaseSetup = () => resolve(result); });
+      if (create) {
+        const send = window.__hub;
+        window.__hub = (m) => m.t === 'get' ? send(m).then(hold) : send(m);
+      } else {
+        const make = crypto.subtle.generateKey.bind(crypto.subtle);
+        crypto.subtle.generateKey = (...args) => make(...args).then(hold);
+      }
+    }, how === 'Create');
+    await p.fill('#opt-name', 'Discard me');
+    if (how === 'Create') {
+      await p.click('#opt-atomic');
+      await p.click('#on-create');
+    } else {
+      await p.fill('#opt-code', 'KXQM');
+      await p.click('#on-join');
+    }
+    await p.waitForFunction(() => typeof window.releaseSetup === 'function', null, { timeout: 5000 });
+    if (how === 'Create') {
+      await p.keyboard.press('Escape');
+      await clickMove(p, 'e2', 'e4');
+    } else await p.click('#mo-local');
+    await openOnline(p);
+    check(how + ': no old request is shown in the reopened pane', (await pane(p)).wait === '', await pane(p));
+    await p.evaluate(() => window.releaseSetup());
+    await closeDlg(p);
+    if (how === 'Join') await clickMove(p, 'e2', 'e4');
+    const save = await p.evaluate(() => JSON.parse(sessionStorage.getItem('powerchess.v1')));
+    check(how + ': the local move, settings and Undo survive the late answer', save.mode === 'local' && save.history.length === 2 &&
+      !save.settings.name && !save.settings.atomic && (await boardOf(p))[E.sq('e4')] === 'P' && await p.isEnabled('#btn-undo'), await statusLine(p));
+    await p.click('#btn-undo');
+    check(how + ': Undo restores the original board, no game was published', (await boardOf(p)) === E.newGame().b &&
+      !hub.writesBy('cancel').length && !hub.presLog.some((x) => x.tag === 'cancel' && x.patch?.pc), await statusLine(p));
+    await noErrors(errs, [p], how);
+    await closeAll();
+  }
+}
+
 /* ---------------- main ---------------- */
 const CASES = [
+  ['cancelsetup', 'closing Online cancels pending Create and Join', cancelSetup],
   ['guestfirst', 'guest joins before the host creates (room+db)', () => guestFirst('room+db')],
   ['guestfirst-db', 'guest joins before the host creates (db only)', () => guestFirst('db')],
   ['reloads', 'host reload, guest reload, both reload (room+db)', reloads],

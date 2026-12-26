@@ -301,8 +301,9 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
   await step('A wrong action is said, taken back, and the step asked for again', async () => {
     const { ctx, page } = await open(browser, { tag: 'wrong' });
     await openPart(page, LAST);
-    for (let k = 0; k < MINE; k++) await next(page);
-    check('the player\'s own Cannon is next', (await msg(page)) === 'Select your rook on a1.', await msg(page));
+    for (let k = 0; k < MINE - 1; k++) await next(page);
+    await page.dblclick('#sy-next');
+    check('a double click on Next stops at the player\'s own Cannon, without pressing Show me', (await msg(page)) === 'Select your rook on a1.' && (await nextSays(page)) === 'Show me', await msg(page));
     const no = lines(LAST)[MINE].no;
     await page.click('#sq-a1');
     await page.click('#sq-e1');
@@ -405,6 +406,7 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     await page.reload();
     await page.waitForSelector('#sq-e2');
     check('a reload stays in the tutorial, at the start of the part', (await txt(page, '#sy-k')) === 'Part 3 of 10' && (await msg(page)) === 'Select your king on d8.', await msg(page));
+    check('the board\'s Tab stop is the king the player needs', (await page.getAttribute('#sq-d8', 'tabindex')) === '0');
     // White's action still to come at the reload
     await openPart(page, 0);
     await next(page); await next(page);
@@ -430,6 +432,29 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
       check('a save with ' + n + ': a fresh game', (await msg(o.page)) === 'Your move' && (await saved(o.page)).mode === 'bot', await msg(o.page));
       await o.ctx.close();
     }
+  });
+
+  await step('Only parts actually finished are marked seen, even out of order and over a reload', async () => {
+    const { ctx, page } = await open(browser, { tag: 'tiles', save: { v: 2, mode: 'bot', settings: { story: 1 }, history: [E.encode(E.newGame())] } });
+    const seen = () => page.locator('#sy-parts .done').evaluateAll((els) => els.map((e) => e.id).join());
+    await openPart(page, 3);
+    await follow(page, STORY[3]);
+    await next(page);
+    await page.click('#sy-skip');
+    await page.reload();
+    await page.click('#btn-mode');
+    await page.click('#mo-story');
+    check('part 1 from an old save and part 4 are ticked, not the parts in between', (await seen()) === 'sy-p-queens,sy-p-leap', await seen());
+    check('the pane offers the first unseen part', (await txt(page, '#sy-start')) === 'Go on with part 2');
+    await page.click('#sy-start');
+    check('it opens part 2', (await txt(page, '#sy-k')) === 'Part 2 of 10');
+    await openPart(page, LAST);
+    await follow(page, STORY[LAST]);
+    await page.click('#sy-play');
+    await page.click('#btn-mode');
+    await page.click('#mo-story');
+    check('the title marks the last part without marking every other part', (await seen()) === 'sy-p-queens,sy-p-leap,sy-p-cannon' && (await txt(page, '#sy-start')) === 'Go on with part 2', await seen());
+    await ctx.close();
   });
 
   await step('What comes back: a timed game with its clocks, a puzzle, two players', async () => {
@@ -479,6 +504,10 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     await page.focus('#btn-learn');
     await page.keyboard.press('Enter');
     check('the focus goes to Next', (await focused(page)) === 'sy-next' && (await say(page)) === lines(0)[0].say, await focused(page));
+    await page.keyboard.press('ArrowRight');
+    check('the right arrow goes on with Next focused', (await msg(page)) === lines(0)[1].show, await msg(page));
+    await page.click('#sy-again');
+    await page.focus('#sy-next');
     await page.keyboard.press('Enter');
     await waitMsg(page, lines(0)[1].show);
     await page.keyboard.press('Enter');
@@ -537,6 +566,7 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
         for (const [k, s] of [['name', '#se-name'], ['last', '#se-say'], ['play', '#sy-play'], ['more', '#se-tip']]) parts[k] = r(s);
         const over = (p, q) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
         const L = Object.entries(parts).filter((x) => x[1]), clash = [], out = [];
+        if (parts.card && parts.board && innerHeight > 540 && Math.abs(parts.card.left + parts.card.right - b.left - b.right) > 2) clash.push('card not centered under board');
         for (const [i, [k, p]] of L.entries()) {
           if (p.top < -1 || p.left < -1 || p.bottom > innerHeight + 1 || p.right > innerWidth + 1) out.push(k);
           for (const [m, q] of L.slice(i + 1)) if (over(p, q) && !(k === 'card' && m === 'use')) clash.push(k + '/' + m);
@@ -595,7 +625,7 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     check('then the queen goes: the words are away while it plays', await until(page, () => document.getElementById('play').classList.contains('hush')) && !(await visible(page, '#sy-say')));
     await page.waitForTimeout(900);
     await shot('4-queens');
-    check('White answers and the next words come, all without a tap', await waitSay(page, lines(0)[3].say) && await until(page, () => !document.getElementById('play').classList.contains('hush'), null, 9000), await say(page));
+    check('White answers and the next words come, all without a tap', await until(page, (line) => document.getElementById('sy-say').textContent === line && !document.getElementById('play').classList.contains('hush'), lines(0)[3].say, 9000), await say(page));
     const S2 = await stage(page);
     check('both queens are gone, on the stage as on the board', S2.on && S2.same && !/[wb]Q/.test(S2.bd), S2);
     await page.click('#sy-skip');
@@ -613,9 +643,10 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     check('made, it plays on the stage: the power\'s name and its cost', await until(page, () => { const e = document.querySelector('.film .fl-word'); return e && e.dataset.t === 'Revive' && e.dataset.c === '10 power'; }));
     await page.waitForTimeout(1900);
     await shot('5-revive');
+    check('the live region does not give the knight away during Revive', (await say(page)) === lines(2)[0].say, await say(page));
     check('to its end by itself, then the lesson', await waitMsg(page, lines(2)[1].tip, 8000) && await until(page, () => !document.getElementById('play').classList.contains('hush'), null, 8000), await msg(page));
     const S = await stage(page);
-    check('the knight stands on the stage too', S.on && S.same && S.bd.includes('bN'), S);
+    check('the knight stands on the stage and the live region announces it', S.on && S.same && S.bd.includes('bN') && (await say(page)) === lines(2)[1].say, S);
     // each of the other actions, ended by a tap
     for (const i of [3, 4, 5, 6, 7, 8]) {
       await openPart0(page, i);
@@ -668,6 +699,54 @@ const filming = (page) => page.evaluate(() => !!document.querySelector('.film:no
     await page.waitForTimeout(300);
     const s = await stage(page), fits = await page.evaluate(() => { const r = document.querySelector('.film').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && document.documentElement.scrollWidth <= innerWidth; });
     check('a new size: the stage fills it, with the same pieces', s.on && s.same && fits, s);
+    await ctx.close();
+  });
+
+  await step('Changing games from the controller menu while the film plays leaves a playable board', async () => {
+    const { ctx, page } = await open(browser, { tag: 'film-menu', motion: true });
+    await page.click('#btn-learn');
+    await page.click('#sy-auto');
+    await page.evaluate(() => document.getElementById('btn-mode').click());
+    await page.click('#mo-local');
+    await page.click('#start-local');
+    check('the stage is gone and the board is available', !(await filming(page)) && !(await page.evaluate(() => document.getElementById('hit').inert)));
+    await page.click('#sq-e2'); await page.click('#sq-e4');
+    check('the new game accepts e4', (await msg(page)) === 'Black to move' && /white pawn/.test(await on(page, 'e4')), await msg(page));
+    await page.click('#btn-learn');
+    check('the new tutorial starts with Auto off', (await page.getAttribute('#sy-auto', 'aria-pressed')) === 'false');
+    await ctx.close();
+  });
+
+  await step('Turning off the film mid-part shows the same step on the real board', async () => {
+    const { ctx, page } = await open(browser, { tag: 'film-media', motion: true });
+    await openPart(page, 3);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    check('the stage makes way for the Leap arrow and the next click plays it', await until(page, () => !document.getElementById('hit').inert) && await arrow(page) && (await msg(page)) === lines(3)[0].show);
+    await next(page);
+    check('the knight took the white knight', /black knight/.test(await on(page, 'f4')) && (await msg(page)) === lines(3)[1].tip);
+    if (NAME === 'chromium') {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await openPart(page, 2);
+      await page.emulateMedia({ forcedColors: 'active' });
+      check('forced colours release the board for the player\'s own Revive', await until(page, () => !document.getElementById('hit').inert) && !(await filming(page)));
+      await page.click('#sq-d8'); await page.click('#btn-use'); await page.click('#sq-e7');
+      check('the lesson appears without another film', /black knight/.test(await on(page, 'e7')) && (await msg(page)) === lines(2)[1].tip && !(await filming(page)));
+    }
+    await ctx.close();
+  });
+
+  await step('Changing size during the first capture cannot lose White\'s answer or the next lesson', async () => {
+    const { ctx, page } = await open(browser, { tag: 'film-turn', motion: true, clock: true });
+    const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id);
+    await press('btn-learn');
+    await page.clock.runFor(8000);
+    await press('sy-next');
+    await page.clock.runFor(1500);
+    await press('sy-next');
+    check('Black has just taken the white queen', /black queen/.test(await on(page, 'e8')) && !(await visible(page, '#sy-say')));
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.clock.runFor(9000);
+    check('White answered and the lesson is visible', /white bishop/.test(await on(page, 'e8')) && await visible(page, '#sy-say') && (await msg(page)) === lines(0)[3].tip && (await stage(page)).same, await msg(page));
     await ctx.close();
   });
 
