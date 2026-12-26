@@ -17,10 +17,10 @@ const URL = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 const KEY = 'powerchess.v1';
 const STUB = () => { window.claude = { use: async () => null }; };
 // SPEC §2 presets, as the page uses them
-const PRESET = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 0 } };
+const PRESET = E.PRESETS;
 const MIN_THINK = 350;   // SPEC §3: minimum "thinking" time
 const SLACK = 3500;      // other agents share this machine: generous
-const DIFFN = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const DIFFN = { beginner: 'Beginner', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 let failures = 0, passes = 0;
 function check(name, cond, detail) {
@@ -388,7 +388,7 @@ async function checkReply(page, label, diff, r, s1) {
   /* ---------- 2. bot difficulties ---------- */
   await step('Every difficulty through the mode dialog, as White and as Black: legal, timely replies', async () => {
     const { ctx, page } = await newPage(browser, 'diffs');
-    for (const diff of ['easy', 'medium', 'hard']) {
+    for (const diff of Object.keys(DIFFN)) {
       const L = DIFFN[diff] + ' bot';
       let r = await chooseBot(page, diff, 'w');
       check(L + ' as White: mode label, You/White at the bottom, fresh game, your move',
@@ -435,7 +435,7 @@ async function checkReply(page, label, diff, r, s1) {
 
   await step('Each difficulty answers a check legally (Bb5+ as White, ...Bb4+ as Black vs Hard)', async () => {
     const { ctx, page } = await newPage(browser, 'checks');
-    for (const diff of ['easy', 'medium', 'hard']) {
+    for (const diff of Object.keys(DIFFN)) {
       await seed(page, saveData('bot', [G0, play(G0, 'e2', 'e4'), CHECK_W], { diff }));
       const r = await humanMoveTimed(page, 'f1', 'b5');
       const s1 = play(CHECK_W, 'f1', 'b5');

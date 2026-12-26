@@ -581,11 +581,7 @@ test('bestAction finds a Leap mate in one (Medium and Hard)', () => {
   }
 });
 /* ---------------- 50-move clock vs mate / stalemate: the bot must agree with status() ---------------- */
-const PRESETS = {
-  easy: { depth: 1, timeMs: 300, noise: 150, seed: 7 },
-  medium: { depth: 2, timeMs: 700, noise: 25, seed: 7 },
-  hard: { depth: 5, timeMs: 1500, noise: 0 }
-};
+const PRESETS = api.PRESETS;
 // actions after which the side that played them has won (checkmate, or in v2 also stalemate)
 function winsInOne(st) {
   const me = st.turn === 'w' ? '1-0' : '0-1';
@@ -599,7 +595,7 @@ test('Bot plays the mate in one that lands on the 100th ply (status() calls it c
   const bad = [];
   for (const k of Object.keys(PRESETS)) {
     const e = require(ENGINE)();
-    const a = e.bestAction(st, PRESETS[k]);
+    const a = e.bestAction(st, { ...PRESETS[k], seed: 7 });
     const r = api.status(api.apply(st, a));
     if (r.result !== '1-0') bad.push(k + ' played ' + api.notation(st, a) + ' -> ' + r.reason + (e.searchInfo ? ' (search score ' + e.searchInfo().score + ')' : ''));
   }
@@ -614,7 +610,7 @@ test('Bot does not walk into a loss on the 100th ply when a safe king move exist
   const bad = [];
   for (const k of ['medium', 'hard']) {
     const e = require(ENGINE)();
-    const a = e.bestAction(st, PRESETS[k]);
+    const a = e.bestAction(st, { ...PRESETS[k], seed: 7 });
     const after = api.apply(st, a), m = winsInOne(after);
     if (m.length) bad.push(k + ' played ' + api.notation(st, a) + ', allowing ' + api.notation(after, m[0]) + ' which status() reports as ' + api.status(api.apply(after, m[0])).reason);
   }

@@ -258,6 +258,7 @@ step('achievements', () => {
     ['mate against Hard', save([before, mate]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_NO_POWERS']],
     ['mate against Medium', save([before, mate], { settings: { diff: 'medium' } }), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_NO_POWERS']],
     ['mate against Easy', save([before, mate], { settings: { diff: 'easy' } }), ['WIN_BOT', 'WIN_NO_POWERS']],
+    ['mate against Beginner', save([before, mate], { settings: { diff: 'beginner' } }), ['WIN_BOT', 'WIN_NO_POWERS']],
     ['the bot mates', save([before, mate], { settings: { human: 'b' } }), []],
     ['a game whose beginning is gone', save([{ ...before, ply: 40 }, { ...mate, ply: 41 }]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD']],
     ['mate with a power', save([before, { ...mate, last: { ...mate.last, t: 'charge' } }]), ['WIN_BOT', 'WIN_MEDIUM', 'WIN_HARD', 'WIN_POWER_MATE', 'USE_CHARGE']],
@@ -299,6 +300,7 @@ step('rich presence', () => {
   const shown = (save) => { const p = presence(save); return (tokens[p.steam_display] || '?').replace(/%(\w+)%/g, (m, k) => p[k] || m); };
   for (const [name, save, want] of [
     ['before the first move', null, 'Playing against the Medium bot'],
+    ['against Beginner', { mode: 'bot', settings: { diff: 'beginner' } }, 'Playing against the Beginner bot'],
     ['against Easy', { mode: 'bot', settings: { diff: 'easy' } }, 'Playing against the Easy bot'],
     ['against Hard', { mode: 'bot', settings: { diff: 'hard' } }, 'Playing against the Hard bot'],
     ['two players', { mode: 'local', settings: {} }, 'Playing with two players on one device'],

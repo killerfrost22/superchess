@@ -43,22 +43,31 @@ test('a standard game stays free of opt through apply, resign and decode', () =>
 });
 
 /* ---------------- Power Surge ---------------- */
-test('Surge: both sides start with 3', () => {
+test('Surge: both sides start with 1', () => {
   const g = api.newGame({ surge: true });
-  assert.deepStrictEqual(g.pw, { w: 3, b: 3 });
+  assert.deepStrictEqual(g.pw, { w: 1, b: 1 });
   assert.deepStrictEqual(g.opt, { surge: true, shuffle: false, clock: null });
   assert.strictEqual(g.cs, 'KQkq');
   assert.strictEqual(g.b, api.newGame().b);
 });
 
+test('Surge: no opening Blink to rush the hill or Pierce mate against Step in Atomic', () => {
+  const hill = api.newGame({ surge: true, hill: true, pw: { w: 'AAAAAB' } });
+  const atomic = api.newGame({ surge: true, atomic: true, pw: { b: 'ABAAAA' } });
+  for (const [st, power] of [[hill, 'blink'], [atomic, 'pierce']]) {
+    assert.ok(!api.legalActions(st).some((a) => a.t === power), power);
+    assert.strictEqual(api.forcedWin(st, 2).win, false, power);
+  }
+});
+
 test('Surge: a normal move earns +2, a normal capture +3', () => {
   let st = api.newGame({ surge: true });
   st = api.apply(st, find(st, { t: 'move', from: S('e2'), to: S('e4') }));
-  assert.deepStrictEqual(st.pw, { w: 5, b: 3 });
+  assert.deepStrictEqual(st.pw, { w: 3, b: 1 });
   st = api.apply(st, find(st, { t: 'move', from: S('d7'), to: S('d5') }));
-  assert.deepStrictEqual(st.pw, { w: 5, b: 5 });
+  assert.deepStrictEqual(st.pw, { w: 3, b: 3 });
   st = api.apply(st, find(st, { t: 'move', from: S('e4'), to: S('d5') }));
-  assert.deepStrictEqual(st.pw, { w: 8, b: 5 });
+  assert.deepStrictEqual(st.pw, { w: 6, b: 3 });
   assert.deepStrictEqual(st.opt, { surge: true, shuffle: false, clock: null });
 });
 
@@ -382,8 +391,8 @@ test('isStart: rejects mid-game states, wrong meters, wrong castling rights and 
   no(mod(g, { caps: { w: 'p', b: '' } }), 'a capture');
   no(mod(g, { last: { t: 'move', from: S('e2'), to: S('e4') } }), 'a last action');
   no(api.resign(g), 'resigned');
-  no(mod(g, { pw: { w: 3, b: 3 } }), 'Surge meters without Surge');
-  no(mod(api.newGame({ surge: true }), { pw: { w: 1, b: 1 } }), 'Surge without its meters');
+  no(mod(g, { pw: { w: 3, b: 3 } }), 'too much starting power');
+  no(mod(api.newGame({ surge: true }), { pw: { w: 3, b: 3 } }), 'obsolete Surge start');
   no(mod(g, { pw: { w: 1, b: 2 } }), 'uneven meters');
   no(mod(g, { cs: 'KQk' }), 'a missing castling right');
   no(mod(g, { cs: '' }), 'no castling rights in a standard game');
@@ -409,7 +418,7 @@ const onHill = (fen, pw, o) => withOpt(api.fromFEN(fen, pw || { w: 0, b: 0 }), O
 const HILL = ['d4', 'e4', 'd5', 'e5'].map(S);
 // can the side to move put its king on the hill now?
 const reachesHill = (st) => api.legalActions(st).some((a) => (a.t === 'move' || a.t === 'blink') && 'Kk'.includes(st.b[a.from]) && HILL.includes(a.to));
-const PRESETS = { easy: { depth: 1, timeMs: 300, noise: 150 }, medium: { depth: 2, timeMs: 700, noise: 25 }, hard: { depth: 5, timeMs: 1500, noise: 10 } };
+const PRESETS = api.PRESETS;
 
 test('Hill: newGame({hill: true}) is the standard start with opt.hill; other games carry no hill key', () => {
   const g = api.newGame({ hill: true });

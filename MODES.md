@@ -1,7 +1,7 @@
-# Power Chess — game modes (rules version 4)
+# Power Chess — game modes (rules version 5)
 
 **Status.** All built and tested: the options in the state (A), Power Surge (B), Shuffle start (C), the power draft (D),
-timed games (E), online play with options on protocol `v:6` (F), puzzles (G), the mode dialog and header (H), King of the
+timed games (E), online play with options on protocol `v:7` (F), puzzles (G), the mode dialog and header (H), King of the
 hill (I), Three-check (J) and Atomic (K). The engine suites are `tests/modes-engine.js` (options, draft, `isStart`, the
 hill, Three-check, Atomic), `tests/edge-engine.js` (each draft power), `tests/fuzz-engine.js` (random draft sets, hill,
 Three-check and Atomic games against a reference), `tests/bot-engine.js` (the bot in drafted, hill, Three-check and Atomic
@@ -36,8 +36,9 @@ all-`A` `pw` decodes away. `newGame`'s `pw` also takes maps like `{P:'sidestep'}
 about 300 bytes. `E.isStart(state)` tells whether a state is the start of a game with its own options.
 
 ## B. Power Surge
-A turn spent on a normal move earns **+2** power instead of +1 (cap 10), and both sides start with 3. A turn spent on a
-power still earns nothing; the capture bonus stays +1.
+Both sides start with **1** power. A normal move earns **+2** instead of +1 (cap 10). A turn spent on a power still
+earns nothing; the capture bonus stays +1. The old start at 3 let White open with Blink and force a hill win on move
+two, or open with Pierce in Atomic (§K). Neither power is affordable on the first turn now.
 
 ## C. Shuffle start
 The back-rank pieces (R N B Q K B N R) are placed in a random order on rank 1, with the two bishops on opposite-coloured
@@ -108,10 +109,10 @@ Built as: `clock: {w, b, at}` in the save; a clock already out when the page ope
 dialogs that pause the clock (bot and two players) are the resign and new-game ones. The draws on time read "White ran out
 of time — a draw, as Black has only its king". Online, see F's notes.
 
-## F. Online with options (protocol v:6)
+## F. Online with options (protocol v:7)
 - Create shows the options (Power Surge, Shuffle start, Power draft, Clock) before the code is made; the host's choices
-  travel in `opt` inside `st`. Presence `v:6` (`v:5` until King of the hill, Three-check and Atomic, whose games a `v:5`
-  page can't read); peers with another `v` get the "different version" message. Seats sign and lock each other as in `v:4`
+  travel in `opt` inside `st`. Presence and saved games use `v:7` (`v:6` started Surge at 3); peers with another `v`
+  get the "different version" message. Seats sign and lock each other as in `v:4`
   (SPEC.md §4); the draft fields below are signed with the rest.
 - Without draft: as before, the host's `st` is the game.
 - With draft: the host publishes `st` with `opt` but no game yet (`pre:true` in presence), and both players see the draft
@@ -126,7 +127,7 @@ Built as (SPEC.md §4 has every rule):
    + g, pw})`, the code's options never change, and each player's picks follow them to their side. So a new game
    (Rematch, or a draft's build) is accepted only if it is exactly that start: other options, another shuffle or not a
    start is refused. This also makes a Rematch pressed on both pages at once the same game.
-2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 6, code, role, side, g, s, opp, clk,
+2. The signed text grows `clk`, `pre` and the writer's `dr` once it is ready: `['pc', 7, code, role, side, g, s, opp, clk,
    pre, dr, st]`. Fields that don't apply are left out, never sent as `null` or `false`.
 3. Clocks: each page times its own side; nothing runs before White's first action or, on the host's page, before the
    friend turns up; nothing pauses online. The receiver takes the other side's time from `clk`, capped at what that side
@@ -203,7 +204,7 @@ e5) wins at once."). It combines freely with the other options, in all three way
 - Page: " · Hill" in the header summary, a brass frame round the four squares, square names with ", hill square", the
   result "King of the hill — White wins" with "White’s king reached e4" under it (unless the line under it names the move
   that got there), and Solve's reasons for the hill. The guide's "Game modes" block has an item on it.
-- Online: `opt.hill` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
+- Online: `opt.hill` travels in `st` like the other options (protocol `v:7`), and every game of a code keeps it.
 
 Built as:
 1. A state with a king on the hill is over, whichever side is to move: only a hand-made state has the side to move's king
@@ -253,12 +254,11 @@ puzzles never use it.
   too: the capturing pawn's new square). The blast removes the captured piece, the capturing piece and every piece but a
   pawn on the eight squares around, of either side, kings too. Pawns around stay.
 - **Powers never explode**: a power's capture takes only its target, as in every game, so a power still never takes a
-  king. (With every capture exploding, a Leap or a Pierce next to the king would blow it up: `forcedWin` finds White a
-  win in two moves from the start, 1. Nf3 and a Leap onto f7 or d7, and with Power Surge one in a single move, Pierce
-  Qd1×d7. With only normal captures exploding it finds no forced win within four moves from the standard start, with or
-  without Surge, and Hard against Hard plays long games. Surge still leaves some combinations lost at once: with the
-  draft, a Black that takes Step loses to 1. Pierce Qd1×d7#, and with Shuffle start so do many starts; see AGENTS.md,
-  Known issues.)
+  king. Otherwise White could win in two moves with 1. Nf3 and a Leap onto f7 or d7.
+- **Opening balance**: with Surge's old 3-power start, White could mate with 1. Pierce Qd1×d7# against Black's Step
+  draft. With Shuffle and Surge but no draft, White had a forced win within two moves in 255 of 941 distinct starts
+  (141 in one). Starting at 1 cuts that to 4 of the same 941. Even without Surge, against White's standard powers,
+  Black drafting Step while keeping Convert and Revive loses by force in three moves after 1. Nf3.
 - **Kings**: a king never captures. A move whose blast would take your own king is illegal; one whose blast takes the
   other king wins at once: `status()` → `{over: true, result: that side's win, reason: 'explosion'}`, before everything
   else but `end`'s.
@@ -281,7 +281,7 @@ puzzles never use it.
   yours", "blows up the black king"); an orange blast as the capturing piece lands; the result "King blown up — White
   wins" with "White blew up the black king" under it (unless the line under it names the move); Solve's reasons. The
   guide's "Game modes" block has an item on it.
-- Online: `opt.atomic` travels in `st` like the other options (protocol `v:6`), and every game of a code keeps it.
+- Online: `opt.atomic` travels in `st` like the other options (protocol `v:7`), and every game of a code keeps it.
 
 Built as:
 1. In `make()` the blast saves each piece it takes (square, piece) for `unmake()`, which puts them back before undoing the

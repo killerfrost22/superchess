@@ -37,7 +37,7 @@ Casual, Singleplayer, Indie.
 
 | Tick | Because |
 |---|---|
-| Adjustable Difficulty | Easy, Medium and Hard bot |
+| Adjustable Difficulty | Beginner, Easy, Medium and Hard bot |
 | Adjustable Text Size | View > Zoom In, or Ctrl and + (Cmd and + on a Mac) |
 | Color Alternatives | moves are dots, captures are rings, and check is also written out |
 | Contrast Controls | light and dark theme |
@@ -66,7 +66,7 @@ Not done yet).
 Short description (plain text, 300 characters at most):
 
 ```text
-Normal chess, except every piece has a power. Knights jump twice, rooks fire like cannons, bishops convert enemy pawns, and a king can bring back a lost piece. Moving charges your meter: spend it now, or save up for something bigger. Play three levels of bot, or a friend on the same device.
+Normal chess, except every piece has a power. Knights jump twice, rooks fire like cannons, bishops convert enemy pawns, and a king can bring back a lost piece. Moving charges your meter: spend it now, or save up for something bigger. Play a bot at four levels or a friend on the same device.
 ```
 
 About This Game (with Steam's formatting codes). Valve doesn't allow links, prices or dates in it.
@@ -92,7 +92,7 @@ Powers can't capture a king, so you still win by checkmate. But nobody escapes i
 
 [h2]Ways to play[/h2]
 [list]
-[*]Play the bot on Easy, Medium or Hard, as White or Black.
+[*]Play the bot on Beginner, Easy, Medium or Hard, as White or Black.
 [*]Play a friend on the same device, with a board that can turn around after every move.
 [*]See everything a power can reach before you use it, and read its rule at any time.
 [*]Stuck? Ask for a hint, or have the whole move shown on the board.

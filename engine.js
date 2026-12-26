@@ -12,7 +12,8 @@ function PowerChess() {
   // a capture by a normal move explodes) and the power draft (opt.pw: one letter per piece type P N B R Q K and side, A =
   // the standard power, B = the draft one).
   // (Version 2: Bishop Convert and Queen Pierce replaced v1's Ward and Freeze; stalemate wins.)
-  var MAXP = 10;
+  // Rules version 5: every game starts at 1, including Power Surge.
+  var STARTP = 1, MAXP = 10;
   var COST = { charge: 1, leap: 2, convert: 4, cannon: 4, pierce: 3, revive: MAXP,   // Revive takes a full meter
     sidestep: 1, step: 1, phase: 2, vault: 2, rampage: 4, blink: 2 };
   // the six standard powers (std), then the six draft ones, each list in the order P N B R Q K
@@ -1833,7 +1834,7 @@ function PowerChess() {
     }
     var st = {
       b: back + 'PPPPPPPP................................pppppppp' + back.toLowerCase(),
-      turn: 'w', pw: opt && opt.surge ? { w: 3, b: 3 } : { w: 1, b: 1 }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
+      turn: 'w', pw: { w: STARTP, b: STARTP }, cs: back === STD_BACK ? 'KQkq' : '', ep: -1,
       frz: [], wd: [], half: 0, ply: 0,
       caps: { w: '', b: '' }
     };
@@ -1949,7 +1950,7 @@ function PowerChess() {
   // returns it?
   function isStart(st) {
     if (!validState(st)) return false;
-    var opt = normOpt(st.opt), back = st.b.slice(0, 8), meter = opt && opt.surge ? 3 : 1;
+    var opt = normOpt(st.opt), back = st.b.slice(0, 8);
     if (opt && opt.shuffle) {
       if (back === STD_BACK || back.split('').sort().join('') !== 'BBKNNQRR') return false;
       var b1 = back.indexOf('B'), b2 = back.lastIndexOf('B'), k = back.indexOf('K');
@@ -1957,7 +1958,7 @@ function PowerChess() {
       if (st.cs !== '') return false;
     } else if (back !== STD_BACK || st.cs !== 'KQkq') return false;
     if (st.b !== back + 'PPPPPPPP................................pppppppp' + back.toLowerCase()) return false;
-    if (st.turn !== 'w' || st.pw.w !== meter || st.pw.b !== meter || st.ep !== -1 || st.half !== 0 || st.ply !== 0) return false;
+    if (st.turn !== 'w' || st.pw.w !== STARTP || st.pw.b !== STARTP || st.ep !== -1 || st.half !== 0 || st.ply !== 0) return false;
     if ((st.frz && st.frz.length) || (st.wd && st.wd.length)) return false;
     if (st.chk && (st.chk.w || st.chk.b)) return false;   // Three-check: no check given yet
     return st.caps.w === '' && st.caps.b === '' && !st.last && !st.end;
@@ -2200,6 +2201,12 @@ function PowerChess() {
 
   var api = {
     COST: COST, MAXP: MAXP, POWERS: POWERS,
+    PRESETS: {
+      beginner: { depth: 1, timeMs: 300, noise: 1200 },
+      easy: { depth: 1, timeMs: 300, noise: 150 },
+      medium: { depth: 2, timeMs: 700, noise: 25 },
+      hard: { depth: 5, timeMs: 1500, noise: 10 }
+    },
     name: name, sq: sqOf,
     newGame: newGame,
     legalActions: legalActions,
