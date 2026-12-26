@@ -11,10 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pics, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/pics.js' }
-          - { name: pics-webkit, os: ubuntu-latest, browser: webkit, cmd: 'node hunt/pics.js' }
-          - { name: play-webkit-linux, os: ubuntu-latest, browser: webkit, cmd: 'SEED=4 SECS=600 node hunt/play.js' }
-          - { name: layout-webkit-linux, os: ubuntu-latest, browser: webkit, cmd: 'OF=1 PART=0 node hunt/layout.js' }
+          - { name: reload-1, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/reload.js' }
+          - { name: reload-2, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/reload.js' }
+          - { name: reload-touch-1, os: ubuntu-latest, browser: chromium, cmd: 'TOUCH=1 node hunt/reload.js' }
+          - { name: reload-touch-2, os: ubuntu-latest, browser: chromium, cmd: 'TOUCH=1 node hunt/reload.js' }
+          - { name: play-3, os: ubuntu-latest, browser: chromium, cmd: 'SEED=30 SECS=420 node hunt/play.js' }
+          - { name: play-4, os: ubuntu-latest, browser: firefox, cmd: 'SEED=40 SECS=420 node hunt/play.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25

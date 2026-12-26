@@ -17,7 +17,7 @@ function summary() { console.log('SUMMARY ' + NAME + '\n' + ([...found].map(([k,
 async function open(browser, o = {}) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 1 }, o.ctx || {}));
   await ctx.addInitScript(SEEN_INTRO);
-  if (o.save) await ctx.addInitScript({ content: 'if (!sessionStorage.length) window.claude = { hot: { data: ' + JSON.stringify(o.save) + ' } };' });
+  if (o.save) await ctx.addInitScript({ content: (process.env.TOUCH ? 'if (!sessionStorage.length)' : 'if (!window.name && (window.name = "seen"))') + ' window.claude = { hot: { data: ' + JSON.stringify(o.save) + ' } };' });
   if (o.light) await ctx.addInitScript({ content: 'document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.scheme = "light"; });' });
   await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => (o.fonts ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
