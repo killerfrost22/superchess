@@ -12,12 +12,11 @@ jobs:
       matrix:
         include:
           - { name: pics, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/pics.js' }
-          - { name: visual-new, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="on their side|every option|Stacked|short phones|Phones" node tests/visual.js' }
-          - { name: visual-new-webkit, os: ubuntu-latest, browser: webkit, cmd: 'ONLY="on their side|every option|Stacked|short phones" node tests/visual.js' }
-          - { name: layout, os: ubuntu-latest, browser: chromium, cmd: 'OF=1 PART=0 node hunt/layout.js' }
-          - { name: a11y-hint, os: ubuntu-latest, browser: chromium, cmd: 'node tests/hint-page.js; node tests/a11y-page.js' }
-          - { name: online, os: ubuntu-latest, browser: chromium, cmd: 'ONLY=lastsave,leave,comeback,crossing-db node tests/review-online.js; node tests/online-modes.js' }
-          - { name: lint, os: ubuntu-latest, browser: chromium, cmd: 'npx eslint engine.js ui.html tests/*.js' }
+          - { name: visual-new, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="on their side|every option" node tests/visual.js' }
+          - { name: visual-new-webkit, os: ubuntu-latest, browser: webkit, cmd: 'ONLY="on their side|every option|short phones" node tests/visual.js' }
+          - { name: layout, os: ubuntu-latest, browser: chromium, cmd: 'PICS=1 OF=1 PART=0 node hunt/layout.js' }
+          - { name: play-3, os: ubuntu-latest, browser: chromium, cmd: 'SEED=50 SECS=300 node hunt/play.js' }
+          - { name: play-4, os: ubuntu-latest, browser: webkit, cmd: 'SEED=60 SECS=300 node hunt/play.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25

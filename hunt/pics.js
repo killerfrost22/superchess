@@ -7,7 +7,7 @@ const save = (o, plies, seed, set) => ({ v: 2, mode: 'bot', settings: Object.ass
 const G = { start: null, plain20: save({}, 20, 3), plain44: save({}, 44, 4), clock30: save(C, 30, 5), draft24: save({ pw: { w: 'BABBAB', b: 'BBABBA' } }, 24, 6), all40: save(Object.assign({ pw: { w: 'BBBBBB', b: 'BBBBBB' }, check3: true, hill: true, surge: true }, C), 40, 7) };
 (async () => {
   const browser = await launch();
-  for (const [w, h] of [[667, 375], [844, 390], [932, 430], [720, 360], [768, 1024], [820, 1180], [1024, 768], [360, 640]]) for (const [n, s] of Object.entries(G)) {
+  for (const [w, h] of [[640, 360], [667, 325], [844, 390], [932, 430], [720, 360], [768, 1024], [820, 1180], [1024, 768], [360, 640], [390, 664]]) for (const [n, s] of Object.entries(G)) {
     if ((w === 1024 || w === 820 || w === 360) && !/plain44|all40/.test(n)) continue;
     const { page, ctx } = await open(browser, { save: s, fonts: true, ctx: { viewport: { width: w, height: h }, hasTouch: true, reducedMotion: 'reduce' } });
     await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))])); await wait(200);
