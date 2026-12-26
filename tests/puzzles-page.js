@@ -160,7 +160,7 @@ const contrastOf = (page, sel) => page.evaluate((s) => {
   await step('Starting a puzzle: the board, header, status, panels and save; a wrong move is said and taken back after 800 ms', async () => {
     const { ctx, page } = await open(browser, { tag: 'start' });
     await startTile(page, 'w1-01');
-    check('the header names the puzzle', (await txt(page, '#mode-label')) === 'Puzzle 1 · Win in 1' && (await label(page, '#btn-mode')) === 'Game mode: Puzzle 1 · Win in 1. Change', await txt(page, '#mode-label'));
+    check('the Play button names the puzzle', (await page.innerText('#btn-mode')) === 'Play: Puzzle 1 · Win in 1' && (await label(page, '#btn-mode')) === 'Play: Puzzle 1 · Win in 1. Change game mode', await page.innerText('#btn-mode'));
     check('the status says what to do, and which puzzle', (await msg(page)) === 'White to move and win in 1' && (await sub(page)) === 'Mate in 1: through the screen', [await msg(page), await sub(page)]);
     check('the panels: you play White at the bottom, the defender Black', await page.evaluate(() => {
       const b = document.getElementById('panel-bottom'), t = document.getElementById('panel-top');

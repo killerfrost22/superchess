@@ -387,9 +387,10 @@ An illustrated, atmospheric game "housing", not a plain web form. Own world: roy
 ### Layout
 - Top bar (`<claude-header>`, a `banner` landmark): title "Power Chess", a theme button (a sun, "Switch to light theme", or
   in the light theme a moon, "Switch to dark theme"; on the title's row when the toolbar has a row of its own), buttons:
-  New game, mode switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode switcher sums up the game:
-  "Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Two players · 3+2" (options in that order, from the
-  state's `opt`); on phones it is cut with an ellipsis, and its label reads "Game mode: …. Change".
+  New game, mode switcher, Flip, Undo (bot/local only, not in timed games), Resign. The mode button says **Play:** before
+  the current game: "Play: Medium bot · Surge · Shuffle · Draft · Hill · 3-check · Atomic · 5+3", "Play: Two players · 3+2"
+  (options in that order, from the state's `opt`). Long names end in an ellipsis where space is tight. The accessible
+  name gives the full text followed by "Change game mode".
 - First screen: the board is the picture, 50–60% of the screen on desktop, full width on phones.
   Above the board: opponent panel (name, power meter as 10 segments filled in cyan, captured pieces as small sprites, "thinking…" for the bot).
   Below: your panel. Side column on wide screens (≥ 960px), stacked below on narrow: the **Powers card** and the move log.

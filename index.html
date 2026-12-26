@@ -87,7 +87,7 @@ claude-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;width
 .btn.icon{padding:0;width:44px}
 #btn-theme{flex:none;margin:-1px 0} /* on the title's row it must not make the row taller than the 42px crest */
 .tb .chev{width:16px;height:16px;opacity:.7}
-#mode-label{overflow:hidden;text-overflow:ellipsis}
+.mode-name{overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- layout ---------- */
 /* stacked, the board gives up height so that the status line under your panel stays on the first screen too */
@@ -602,8 +602,11 @@ fieldset.seg .sw-d{margin-top:6px}
 @media (max-width:700px), (orientation:landscape) and (max-height:540px){
   .tb .lbl{display:none}
   .tb{padding:0;width:44px;flex:none}
-  .tb.mode{width:auto;flex:1 1 auto;padding:0 12px;justify-content:space-between}
+  .tb.mode{width:auto;flex:1 1 auto;padding:0 6px;gap:2px;justify-content:space-between}
   .tb.mode .mode-ic{display:none}
+}
+@media (max-width:399px), (orientation:landscape) and (max-height:540px) and (max-width:700px){
+  .tb.mode{font-size:14px}
 }
 @media (max-width:959px), (orientation:landscape) and (max-height:540px){
   /* The action and its reason share the first row, then the piece and its Rule button, then the longer rule. */
@@ -828,7 +831,7 @@ fieldset.seg .sw-d{margin-top:6px}
   <button class="btn icon" id="btn-theme" type="button" title="Switch to light theme" aria-label="Switch to light theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
   <div class="tools" role="group" aria-label="Game controls">
     <button class="btn tb" id="btn-new" type="button" title="New game" aria-label="New game"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-new"/></svg><span class="lbl">New game</span></button>
-    <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span id="mode-label">Medium bot</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="btn tb mode" id="btn-mode" type="button" aria-haspopup="dialog" title="Choose how to play"><svg class="ic mode-ic" viewBox="0 0 24 24" aria-hidden="true"><use id="mode-ic" href="#i-cpu"/></svg><span class="mode-name">Play: <span id="mode-label">Medium bot</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="btn tb" id="btn-flip" type="button" title="Flip board" aria-label="Flip board"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flip"/></svg><span class="lbl">Flip</span></button>
     <button class="btn tb" id="btn-undo" type="button" title="Undo" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg><span class="lbl">Undo</span></button>
     <button class="btn tb" id="btn-resign" type="button" title="Resign" aria-label="Resign"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flag"/></svg><span class="lbl">Resign</span></button>
@@ -4981,7 +4984,7 @@ function renderHeader() {
     D.modeLabel.textContent = ON.code ? 'Online · ' + ON.code + optSummary(opt) : 'Online';
     D.modeIc.setAttribute('href', '#i-globe');
   }
-  D.btnMode.setAttribute('aria-label', 'Game mode: ' + D.modeLabel.textContent + '. Change');
+  D.btnMode.setAttribute('aria-label', 'Play: ' + D.modeLabel.textContent + '. Change game mode');
   // a puzzle has no Undo or Resign (a wrong action is taken back by itself), and New game starts it again
   const retry = G.mode === 'puzzle';
   setText(D.btnNew.querySelector('.lbl'), retry ? 'Retry' : 'New game');
