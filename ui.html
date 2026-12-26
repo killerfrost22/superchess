@@ -2213,7 +2213,8 @@ function stopFinish() {
   FIN.timer = 0;
   FIN.until = 0;
   FIN.down = false;
-  if (FIN.el) { FIN.el.remove(); FIN.el = null; if (FIN3.scene) FIN3.scene.size(1); } // its picture's memory goes back
+  if (FIN.el) { FIN.el.remove(); FIN.el = null; }
+  if (FIN3.scene) FIN3.scene.size(1); // its picture's memory goes back
 }
 /* After a mating action, unless reduced motion is on: the finisher, a beat after the action's own effect */
 function finish(a) {
@@ -2221,7 +2222,7 @@ function finish(a) {
   const s = cur(), m = mateOf(s), start = performance.now() + fxMs(s, a) + FINISH.beat;
   FIN.key = curKey(); FIN.orient = ui.orient; FIN.until = Date.now() + start - performance.now() + FINISH3D.ms;
   const show = (make, ms) => {
-    FIN.el = make();
+    try { FIN.el = make(); } catch (x) { FIN.el = null; /* the king lies down all the same */ }
     FIN.timer = setTimeout(() => { stopFinish(); syncFall(); }, ms);
   };
   // the scene is made while the mating piece is still on its way
@@ -2248,7 +2249,7 @@ function keepsUp(v) {
   const t = performance.now();
   v.draw(FINISH3D.hit + 60);
   v.settle();
-  return performance.now() - t < 30;
+  return performance.now() - t < 45;
 }
 /* the 3D scene, or null where the browser can't draw one */
 function scene3d() {
