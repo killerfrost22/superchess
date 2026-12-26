@@ -1,0 +1,34 @@
+# The bug hunt of Dec 26 (scratch branch, not for merging): real browsers look for what the test suites miss.
+name: Bug hunt
+on:
+  push:
+    branches: [scratch/bug-hunt]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: finish-mac-webkit, os: macos-latest, browser: webkit, cmd: 'PICS=1 SECS=600 SHARE=.6 node hunt/finish.js' }
+          - { name: finish-mac-chromium, os: macos-latest, browser: chromium, cmd: 'SECS=500 SHARE=.5 node hunt/finish.js' }
+          - { name: finish-linux, os: ubuntu-latest, browser: chromium, cmd: 'SECS=400 SHARE=.4 node hunt/finish.js' }
+          - { name: layout-1, os: ubuntu-latest, browser: chromium, cmd: 'PICS=1 OF=2 PART=0 node hunt/layout.js' }
+          - { name: layout-2, os: ubuntu-latest, browser: chromium, cmd: 'PICS=1 OF=2 PART=1 node hunt/layout.js' }
+          - { name: layout-webkit, os: macos-latest, browser: webkit, cmd: 'OF=1 PART=0 node hunt/layout.js' }
+          - { name: play-1, os: ubuntu-latest, browser: chromium, cmd: 'SEED=1 SECS=720 node hunt/play.js' }
+          - { name: play-2, os: ubuntu-latest, browser: chromium, cmd: 'SEED=2 SECS=720 node hunt/play.js' }
+          - { name: play-webkit, os: macos-latest, browser: webkit, cmd: 'SEED=3 SECS=720 node hunt/play.js' }
+          - { name: live, os: ubuntu-latest, browser: 'chromium webkit', cmd: 'node tests/live-relay.js' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: PW_BROWSER=$(echo "${{ matrix.browser }}" | cut -d' ' -f1) bash -c '${{ matrix.cmd }}'
