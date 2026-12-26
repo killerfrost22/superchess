@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: dbg, os: ubuntu-latest, browser: chromium, cmd: 'node hunt/dbg.js' }
+          - { name: old-labels, os: ubuntu-latest, browser: chromium, cmd: 'ONLY="every option" node tests/visual.js' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
